@@ -1,0 +1,222 @@
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { Layout } from '../components/Layout';
+import { Button, Card, Badge } from '@design-system/react';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../api/client';
+
+export default function ResidentDashboard() {
+  const router = useRouter();
+  const { user, isLoading } = useAuth();
+  const [reports, setReports] = useState<any[]>([]);
+  const [loadingReports, setLoadingReports] = useState(true);
+
+  useEffect(() => {
+    if (!isLoading && !user) {
+      router.push('/auth/signin?redirect=/dashboard');
+      return;
+    }
+
+    if (user) {
+      api.reports.list({ reporterId: user.id, limit: 12 })
+        .then((data) => {
+          setReports(data.items || []);
+        })
+        .catch((err) => {
+          console.error('Failed to load user reports', err);
+        })
+        .finally(() => {
+          setLoadingReports(false);
+        });
+    }
+  }, [user, isLoading, router]);
+
+  if (isLoading || !user) {
+    return (
+      <Layout title="Dashboard — WardSignal">
+        <div className="py-24 text-center text-xs text-slate-500 font-medium">Verifying citizen credentials...</div>
+      </Layout>
+    );
+  }
+
+  const counts = {
+    total: reports.length,
+    inProgress: reports.filter((r) => ['SUBMITTED', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS'].includes(r.status)).length,
+    resolved: reports.filter((r) => r.status === 'RESOLVED' || r.status === 'CLOSED').length
+  };
+
+  return (
+    <Layout title="Resident Civic Dashboard — WardSignal">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        {/* Welcome bar with Nigerian flag accent */}
+        <div className="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#008751] rounded-2xl p-6 sm:p-8 text-white shadow-xl mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm text-[11px] font-bold tracking-wider text-emerald-300 border border-white/20">
+              <span className="w-2 h-2 rounded-full bg-[#00C853]"></span>
+              <span>VERIFIED RESIDENT &bull; WARD 04 CENTRAL</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Resident Civic Command
+            </h1>
+            <p className="text-slate-300 text-xs sm:text-sm">
+              Logged in as <strong className="text-white">{user.name || user.email}</strong>. Track your submitted infrastructure cases and agency dispatches.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Link href="/report/new">
+              <Button size="md" className="bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-lg border border-emerald-400/30">
+                + Report New Issue 🚀
+              </Button>
+            </Link>
+            <Link href="/explore">
+              <Button size="md" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30 backdrop-blur-sm font-semibold">
+                Explore Ward Map 🗺️
+              </Button>
+            </Link>
+          </div>
+        </div>
+
+        {/* Metrics Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-10">
+          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+            <div className="flex justify-between items-start">
+              <div>
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Total Cases Filed
+                </div>
+                <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
+                  {counts.total}
+                </div>
+              </div>
+              <span className="p-2 rounded-xl bg-slate-100 text-slate-600 text-lg">📝</span>
+            </div>
+            <div className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
+              Submitted to local LGA desk
+            </div>
+          </Card>
+
+          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+            <div className="flex justify-between items-start">
+              <div>
+                <div className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">
+                  Active / Under Triage
+                </div>
+                <div className="text-3xl font-black text-amber-600 mt-2 font-mono">
+                  {counts.inProgress}
+                </div>
+              </div>
+              <span className="p-2 rounded-xl bg-amber-50 text-amber-600 text-lg">⏳</span>
+            </div>
+            <div className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
+              Inspection crew dispatched
+            </div>
+          </Card>
+
+          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+            <div className="flex justify-between items-start">
+              <div>
+                <div className="text-[11px] font-bold text-[#008751] uppercase tracking-wider">
+                  Repaired & Resolved
+                </div>
+                <div className="text-3xl font-black text-[#008751] mt-2 font-mono">
+                  {counts.resolved}
+                </div>
+              </div>
+              <span className="p-2 rounded-xl bg-emerald-50 text-[#008751] text-lg">✅</span>
+            </div>
+            <div className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
+              Community verified repairs
+            </div>
+          </Card>
+        </div>
+
+        {/* Reports Table */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+          <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/70">
+            <div className="flex items-center space-x-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#008751]"></span>
+              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Your Submitted Cases ({counts.total})
+              </h2>
+            </div>
+            <Link href="/my-reports" className="text-xs font-bold text-[#008751] hover:underline flex items-center space-x-1">
+              <span>View Full History</span>
+              <span>→</span>
+            </Link>
+          </div>
+
+          {loadingReports ? (
+            <div className="py-16 text-center text-xs text-slate-400">Loading cases...</div>
+          ) : reports.length === 0 ? (
+            <div className="py-20 text-center px-4">
+              <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#008751] flex items-center justify-center mx-auto mb-3 text-xl font-bold border border-emerald-200">
+                🌱
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 mb-1">No infrastructure reports filed yet</h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto mb-5 leading-relaxed">
+                Notice a hazardous pothole, flooded drainage culvert, collapsed power line, or broken streetlight? Lodge it now to trigger rapid agency dispatch.
+              </p>
+              <Link href="/report/new">
+                <Button size="md" className="bg-[#008751] hover:bg-[#00663C] text-white font-bold">
+                  File Your First Report →
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-100 text-left">
+                <thead className="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="px-6 py-3.5">Defect Title & Location</th>
+                    <th className="px-6 py-3.5">Category</th>
+                    <th className="px-6 py-3.5">Severity</th>
+                    <th className="px-6 py-3.5">Status</th>
+                    <th className="px-6 py-3.5">Date Filed</th>
+                    <th className="px-6 py-3.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {reports.map((r) => (
+                    <tr key={r.id} className="hover:bg-emerald-50/30 transition-colors">
+                      <td className="px-6 py-4 font-bold text-slate-900 max-w-xs">
+                        <Link href={`/report/${r.id}`} className="hover:text-[#008751] block truncate">
+                          {r.title}
+                        </Link>
+                        <span className="text-[11px] text-slate-400 block truncate font-normal">
+                          📍 {r.publicArea || 'Ward 04 Central'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-slate-600 font-semibold">{r.categoryName || 'General Defect'}</td>
+                      <td className="px-6 py-4">
+                        <Badge status={r.severity} />
+                      </td>
+                      <td className="px-6 py-4">
+                        <Badge status={r.status} />
+                      </td>
+                      <td className="px-6 py-4 text-slate-400 whitespace-nowrap font-mono text-[11px]">
+                        {new Date(r.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-6 py-4 text-right whitespace-nowrap">
+                        <Link href={`/report/${r.id}`}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs hover:border-[#008751] hover:text-[#008751] font-semibold"
+                          >
+                            Live Tracking →
+                          </Button>
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </Layout>
+  );
+}

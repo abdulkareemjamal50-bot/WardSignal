@@ -1,0 +1,11 @@
+node_modules/
+.next/
+/out/
+/dist/
+/.next/
+/.expo/
+/.env
+.env.local
+.env.development
+.env.production
+.cache/

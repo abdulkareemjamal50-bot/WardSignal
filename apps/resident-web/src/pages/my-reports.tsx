@@ -1,0 +1,158 @@
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { Layout } from '../components/Layout';
+import { Button, Input, Card, Badge } from '@design-system/react';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../api/client';
+
+export default function MyReportsPage() {
+  const router = useRouter();
+  const { user, isLoading } = useAuth();
+  const [reports, setReports] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  useEffect(() => {
+    if (!isLoading && !user) {
+      router.push('/auth/signin?redirect=/my-reports');
+      return;
+    }
+
+    if (user) {
+      setLoading(true);
+      api.reports.list({
+        reporterId: user.id,
+        search: search || undefined,
+        status: statusFilter || undefined,
+        limit: 100
+      })
+        .then((data) => setReports(data.items || []))
+        .catch((err) => console.error('Failed to load user reports', err))
+        .finally(() => setLoading(false));
+    }
+  }, [user, isLoading, search, statusFilter, router]);
+
+  if (isLoading || !user) {
+    return (
+      <Layout title="My Reports — WardSignal">
+        <div className="py-24 text-center text-xs text-slate-500 font-medium">Verifying credentials...</div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout title="My Infrastructure Reports — WardSignal">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-6 border-b border-slate-200 mb-8 gap-4">
+          <div>
+            <div className="flex items-center space-x-2">
+              <span className="p-1.5 rounded-lg bg-emerald-50 text-[#008751] font-bold text-sm">📁</span>
+              <h1 className="text-2xl font-black text-[#0F172A] tracking-tight">
+                My Infrastructure Reports
+              </h1>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Historical ledger of civic defect submissions lodged under your citizen account.
+            </p>
+          </div>
+
+          <Link href="/report/new">
+            <Button size="md" className="bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-sm">
+              + File a Report
+            </Button>
+          </Link>
+        </div>
+
+        {/* Filter bar */}
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mb-6 flex flex-col sm:flex-row gap-3">
+          <div className="flex-1">
+            <Input
+              placeholder="🔍 Search your reports by title or landmark..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="sm:w-56">
+            <select
+              className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#008751] font-semibold"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All Statuses</option>
+              <option value="SUBMITTED">Submitted (New)</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="IN_PROGRESS">In Progress</option>
+              <option value="RESOLVED">Resolved</option>
+            </select>
+          </div>
+        </div>
+
+        {/* List Table */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+          {loading ? (
+            <div className="py-20 text-center text-xs text-slate-400">Loading your reports...</div>
+          ) : reports.length === 0 ? (
+            <div className="py-20 text-center px-4">
+              <h3 className="text-sm font-bold text-slate-800 mb-1">No reports located</h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
+                You haven't filed any reports matching this filter query.
+              </p>
+              <Link href="/report/new">
+                <Button size="sm" className="bg-[#008751] text-white font-bold">File a Defect Report</Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-100 text-left">
+                <thead className="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="px-6 py-4">Reference & Title</th>
+                    <th className="px-6 py-4">Category</th>
+                    <th className="px-6 py-4">Ward Landmark</th>
+                    <th className="px-6 py-4">Status</th>
+                    <th className="px-6 py-4">Date Filed</th>
+                    <th className="px-6 py-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {reports.map((r) => (
+                    <tr key={r.id} className="hover:bg-emerald-50/30 transition-colors">
+                      <td className="px-6 py-4">
+                        <Link href={`/report/${r.id}`} className="font-bold text-slate-900 hover:text-[#008751] block truncate max-w-xs">
+                          {r.title}
+                        </Link>
+                        <span className="font-mono text-[10px] text-slate-400">#{r.id.slice(0, 8)}</span>
+                      </td>
+                      <td className="px-6 py-4 text-slate-600 font-semibold">{r.categoryName || 'General'}</td>
+                      <td className="px-6 py-4 text-slate-500">{r.publicArea || 'Ward 04 Central'}</td>
+                      <td className="px-6 py-4">
+                        <Badge status={r.status} />
+                      </td>
+                      <td className="px-6 py-4 text-slate-400 whitespace-nowrap font-mono text-[11px]">
+                        {new Date(r.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <Link href={`/report/${r.id}`}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs hover:border-[#008751] hover:text-[#008751] font-semibold"
+                          >
+                            Live Tracking →
+                          </Button>
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </Layout>
+  );
+}

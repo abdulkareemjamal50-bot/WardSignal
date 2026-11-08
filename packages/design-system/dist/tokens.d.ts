@@ -1,0 +1,51 @@
+export declare const colors: {
+    primary: string;
+    primaryDark: string;
+    primaryLight: string;
+    primaryVibrant: string;
+    softGreen: string;
+    civicSurface: string;
+    secondary: string;
+    charcoal: string;
+    accent: string;
+    danger: string;
+    dangerLight: string;
+    warning: string;
+    warningLight: string;
+    success: string;
+    successLight: string;
+    muted: string;
+    border: string;
+    textPrimary: string;
+    textSecondary: string;
+    textMuted: string;
+};
+export declare const spacing: {
+    xs: string;
+    sm: string;
+    md: string;
+    lg: string;
+    xl: string;
+    "2xl": string;
+};
+export declare const typography: {
+    fontFamily: string;
+    fontSizeXs: string;
+    fontSizeSm: string;
+    fontSizeBase: string;
+    fontSizeLg: string;
+    fontSizeXl: string;
+    fontSize2xl: string;
+    fontSize3xl: string;
+    fontWeightRegular: string;
+    fontWeightMedium: string;
+    fontWeightSemibold: string;
+    fontWeightBold: string;
+};
+export declare const borderRadius: {
+    sm: string;
+    DEFAULT: string;
+    md: string;
+    lg: string;
+    full: string;
+};
