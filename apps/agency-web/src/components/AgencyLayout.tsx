@@ -120,15 +120,17 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
       {/* Dark Forest-Emerald Sidebar for Enterprise Staff & Admin */}
       <aside className="hidden md:flex flex-col w-64 bg-gradient-to-b from-[#062E22] via-[#0A3D2E] to-[#041F17] text-white border-r border-[#0D4D3A] shadow-xl shrink-0">
         {/* Brand Header */}
-        <div className="h-16 flex items-center px-5 border-b border-[#0D4D3A] bg-[#062E22]/90 backdrop-blur-md">
-          <Link href={isAdmin ? '/admin' : '/'} className="flex items-center space-x-2.5 w-full">
-            <img
-              src="/logo.png"
-              alt="Fix9ja"
-              className="h-8 w-auto object-contain brightness-0 invert"
-            />
+        <div className="h-20 flex items-center px-5 border-b border-[#0D4D3A] bg-[#062E22]/90 backdrop-blur-md">
+          <Link href={isAdmin ? '/admin' : '/'} className="flex items-center space-x-3 w-full">
+            <div className="bg-white px-3 py-1.5 rounded-xl shadow-md flex items-center justify-center shrink-0">
+              <img
+                src="/logo.png"
+                alt="Fix9ja"
+                className="h-9 w-auto object-contain"
+              />
+            </div>
             <span
-              className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ml-auto shrink-0 border shadow-xs ${
+              className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ml-auto shrink-0 border shadow-xs tracking-wider ${
                 isAdmin
                   ? 'bg-amber-400/20 text-amber-300 border-amber-400/30'
                   : 'bg-emerald-400/20 text-emerald-300 border-emerald-400/30'
@@ -221,8 +223,10 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
 
       {/* Mobile Top Header */}
       <div className="md:hidden bg-[#062E22] text-white px-4 py-3 flex justify-between items-center border-b border-[#0D4D3A] shadow-xs">
-        <Link href={isAdmin ? '/admin' : '/'} className="flex items-center space-x-2">
-          <img src="/logo.png" alt="Fix9ja" className="h-7 w-auto object-contain brightness-0 invert" />
+        <Link href={isAdmin ? '/admin' : '/'} className="flex items-center space-x-2.5">
+          <div className="bg-white px-2.5 py-1 rounded-xl shadow-xs flex items-center justify-center">
+            <img src="/logo.png" alt="Fix9ja" className="h-7 w-auto object-contain" />
+          </div>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
             {isAdmin ? 'ADMIN' : 'STAFF'}
           </span>

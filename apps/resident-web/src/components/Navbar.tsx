@@ -24,11 +24,11 @@ export const Navbar: React.FC = () => {
         <div className="flex items-center justify-between h-20 gap-6">
           {/* 1. Left: Brand Logo with generous breathing room */}
           <div className="flex items-center shrink-0">
-            <Link href="/" className="flex items-center py-1">
+            <Link href="/" className="flex items-center py-1 group">
               <img
                 src="/logo.png"
                 alt="Fix9ja"
-                className="h-10 sm:h-11 w-auto object-contain"
+                className="h-12 sm:h-14 w-auto object-contain transition-transform group-hover:scale-105"
               />
             </Link>
           </div>

@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Layout } from '../components/Layout';
 import { Button, Input, Card } from '@design-system/react';
 
@@ -146,7 +146,7 @@ export default function ContactPage() {
 
             <Card className="p-6 bg-slate-900 text-white rounded-2xl shadow-md border border-slate-800">
               <div className="flex items-center space-x-3 mb-2">
-                <img src="/logo-white.png" alt="Fix9ja" className="h-7 w-auto object-contain" />
+                <img src="/logo-white.png" alt="Fix9ja" className="h-9 w-auto object-contain" />
                 <span className="font-bold text-sm">Community Municipal Liaison Office</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed mb-4">

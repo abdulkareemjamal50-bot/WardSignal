@@ -76,8 +76,8 @@ export default function AgencyLoginPage() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#022C22]/95 via-[#065F46]/80 to-[#047857]/60" />
 
           <div className="relative z-10 flex items-center justify-between">
-            <div className="inline-flex items-center space-x-2 bg-white px-3.5 py-2 rounded-2xl shadow-md">
-              <img src="/logo.png" alt="Fix9ja" className="h-7 w-auto" />
+            <div className="inline-flex items-center space-x-2 bg-white px-4 py-2.5 rounded-2xl shadow-md">
+              <img src="/logo.png" alt="Fix9ja" className="h-11 sm:h-12 w-auto object-contain" />
             </div>
             <span className="px-3 py-1 rounded-full bg-emerald-300/20 border border-emerald-200/40 text-emerald-100 text-xs font-bold">
               Unified Portal

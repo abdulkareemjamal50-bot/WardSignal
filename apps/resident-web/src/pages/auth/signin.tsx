@@ -79,8 +79,8 @@ export default function SignInPage() {
             <div className="absolute inset-0 bg-gradient-to-t from-[#022C22] via-[#065F46]/80 to-transparent" />
 
             <div className="relative z-10 flex items-center justify-between">
-              <div className="inline-flex items-center space-x-2.5 bg-white/95 px-3.5 py-2 rounded-2xl shadow-lg">
-                <img src="/logo.png" alt="Fix9ja" className="h-8 w-auto" />
+              <div className="inline-flex items-center space-x-2.5 bg-white px-4 py-2.5 rounded-2xl shadow-lg">
+                <img src="/logo.png" alt="Fix9ja" className="h-12 w-auto object-contain" />
               </div>
               <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-xs font-bold backdrop-blur-md">
                 <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping" />

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../../components/Layout';
@@ -104,6 +104,48 @@ const VISUAL_CATEGORIES: {
       ig: 'Anyị na-akọ akụkọ banyere nsogbu dị n’ogbe anyị ka ndị ọrụ bịa lelee ma dozie ya.',
       en: 'We are reporting an urgent community infrastructure issue at this location that requires field inspection.'
     }
+  }
+];
+
+const SEVERITY_LEVELS: {
+  id: string;
+  label: string;
+  subtitle: string;
+  colorClass: string;
+  badgeClass: string;
+  icon: IconName;
+}[] = [
+  {
+    id: 'LOW',
+    label: 'Low Severity',
+    subtitle: 'Minor surface defect, hairline crack, or non-disruptive issue',
+    colorClass: 'border-emerald-300 hover:border-emerald-500 bg-emerald-50/40 text-emerald-950',
+    badgeClass: 'bg-emerald-100 text-[#008751]',
+    icon: 'checkCircle'
+  },
+  {
+    id: 'MEDIUM',
+    label: 'Medium Severity',
+    subtitle: 'Noticeable wear, standard pothole, slow drainage, or dim streetlight',
+    colorClass: 'border-blue-300 hover:border-blue-500 bg-blue-50/40 text-blue-950',
+    badgeClass: 'bg-blue-100 text-blue-800',
+    icon: 'layers'
+  },
+  {
+    id: 'HIGH',
+    label: 'High Severity',
+    subtitle: 'Deep crater, flooded street, overflowing refuse, or damaged utility pole',
+    colorClass: 'border-amber-300 hover:border-amber-500 bg-amber-50/40 text-amber-950',
+    badgeClass: 'bg-amber-100 text-amber-900',
+    icon: 'bell'
+  },
+  {
+    id: 'CRITICAL',
+    label: 'Critical / Emergency',
+    subtitle: 'Immediate life-safety hazard, collapsed bridge, live wire, or impassable road',
+    colorClass: 'border-red-300 hover:border-red-500 bg-red-50/40 text-red-950',
+    badgeClass: 'bg-red-100 text-red-800',
+    icon: 'alert'
   }
 ];
 
@@ -609,14 +651,6 @@ export default function NewReportPage() {
     }, 1000);
   };
 
-  const handleTakeLiveSnapshot = () => {
-    const snap = captureVideoPosterFrame();
-    if (snap) {
-      setImages((prev) => [snap, ...prev]);
-      setDeviceStatusNote('Live camera snapshot captured and attached to your report.');
-    }
-  };
-
   const stopCameraStreamAsync = (): Promise<{ finalVideoUrl: string; posterFrame: string | null }> => {
     return new Promise((resolve) => {
       const posterFrame = captureVideoPosterFrame();
@@ -661,6 +695,46 @@ export default function NewReportPage() {
         resolve({ finalVideoUrl: videoUrl, posterFrame });
       }
     });
+  };
+
+  /**
+   * Finalizes the live video recording and immediately saves it as a permanent
+   * video post to the Community Feed (like Instagram Live / Facebook Live post saving).
+   * Does NOT require any photo attachments from the user.
+   */
+  const handleEndLiveAndPublishPost = async () => {
+    setError('');
+    setSubmitting(true);
+    try {
+      const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
+      const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
+      const repVideo = finalVideoUrl || videoUrl || '';
+      const repImages = posterFrame ? [posterFrame] : [chosenCat.photo];
+      const finalTitle =
+        title.trim() ||
+        `Live Camera Report: ${chosenCat.label} in ${publicArea || 'Community'}`;
+      const finalDescription =
+        description.trim() ||
+        `Recorded live incident video for ${chosenCat.label} in ${publicArea || 'our community'}. Real-time verified civic report saved to Community Feed.`;
+
+      const res = await api.reports.create({
+        title: finalTitle,
+        description: finalDescription,
+        severity: severity || 'CRITICAL',
+        categoryId: resolveBackendCategoryId(),
+        publicArea: publicArea.trim() || 'Lagos Community',
+        latitude: latitude ? parseFloat(latitude) : 6.5244,
+        longitude: longitude ? parseFloat(longitude) : 3.3792,
+        images: repImages,
+        videoUrl: repVideo || undefined,
+        isLive: false // Saved directly as permanent post after ending live!
+      });
+      setCreatedReport(res.report);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Could not save live video post. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // Photo Upload
@@ -950,6 +1024,11 @@ export default function NewReportPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isRecordingLiveVideo) {
+      await handleEndLiveAndPublishPost();
+      return;
+    }
+
     setError('');
     setSubmitting(true);
 
@@ -963,7 +1042,7 @@ export default function NewReportPage() {
         if (finalAudio) resolvedAudioUrl = finalAudio;
       }
 
-      if (isRecordingLiveVideo || isStreamingCamera) {
+      if (isStreamingCamera) {
         const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
         if (finalVideoUrl) resolvedVideoUrl = finalVideoUrl;
         if (posterFrame) {
@@ -990,7 +1069,7 @@ export default function NewReportPage() {
       const res = await api.reports.create({
         title: finalTitle,
         description: finalDescription,
-        severity: isLiveReport ? 'CRITICAL' : severity,
+        severity: severity || 'HIGH',
         categoryId: resolveBackendCategoryId(),
         publicArea: publicArea.trim() || 'Lagos Community',
         latitude: latitude ? parseFloat(latitude) : 6.5244,
@@ -998,7 +1077,7 @@ export default function NewReportPage() {
         images: resolvedImages,
         videoUrl: resolvedVideoUrl || undefined,
         audioUrl: resolvedAudioUrl || undefined,
-        isLive: isLiveReport
+        isLive: isLiveReport && isStreamingCamera
       });
       setCreatedReport(res.report);
     } catch (err: any) {
@@ -1015,6 +1094,7 @@ export default function NewReportPage() {
   };
 
   if (createdReport) {
+    const isSavedLiveVideo = (isLiveReport || createdReport.videoUrl) && !createdReport.isLive;
     return (
       <Layout title="Post Published — Fix9ja Nigeria">
         <div className="py-12 px-4 max-w-xl mx-auto">
@@ -1022,9 +1102,17 @@ export default function NewReportPage() {
             <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-[#008751] flex items-center justify-center mx-auto">
               <Icon name="checkCircle" className="w-8 h-8" strokeWidth={2.2} />
             </div>
-            <h1 className="text-2xl font-bold text-slate-900">Published to Community Feed</h1>
+            <h1 className="text-2xl font-bold text-slate-900">
+              {isSavedLiveVideo
+                ? 'Live Broadcast Ended & Saved to Community Feed'
+                : createdReport.isLive
+                ? 'Live Broadcast Broadcasting to Feed'
+                : 'Published to Community Feed'}
+            </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              {createdReport.isLive
+              {isSavedLiveVideo
+                ? 'Your recorded live incident video has been saved as a permanent post on the Community Feed. Neighbors, Field Officers, and LGA staff can now watch the full recording.'
+                : createdReport.isLive
                 ? 'Field Officers and Administrators have received an instant Live Broadcast notification on their devices.'
                 : 'Your report is now live on the Community Feed for neighbors to endorse, comment, and share.'}
             </p>
@@ -1213,10 +1301,57 @@ export default function NewReportPage() {
               )}
             </Card>
 
-            {/* STEP 3: Multimedia Capture (Photo, 5-Min Video, Native Voice, Go Live) */}
+            {/* STEP 3: Defect Severity Stage */}
+            <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-3xl shadow-2xs space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <label className="block text-sm font-bold text-slate-900">
+                  3. Defect Severity Stage
+                </label>
+                <span className="text-xs text-slate-500 font-medium">
+                  Select priority level for municipal field dispatch
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {SEVERITY_LEVELS.map((lvl) => {
+                  const selected = severity === lvl.id;
+                  return (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => setSeverity(lvl.id)}
+                      className={`p-3.5 rounded-2xl border text-left transition-all flex items-start space-x-3 ${
+                        selected
+                          ? `ring-2 ring-[#008751] border-[#008751] ${lvl.colorClass}`
+                          : 'border-slate-200 bg-slate-50/50 hover:bg-slate-100/70 text-slate-800'
+                      }`}
+                    >
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${lvl.badgeClass}`}>
+                        <Icon name={lvl.icon} className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold leading-tight">{lvl.label}</span>
+                          {selected && (
+                            <span className="text-[10px] font-black uppercase tracking-wider text-[#008751] bg-white px-2 py-0.5 rounded-full border border-emerald-300 shadow-2xs">
+                              Selected
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-1 leading-snug">
+                          {lvl.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
+
+            {/* STEP 4: Multimedia Capture (Photo, 5-Min Video, Native Voice, Go Live) */}
             <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-3xl shadow-2xs space-y-4">
               <label className="block text-sm font-bold text-slate-900">
-                3. Capture Media, Native Voice, or Go Live
+                4. Capture Media, Native Voice, or Go Live
               </label>
 
               {/* Media Mode Selector Tabs */}
@@ -1630,16 +1765,6 @@ export default function NewReportPage() {
                           </div>
 
                           <div className="flex items-center space-x-2.5">
-                            <button
-                              type="button"
-                              onClick={handleTakeLiveSnapshot}
-                              title="Capture Photo Snapshot from Live Camera"
-                              className="px-3.5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white text-xs font-semibold flex items-center space-x-1.5 border border-white/20"
-                            >
-                              <Icon name="camera" className="w-3.5 h-3.5" />
-                              <span className="hidden sm:inline">Snapshot</span>
-                            </button>
-
                             {!isRecordingLiveVideo ? (
                               <button
                                 type="button"
@@ -1652,11 +1777,12 @@ export default function NewReportPage() {
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => stopCameraStreamAsync()}
-                                className="px-5 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg flex items-center space-x-2 ring-4 ring-red-500/30"
+                                onClick={handleEndLiveAndPublishPost}
+                                disabled={submitting}
+                                className="px-5 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg flex items-center space-x-2 ring-4 ring-red-500/30 disabled:opacity-50"
                               >
                                 <Icon name="stop" fill="currentColor" className="w-3.5 h-3.5" />
-                                <span>End Live Video</span>
+                                <span>{submitting ? 'Saving Video Post...' : 'End Live & Save Post'}</span>
                               </button>
                             )}
                           </div>
@@ -1680,7 +1806,7 @@ export default function NewReportPage() {
                         <div className="absolute top-3 left-3 flex items-center space-x-2 pointer-events-none">
                           <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-md bg-gradient-to-r from-red-600 to-rose-600 text-white text-[11px] font-black uppercase shadow-md">
                             <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-                            <span>LIVE BROADCAST READY</span>
+                            <span>LIVE RECORDING SAVED</span>
                           </span>
                           <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-black/65 border border-white/15 text-[11px] font-semibold text-white">
                             <Icon name="users" className="w-3.5 h-3.5 text-emerald-400" />
@@ -1704,14 +1830,23 @@ export default function NewReportPage() {
                         <div className="absolute top-3 right-3 flex items-center space-x-2">
                           <button
                             type="button"
+                            onClick={handleEndLiveAndPublishPost}
+                            disabled={submitting}
+                            className="px-4 py-2 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-bold flex items-center space-x-1.5 shadow-lg disabled:opacity-50"
+                          >
+                            <Icon name="checkCircle" className="w-4 h-4" />
+                            <span>{submitting ? 'Saving Video Post...' : 'Save as Video Post to Feed'}</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setVideoUrl('');
                               openRealCameraPreview();
                             }}
-                            className="px-3.5 py-1.5 rounded-full bg-black/75 hover:bg-black text-white border border-white/20 text-xs font-semibold flex items-center space-x-1.5 shadow-md"
+                            className="px-3.5 py-2 rounded-full bg-black/75 hover:bg-black text-white border border-white/20 text-xs font-semibold flex items-center space-x-1.5 shadow-md"
                           >
                             <Icon name="camera" className="w-3.5 h-3.5 text-red-400" />
-                            <span>Switch to Camera</span>
+                            <span>Retake</span>
                           </button>
                         </div>
                       </div>
@@ -1877,13 +2012,15 @@ export default function NewReportPage() {
               size="lg"
               loading={submitting}
               className={`w-full py-3.5 rounded-full text-white font-bold text-sm transition-colors ${
-                isLiveReport
+                isRecordingLiveVideo || isLiveReport
                   ? 'bg-red-600 hover:bg-red-700'
                   : 'bg-[#008751] hover:bg-[#006B3F]'
               }`}
             >
-              {isLiveReport
-                ? 'Publish Live Broadcast & Alert Staff'
+              {isRecordingLiveVideo
+                ? 'End Live & Save Post to Feed'
+                : isLiveReport
+                ? (videoUrl ? 'Save Live Video Post to Feed' : 'Go Live Now')
                 : 'Publish Post to Community Feed'}
             </Button>
           </form>
