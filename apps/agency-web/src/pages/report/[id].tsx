@@ -20,6 +20,8 @@ export default function AgencyReportWorkspacePage() {
   const [updatingStatus, setUpdatingStatus] = useState<boolean>(false);
 
   const [selectedDept, setSelectedDept] = useState<string>('');
+  const [selectedStaff, setSelectedStaff] = useState<string>('');
+  const [staffList, setStaffList] = useState<any[]>([]);
   const [updatingDept, setUpdatingDept] = useState<boolean>(false);
 
   const [internalNoteText, setInternalNoteText] = useState<string>('');
@@ -32,17 +34,20 @@ export default function AgencyReportWorkspacePage() {
 
   const loadData = async (reportId: string) => {
     try {
-      const [repData, deptData, notesData] = await Promise.all([
+      const [repData, deptData, notesData, staffData] = await Promise.all([
         api.reports.getById(reportId),
         api.meta.getDepartments().catch(() => ({ departments: [] })),
-        api.reports.getInternalNotes(reportId).catch(() => ({ notes: [] }))
+        api.reports.getInternalNotes(reportId).catch(() => ({ notes: [] })),
+        api.users.listStaff().catch(() => ({ staff: [] }))
       ]);
 
       setReport(repData.report);
       setNewStatus(repData.report.status);
       setSelectedDept(repData.report.departmentId || '');
+      setSelectedStaff(repData.report.assignedStaffId || '');
       setDepartments(deptData.departments || []);
       setInternalNotes(notesData.notes || []);
+      setStaffList(staffData.staff || []);
     } catch (err) {
       console.error('Failed to load report workspace', err);
     } finally {
@@ -82,12 +87,13 @@ export default function AgencyReportWorkspacePage() {
     setUpdatingDept(true);
     try {
       await api.reports.assign(id as string, {
-        departmentId: selectedDept || undefined
+        departmentId: selectedDept || undefined,
+        assignedStaffId: selectedStaff || undefined
       });
-      setFeedbackMsg('Department assignment saved.');
+      setFeedbackMsg('Officer & Department work assignment saved.');
       await loadData(id as string);
     } catch (err: any) {
-      alert('Failed to update department assignment');
+      alert('Failed to update work assignment');
     } finally {
       setUpdatingDept(false);
     }
@@ -136,7 +142,7 @@ export default function AgencyReportWorkspacePage() {
   }
 
   return (
-    <AgencyLayout title={`Case ${report.id.slice(0, 8)} — WardSignal Agency Desk`}>
+    <AgencyLayout title={`Case ${report.id.slice(0, 8)} — Fix9ja Agency Desk`}>
       <div className="space-y-6 max-w-6xl mx-auto">
         {/* Navigation Breadcrumb */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -185,8 +191,8 @@ export default function AgencyReportWorkspacePage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 text-xs">
             <div className="bg-white p-3 rounded-xl border border-slate-100">
-              <span className="text-slate-400 block text-[11px]">Jurisdiction & Ward:</span>
-              <strong className="text-slate-800 font-bold">{report.location?.publicArea || report.publicArea || 'Ward 04 Central'}</strong>
+              <span className="text-slate-400 block text-[11px]">Jurisdiction & Community:</span>
+              <strong className="text-slate-800 font-bold">{report.location?.publicArea || report.publicArea || 'Lagos Central Community'}</strong>
             </div>
             <div className="bg-white p-3 rounded-xl border border-slate-100">
               <span className="text-slate-400 block text-[11px]">Reporting Resident:</span>
@@ -200,25 +206,60 @@ export default function AgencyReportWorkspacePage() {
             </div>
           </div>
 
+          {/* Live Video / 5-Minute Video & Voice Note Evidence */}
+          {(report.videoUrl || report.audioUrl) && (
+            <div className="mt-5 pt-5 border-t border-slate-100 space-y-4">
+              {report.videoUrl && (
+                <div>
+                  <div className="text-xs font-bold text-slate-800 mb-2 flex items-center space-x-2">
+                    <span>🎥</span>
+                    <span>
+                      {report.isLive ? '🔴 Live Video Stream Recorded by Resident' : 'Resident Video Report'}
+                    </span>
+                  </div>
+                  <video
+                    src={report.videoUrl}
+                    controls
+                    playsInline
+                    className="w-full max-h-96 rounded-xl bg-black border border-slate-200"
+                  />
+                </div>
+              )}
+
+              {report.audioUrl && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#008751] flex items-center space-x-2">
+                    <span>🎙️</span>
+                    <span>Listen to Resident Voice Note:</span>
+                  </div>
+                  <audio src={report.audioUrl} controls className="h-9 w-full sm:w-72" />
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Attached evidence photos */}
           {report.images && report.images.length > 0 && (
             <div className="mt-5 pt-5 border-t border-slate-100">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-800 mb-3 flex items-center space-x-2">
+              <div className="text-xs font-bold text-slate-800 mb-3 flex items-center space-x-2">
                 <span>📸</span>
-                <span>Citizen Field Evidence ({report.images.length} Photos)</span>
+                <span>Resident Photos ({report.images.length})</span>
               </div>
               <div className="flex flex-wrap gap-3">
-                {report.images.map((img: any, i: number) => (
-                  <a
-                    key={i}
-                    href={img.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block w-32 h-24 rounded-xl border border-slate-200 overflow-hidden hover:opacity-90 shadow-sm transition-transform hover:scale-105"
-                  >
-                    <img src={img.url} alt="Evidence photo" className="w-full h-full object-cover" />
-                  </a>
-                ))}
+                {report.images.map((img: any, i: number) => {
+                  const srcUrl = typeof img === 'string' ? img : img.url;
+                  return (
+                    <a
+                      key={i}
+                      href={srcUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block w-36 h-28 rounded-xl border border-slate-200 overflow-hidden hover:opacity-90 shadow-xs"
+                    >
+                      <img src={srcUrl} alt="Report photo" className="w-full h-full object-cover" />
+                    </a>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -272,10 +313,10 @@ export default function AgencyReportWorkspacePage() {
                 <Button
                   type="submit"
                   size="sm"
-                  className="bg-[#008751] hover:bg-[#00663C] text-white font-bold"
+                  className="bg-[#008751] hover:bg-[#006B3F] text-white font-semibold"
                   loading={updatingStatus}
                 >
-                  Commit Status Transition →
+                  Save Status
                 </Button>
               </form>
             </Card>
@@ -284,13 +325,31 @@ export default function AgencyReportWorkspacePage() {
             <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3 flex items-center">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-600 mr-2"></span>
-                Department Responsibility & Crew Routing
+                Assign Staff & Department
               </h2>
 
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Assigned Municipal Utility / Department
+                    Assigned Field Staff Officer
+                  </label>
+                  <select
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#008751] font-semibold"
+                    value={selectedStaff}
+                    onChange={(e) => setSelectedStaff(e.target.value)}
+                  >
+                    <option value="">-- Select Staff Officer --</option>
+                    {staffList.map((s) => (
+                      <option key={s.id} value={s.staffProfileId || s.id}>
+                        {s.name || s.email} ({s.departmentName || s.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Department
                   </label>
                   <select
                     className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#008751]"
@@ -309,9 +368,9 @@ export default function AgencyReportWorkspacePage() {
                   size="sm"
                   onClick={handleAssignDept}
                   loading={updatingDept}
-                  className="font-bold"
+                  className="font-semibold"
                 >
-                  Save Department Assignment
+                  Save Assignment
                 </Button>
               </div>
             </Card>
@@ -320,17 +379,17 @@ export default function AgencyReportWorkspacePage() {
             <Card className="p-6 bg-white border-l-4 border-l-[#008751] border border-slate-200/80 shadow-sm rounded-2xl">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-1 flex items-center">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#008751] mr-2"></span>
-                Publish Official Public Statement
+                Send Public Update to Residents
               </h2>
               <p className="text-[11px] text-slate-500 mb-4">
-                This notice will be immediately visible to the resident and displayed on the open public registry.
+                This message will show on the report card in the Community Feed.
               </p>
 
               <form onSubmit={handlePublishResponse} className="space-y-3 text-xs">
                 <textarea
                   rows={3}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#008751]"
-                  placeholder="e.g. Drainage maintenance unit cleared the primary culvert at Awolowo junction. Road surface reopened for traffic."
+                  placeholder="e.g. Our team has arrived at the location and repair work has started..."
                   value={publicResponseText}
                   onChange={(e) => setPublicResponseText(e.target.value)}
                   required
@@ -338,10 +397,10 @@ export default function AgencyReportWorkspacePage() {
                 <Button
                   type="submit"
                   size="sm"
-                  className="bg-[#008751] hover:bg-[#00663C] text-white font-bold"
+                  className="bg-[#008751] hover:bg-[#006B3F] text-white font-semibold"
                   loading={submittingResponse}
                 >
-                  Broadcast Public Response 📢
+                  Post Update
                 </Button>
               </form>
             </Card>
@@ -354,27 +413,27 @@ export default function AgencyReportWorkspacePage() {
               <div className="flex justify-between items-center mb-2">
                 <h2 className="text-xs font-bold text-amber-900 uppercase tracking-wider flex items-center">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500 mr-2"></span>
-                  Confidential Staff & Contractor Notes
+                  Staff Internal Notes
                 </h2>
                 <span className="text-[10px] uppercase font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                  Internal Only
+                  Staff Only
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mb-4">
-                Private operational notes for inspectors, engineers, and municipal officers. Never visible to residents.
+                Private notes for staff and field workers.
               </p>
 
               {/* Existing notes */}
               <div className="space-y-3 mb-4 max-h-56 overflow-y-auto">
                 {internalNotes.length === 0 ? (
                   <div className="text-center py-6 text-xs text-slate-400 bg-white/60 rounded-xl border border-amber-100">
-                    No internal notes logged yet.
+                    No internal notes yet.
                   </div>
                 ) : (
                   internalNotes.map((n: any, idx: number) => (
                     <div key={idx} className="bg-white p-3.5 rounded-xl border border-amber-100 text-xs shadow-xs">
                       <div className="flex justify-between text-[11px] text-slate-400 mb-1">
-                        <span className="font-bold text-slate-800">{n.authorName || 'Inspector'} ({n.authorRole})</span>
+                        <span className="font-bold text-slate-800">{n.authorName || 'Staff'} ({n.authorRole})</span>
                         <span className="font-mono text-[10px]">{new Date(n.createdAt).toLocaleString()}</span>
                       </div>
                       <p className="text-slate-700 whitespace-pre-wrap">{n.content}</p>
@@ -388,13 +447,13 @@ export default function AgencyReportWorkspacePage() {
                 <textarea
                   rows={2}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500"
-                  placeholder="Add confidential crew log, contractor note, or inspection observation..."
+                  placeholder="Write a note for staff..."
                   value={internalNoteText}
                   onChange={(e) => setInternalNoteText(e.target.value)}
                   required
                 />
-                <Button type="submit" variant="secondary" size="sm" loading={submittingNote} className="font-bold">
-                  + Append Internal Note
+                <Button type="submit" variant="secondary" size="sm" loading={submittingNote} className="font-semibold">
+                  Add Note
                 </Button>
               </form>
             </Card>

@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { createUser, findUserByEmail, findUserById, logAudit, run } from '../db';
+import { createUser, findUserByEmail, findUserById, updateUserProfile, logAudit, run } from '../db';
 import { hashPassword, verifyPassword } from '../utils/security';
 import { generateToken, authenticateJwt } from '../middleware/auth';
 import { UserRole } from '../constants/role';
@@ -9,7 +9,7 @@ const router = Router();
 // Public citizen registration — strictly assigns RESIDENT role
 router.post('/register', async (req: Request, res: Response) => {
   try {
-    const { email, password, name } = req.body;
+    const { email, password, name, avatar, phone, community, bio } = req.body;
 
     if (!email || typeof email !== 'string' || !email.includes('@')) {
       return res.status(400).json({ error: 'Valid email is required' });
@@ -29,7 +29,11 @@ router.post('/register', async (req: Request, res: Response) => {
       email,
       passwordHash,
       role: assignedRole,
-      name: name?.trim() || undefined
+      name: name?.trim() || undefined,
+      avatar: avatar || undefined,
+      phone: phone?.trim() || undefined,
+      community: community?.trim() || 'Lagos Central Community',
+      bio: bio?.trim() || undefined
     });
 
     await logAudit(userId, 'USER_REGISTERED', userId, JSON.stringify({ email, role: assignedRole }));
@@ -48,7 +52,7 @@ router.post('/register', async (req: Request, res: Response) => {
   }
 });
 
-// Sign in (Both citizen and staff/admin, role returned in payload)
+// Sign in (Both citizen and staff/admin, full profile returned in payload)
 router.post('/login', async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
@@ -68,15 +72,20 @@ router.post('/login', async (req: Request, res: Response) => {
 
     const token = generateToken({ userId: user.id, role: user.role });
     await logAudit(user.id, 'USER_LOGIN', user.id);
+    const fullUser = await findUserById(user.id);
 
     return res.json({
       message: 'Login successful',
       token,
-      user: {
+      user: fullUser || {
         id: user.id,
         email: user.email,
         role: user.role,
         name: user.name,
+        avatar: user.avatar,
+        phone: user.phone,
+        community: user.community,
+        bio: user.bio,
         createdAt: user.createdAt
       }
     });
@@ -98,6 +107,32 @@ router.get('/me', authenticateJwt, async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Get me error:', err);
     return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Update citizen profile (name, avatar, phone, community, bio)
+router.put('/profile', authenticateJwt, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as any).user;
+    const { name, avatar, phone, community, bio } = req.body;
+
+    const updatedUser = await updateUserProfile(authUser.userId, {
+      name: name !== undefined ? name.trim() : undefined,
+      avatar: avatar !== undefined ? avatar : undefined,
+      phone: phone !== undefined ? phone.trim() : undefined,
+      community: community !== undefined ? community.trim() : undefined,
+      bio: bio !== undefined ? bio.trim() : undefined
+    });
+
+    await logAudit(authUser.userId, 'USER_PROFILE_UPDATED', authUser.userId);
+
+    return res.json({
+      message: 'Profile updated successfully',
+      user: updatedUser
+    });
+  } catch (err: any) {
+    console.error('Update profile error:', err);
+    return res.status(500).json({ error: 'Failed to update profile' });
   }
 });
 

@@ -16,23 +16,27 @@ export const Button: React.FC<ButtonProps> = ({
   disabled,
   ...rest
 }) => {
+  const hasCustomRadius = /\brounded(-[a-z0-9]+)?\b/.test(className);
+  const hasCustomBg = /\bbg-[^\s]+/.test(className);
+  const hasCustomText = /\btext-(white|black|slate|gray|emerald|amber|red|blue|rose|green|\[[^\]]+\])/.test(className);
+
   const sizeClasses = {
-    sm: 'px-3 py-1.5 text-xs rounded',
-    md: 'px-4 py-2 text-sm rounded-md',
-    lg: 'px-5 py-2.5 text-base rounded-md'
+    sm: `px-3.5 py-1.5 text-xs ${hasCustomRadius ? '' : 'rounded-xl'}`,
+    md: `px-4 py-2.5 text-xs sm:text-sm ${hasCustomRadius ? '' : 'rounded-xl'}`,
+    lg: `px-6 py-3 text-sm sm:text-base ${hasCustomRadius ? '' : 'rounded-2xl'}`
   }[size];
 
   const variantClasses = {
-    primary: 'bg-[#008751] text-white hover:bg-[#00663C] shadow-sm hover:shadow transition-all disabled:bg-[#008751]/60 font-semibold',
-    secondary: 'bg-[#EAF8EF] text-[#008751] hover:bg-[#d5f0de] font-semibold border border-[#008751]/20 disabled:opacity-50',
-    outline: 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:text-gray-900 disabled:bg-gray-100',
-    danger: 'bg-red-600 text-white hover:bg-red-700 shadow-sm disabled:bg-red-400',
-    ghost: 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+    primary: `${hasCustomBg ? '' : 'bg-[#008751] hover:bg-[#00663C] disabled:bg-[#008751]/60'} ${hasCustomText ? '' : 'text-white'} shadow-sm hover:shadow transition-all font-bold`,
+    secondary: `${hasCustomBg ? '' : 'bg-[#EAF8EF] hover:bg-[#d5f0de]'} ${hasCustomText ? '' : 'text-[#008751]'} font-bold border border-[#008751]/20 disabled:opacity-50`,
+    outline: `border border-slate-300 ${hasCustomBg ? '' : 'bg-white hover:bg-slate-50 disabled:bg-slate-100'} ${hasCustomText ? '' : 'text-slate-700 hover:text-slate-900'} font-bold`,
+    danger: `${hasCustomBg ? '' : 'bg-red-600 hover:bg-red-700 disabled:bg-red-400'} ${hasCustomText ? '' : 'text-white'} shadow-sm font-bold`,
+    ghost: `${hasCustomText ? '' : 'text-slate-600 hover:text-slate-900'} ${hasCustomBg ? '' : 'hover:bg-slate-100'} font-semibold`
   }[variant];
 
   return (
     <button
-      className={`inline-flex items-center justify-center font-medium transition-all focus:outline-none focus:ring-2 focus:ring-[#008751] focus:ring-offset-2 disabled:cursor-not-allowed ${sizeClasses} ${variantClasses} ${className}`}
+      className={`inline-flex items-center justify-center transition-all focus:outline-none focus:ring-2 focus:ring-[#008751]/50 disabled:cursor-not-allowed ${sizeClasses} ${variantClasses} ${className}`}
       disabled={disabled || loading}
       {...rest}
     >

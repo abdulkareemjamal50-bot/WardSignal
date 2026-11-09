@@ -7,15 +7,23 @@ export interface User {
   role: string;
   name?: string;
   avatar?: string;
+  phone?: string;
+  community?: string;
+  bio?: string;
 }
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
-  register: (email: string, pass: string, name?: string) => Promise<void>;
-  updateUser: (data: Partial<User>) => void;
+  login: (email: string, pass: string) => Promise<{ user: User; token: string }>;
+  register: (
+    email: string,
+    pass: string,
+    name?: string,
+    extra?: { avatar?: string; phone?: string; community?: string; bio?: string }
+  ) => Promise<void>;
+  updateUser: (data: Partial<User>) => Promise<void>;
   logout: () => void;
 }
 
@@ -27,19 +35,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const ssoToken = params.get('sso_token');
+      const ssoUser = params.get('sso_user');
+      if (ssoToken && ssoUser) {
+        try {
+          const parsedUser = JSON.parse(ssoUser);
+          localStorage.setItem('wardsignal_token', ssoToken);
+          localStorage.setItem('wardsignal_user', JSON.stringify(parsedUser));
+          setToken(ssoToken);
+          setUser(parsedUser);
+          // Clean URL
+          const cleanUrl = window.location.pathname;
+          window.history.replaceState({}, '', cleanUrl);
+          setIsLoading(false);
+          return;
+        } catch (e) {
+          // ignore
+        }
+      }
+    }
+
     const savedToken = localStorage.getItem('wardsignal_token');
     const savedUser = localStorage.getItem('wardsignal_user');
 
     if (savedToken && savedUser) {
       try {
         setToken(savedToken);
-        setUser(JSON.parse(savedUser));
-        // Verify with server in background
+        const parsed = JSON.parse(savedUser);
+        setUser(parsed);
+        // Verify with server in background and preserve profile fields
         api.auth.getMe()
           .then((res) => {
             if (res.user) {
-              setUser(res.user);
-              localStorage.setItem('wardsignal_user', JSON.stringify(res.user));
+              const merged: User = {
+                ...parsed,
+                ...res.user,
+                avatar: res.user.avatar || parsed.avatar,
+                phone: res.user.phone || parsed.phone,
+                community: res.user.community || parsed.community,
+                bio: res.user.bio || parsed.bio
+              };
+              setUser(merged);
+              localStorage.setItem('wardsignal_user', JSON.stringify(merged));
             }
           })
           .catch(() => {
@@ -61,23 +100,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(data.user);
     localStorage.setItem('wardsignal_token', data.token);
     localStorage.setItem('wardsignal_user', JSON.stringify(data.user));
+    return { user: data.user as User, token: data.token as string };
   };
 
-  const register = async (email: string, pass: string, name?: string) => {
-    const data = await api.auth.register({ email, password: pass, name });
+  const register = async (
+    email: string,
+    pass: string,
+    name?: string,
+    extra?: { avatar?: string; phone?: string; community?: string; bio?: string }
+  ) => {
+    const data = await api.auth.register({
+      email,
+      password: pass,
+      name,
+      avatar: extra?.avatar,
+      phone: extra?.phone,
+      community: extra?.community,
+      bio: extra?.bio
+    });
     setToken(data.token);
     setUser(data.user);
     localStorage.setItem('wardsignal_token', data.token);
     localStorage.setItem('wardsignal_user', JSON.stringify(data.user));
   };
 
-  const updateUser = (data: Partial<User>) => {
+  const updateUser = async (data: Partial<User>) => {
     setUser((prev) => {
       if (!prev) return null;
       const updated = { ...prev, ...data };
       localStorage.setItem('wardsignal_user', JSON.stringify(updated));
       return updated;
     });
+
+    try {
+      const res = await api.auth.updateProfile({
+        name: data.name,
+        avatar: data.avatar,
+        phone: data.phone,
+        community: data.community,
+        bio: data.bio
+      });
+      if (res?.user) {
+        setUser((prev) => {
+          const merged = { ...(prev || {}), ...res.user };
+          localStorage.setItem('wardsignal_user', JSON.stringify(merged));
+          return merged;
+        });
+      }
+    } catch (err) {
+      console.warn('Profile sync to server completed with offline fallback', err);
+    }
   };
 
   const logout = () => {

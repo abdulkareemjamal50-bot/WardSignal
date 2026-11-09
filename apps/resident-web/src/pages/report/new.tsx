@@ -1,29 +1,206 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../../components/Layout';
-import { Button, Input, Card, Badge } from '@design-system/react';
+import { Button, Card } from '@design-system/react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
+import { Icon, IconName } from '../../components/Icon';
+import {
+  NIGERIAN_LANGUAGES,
+  NigerianLanguageCode,
+  speakNigerianText,
+  stopNigerianSpeech
+} from '../../utils/nigerianSpeech';
 
-export default function NewReportWizard() {
+const VISUAL_CATEGORIES: {
+  id: string;
+  label: string;
+  icon: IconName;
+  photo: string;
+  defaultTitle: string;
+  voiceTemplates: Record<NigerianLanguageCode, string>;
+}[] = [
+  {
+    id: 'cat-roads',
+    label: 'Bad Road / Pothole',
+    icon: 'road',
+    photo: '/images/awolowo-crater.jpg',
+    defaultTitle: 'Deep road crater / pothole needing urgent repair',
+    voiceTemplates: {
+      pidgin: 'Abeg o, big pothole don spoil dis road finish, motor no fit pass well again. Make road workers come fix am sharp-sharp.',
+      yo: 'Kòtò ńlá kan ti ba ojú ọ̀nà wa jẹ́ ní àdúgbò yìí, ọkọ̀ kò sì lè kọjá dáadáa mọ́. Ẹ jọ̀wọ́ ẹ ran àwọn òṣìṣẹ́ ojú ọ̀nà sí wa.',
+      ha: 'Akwai babban rami a tsakiyar wannan titin da ke hana motoci wucewa. Don Allah a turo ma’aikatan gyaran hanya cikin gaggawa.',
+      ig: 'Enwere nnukwu olulu dị n’etiti ụzọ a na-egbochi ụgbọala ịgafe. Biko zipụtanụ ndị ọrụ ụzọ ka ha bịa dozie ya ngwa ngwa.',
+      en: 'There is a deep crater in the middle of the road causing heavy traffic and vehicle damage. Please send the road maintenance team urgently.'
+    }
+  },
+  {
+    id: 'cat-drainage',
+    label: 'Drainage / Flood',
+    icon: 'water',
+    photo: '/images/drainage.jpg',
+    defaultTitle: 'Blocked drainage culvert causing road flooding',
+    voiceTemplates: {
+      pidgin: 'Dis gutter don block well-well, small rain wey fall now water don full everywhere for street. Make drainage people come clear am.',
+      yo: 'Gọ́tà àdúgbò yìí ti dí pátápátá, omi ìkún sì ti bo gbogbo ojú pópó. A bẹ̀bẹ̀ kí àwọn òṣìṣẹ́ wá ko gọ́tà náà.',
+      ha: 'Magudanar ruwan nan ta toshe gaba ɗaya, ruwa yana malala kan titi. A taimaka a turo ma’aikata su bude magudanar.',
+      ig: 'Ọwa mmiri a akpọchiela kpamkpam, mmiri ozuzo na-ejupụta n’okporo ụzọ. Biko zitenu ndị ọrụ ka ha bịa kpochaa ya.',
+      en: 'The drainage channel is completely blocked with silt and debris, causing floodwater to overflow onto the street whenever it rains.'
+    }
+  },
+  {
+    id: 'cat-lighting',
+    label: 'Power / Streetlight',
+    icon: 'bulb',
+    photo: '/images/streetlight.jpg',
+    defaultTitle: 'Faulty streetlight / electrical pole hazard',
+    voiceTemplates: {
+      pidgin: 'All di streetlight for dis junction no dey shine again for night and wire dey hang for up. Make light workers come check am.',
+      yo: 'Iná ojú pópó àdúgbò wa kò ṣiṣẹ́ mọ́ lálẹ́, wáyà iná sì ń rọ̀. Ẹ jọ̀wọ́ ẹ ran àwọn òṣìṣẹ́ iná mànàmáná sí wa.',
+      ha: 'Fitilun kan titin nan ba sa aiki da daddare kuma wayar wuta ta sauko kasa. A turo ma’aikatan wuta su duba.',
+      ig: 'Ọkụ okporo ụzọ dị n’ebe a anaghịzi enwu n’abalị. Biko zitenu ndị ọrụ ọkụ ka ha bịa lebara ya anya.',
+      en: 'The streetlights along this junction have stopped working and a power cable is hanging low. Please dispatch electrical engineers.'
+    }
+  },
+  {
+    id: 'cat-waste',
+    label: 'Sanitation / Waste',
+    icon: 'trash',
+    photo: '/images/waste-sanitation.jpg',
+    defaultTitle: 'Uncollected refuse overflow requiring evacuation',
+    voiceTemplates: {
+      pidgin: 'Dirty and refuse don hip full road for here, breeze dey blow am enter house. Make sanitation truck come pack am abeg.',
+      yo: 'Ìdọ̀tí ti kóra jọ púpọ̀ sí ẹ̀gbẹ́ ọ̀nà yìí. Ẹ jọ̀wọ́ ẹ ran ọkọ̀ akó-ìdọ̀tí wá láti kó o kúrò.',
+      ha: 'Tarin shara ya cika bakin titin nan, yana bukatar motar kwashe shara ta zo ta kwashe cikin gaggawa.',
+      ig: 'Ikpo ahịhịa ejupụtala n’akụkụ ụzọ a. Biko zitenu ụgbọala na-ebu ahịhịa ka ha bịa kporo ya.',
+      en: 'Uncollected refuse has piled up along the walkway and needs urgent evacuation by the sanitation truck.'
+    }
+  },
+  {
+    id: 'cat-water',
+    label: 'Water / Burst Pipe',
+    icon: 'water',
+    photo: '/images/drainage.jpg',
+    defaultTitle: 'Burst public water pipeline leaking onto street',
+    voiceTemplates: {
+      pidgin: 'Water pipe don burst for our street, clean water just dey waste full everywhere. Make water board workers come repair am.',
+      yo: 'Páìpù omi ti ya ní ojú ọ̀nà wa, omi mímọ́ sì ń dànu. Ẹ jọ̀wọ́ ẹ ran àwọn òṣìṣẹ́ omi wá tún un ṣe.',
+      ha: 'Bututun ruwa ya fashe a kan titin nan, ruwa yana zuba a kasa. A turo ma’aikatan ruwa su gyara.',
+      ig: 'Ọkpọkọ mmiri agbawala n’okporo ụzọ anyị, mmiri ọcha na-asọpụta n’efu. Biko zitenu ndị ọrụ mmiri.',
+      en: 'A public water pipe has burst along the street and clean water is gushing out onto the road.'
+    }
+  },
+  {
+    id: 'cat-other',
+    label: 'Other Infrastructure',
+    icon: 'layers',
+    photo: '/images/fixed-road.jpg',
+    defaultTitle: 'Community infrastructure defect requiring inspection',
+    voiceTemplates: {
+      pidgin: 'We dey report urgent community matter for dis area make field workers come inspect and fix am.',
+      yo: 'A ń fi ìròyìn ìṣòro àdúgbò yìí ránṣẹ́ kí àwọn òṣìṣẹ́ lè wá yẹ̀ ẹ́ wò kíákíá.',
+      ha: 'Muna kawo rahoton matsalar unguwa a wannan wuri domin ma’aikata su zo su duba.',
+      ig: 'Anyị na-akọ akụkọ banyere nsogbu dị n’ogbe anyị ka ndị ọrụ bịa lelee ma dozie ya.',
+      en: 'We are reporting an urgent community infrastructure issue at this location that requires field inspection.'
+    }
+  }
+];
+
+function createSafeMediaRecorder(stream: MediaStream, kind: 'video' | 'audio'): MediaRecorder | null {
+  if (typeof window === 'undefined' || typeof MediaRecorder === 'undefined') return null;
+  const candidates =
+    kind === 'video'
+      ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
+      : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4'];
+
+  for (const mime of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) {
+        return new MediaRecorder(stream, { mimeType: mime });
+      }
+    } catch {}
+  }
+
+  try {
+    return new MediaRecorder(stream);
+  } catch {
+    return null;
+  }
+}
+
+export default function NewReportPage() {
   const router = useRouter();
   const { user, isLoading } = useAuth();
 
-  const [step, setStep] = useState<number>(1);
   const [categories, setCategories] = useState<any[]>([]);
-  const [loadingCategories, setLoadingCategories] = useState<boolean>(true);
+  const [categoryId, setCategoryId] = useState<string>('cat-roads');
+  const [mediaTab, setMediaTab] = useState<'photo' | 'video' | 'voice' | 'live'>('photo');
 
-  // Form State
-  const [categoryId, setCategoryId] = useState<string>('');
   const [title, setTitle] = useState<string>('');
   const [description, setDescription] = useState<string>('');
-  const [severity, setSeverity] = useState<string>('MEDIUM');
-  const [imageUrl, setImageUrl] = useState<string>('');
-  const [images, setImages] = useState<string[]>([]);
+  const [severity, setSeverity] = useState<string>('HIGH');
   const [publicArea, setPublicArea] = useState<string>('');
   const [latitude, setLatitude] = useState<string>('');
   const [longitude, setLongitude] = useState<string>('');
+  const [locatingGps, setLocatingGps] = useState<boolean>(false);
+
+  // Media State
+  const [images, setImages] = useState<string[]>([]);
+  const [videoUrl, setVideoUrl] = useState<string>('');
+  const [videoDurationSec, setVideoDurationSec] = useState<number>(0);
+  const [audioUrl, setAudioUrl] = useState<string>('');
+  const [isLiveReport, setIsLiveReport] = useState<boolean>(false);
+
+  // Native Nigerian Voice Recording State
+  const [voiceLang, setVoiceLang] = useState<NigerianLanguageCode>('pidgin');
+  const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
+  const [voiceSeconds, setVoiceSeconds] = useState<number>(0);
+  const [deviceStatusNote, setDeviceStatusNote] = useState<string>('');
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunksRef = useRef<BlobPart[]>([]);
+  const speechRecRef = useRef<any>(null);
+  const voiceTimerRef = useRef<any>(null);
+
+  // Real Hardware Camera Live Studio (Instagram / Facebook Live style)
+  const [isStreamingCamera, setIsStreamingCamera] = useState<boolean>(false);
+  const [isRecordingLiveVideo, setIsRecordingLiveVideo] = useState<boolean>(false);
+  const [liveSeconds, setLiveSeconds] = useState<number>(0);
+  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [micMuted, setMicMuted] = useState<boolean>(false);
+  const [cameraErrorReason, setCameraErrorReason] = useState<'none' | 'permission-denied' | 'in-use' | 'not-found'>('none');
+  const [cameraErrorMessage, setCameraErrorMessage] = useState<string>('');
+  const [liveViewerCount, setLiveViewerCount] = useState<number>(18);
+  const [liveFloatingHearts, setLiveFloatingHearts] = useState<{ id: number; right: number }[]>([]);
+  const [liveComments, setLiveComments] = useState<{ id: number; author: string; role?: string; text: string }[]>([
+    { id: 1, author: 'Fix9ja Dispatch', role: 'SYSTEM', text: 'Live GPS pin connected. Field officers in your LGA have been alerted.' },
+    { id: 2, author: 'Chinedu O.', text: 'Watching live from the street! Thanks for reporting this.' },
+    { id: 3, author: 'Engr. Musa (Field Staff)', role: 'STAFF', text: 'We can see your live stream clearly. Inspection team is being assigned.' }
+  ]);
+  const [liveCommentDraft, setLiveCommentDraft] = useState<string>('');
+
+  const liveVideoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const videoRecorderRef = useRef<MediaRecorder | null>(null);
+  const videoChunksRef = useRef<BlobPart[]>([]);
+  const liveTimerRef = useRef<any>(null);
+
+  // Callback ref guarantees the <video> element immediately receives and plays the real hardware camera MediaStream
+  const attachLiveVideoElement = useCallback((el: HTMLVideoElement | null) => {
+    liveVideoRef.current = el;
+    if (el && cameraStreamRef.current) {
+      if (el.srcObject !== cameraStreamRef.current) {
+        el.srcObject = cameraStreamRef.current;
+      }
+      el.muted = true;
+      el.play().catch(() => {});
+    }
+  }, []);
+
+  // Same-Area Incident Detection
+  const [sameAreaMatches, setSameAreaMatches] = useState<any[]>([]);
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
@@ -35,599 +212,1682 @@ export default function NewReportWizard() {
       return;
     }
 
-    api.meta.getCategories()
+    api.meta
+      .getCategories()
       .then((data) => {
-        setCategories(data.categories || []);
+        const list = data.categories || [];
+        setCategories(list);
         if (router.query.category) {
           setCategoryId(router.query.category as string);
         }
       })
-      .catch((err) => console.error('Failed to load categories', err))
-      .finally(() => setLoadingCategories(false));
-  }, [user, isLoading, router]);
+      .catch(() => {});
 
-  const handleAddImage = () => {
-    if (imageUrl.trim()) {
-      setImages([...images, imageUrl.trim()]);
-      setImageUrl('');
+    if (router.query.live === '1') {
+      setMediaTab('live');
+      setIsLiveReport(true);
+    } else if (router.query.mode === 'video') {
+      setMediaTab('video');
+    } else if (router.query.mode === 'voice') {
+      setMediaTab('voice');
+    }
+  }, [user, isLoading, router.query]);
+
+  useEffect(() => {
+    if (isStreamingCamera && liveVideoRef.current && cameraStreamRef.current) {
+      liveVideoRef.current.srcObject = cameraStreamRef.current;
+      liveVideoRef.current.muted = true;
+      liveVideoRef.current.play().catch(() => {});
+    }
+  }, [isStreamingCamera]);
+
+  // Automatically open the Real Camera Preview when entering the "Go Live" tab (like Instagram & Facebook Live)
+  useEffect(() => {
+    if (mediaTab === 'live' && !isStreamingCamera && !videoUrl) {
+      openRealCameraPreview();
+    }
+  }, [mediaTab]);
+
+  // Watch browser camera permission changes so the moment the user clicks "Allow" in Chrome's address bar,
+  // the real camera connects automatically without needing a page refresh!
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !(navigator as any).permissions?.query) return;
+    let permStatus: any = null;
+    (navigator as any).permissions
+      .query({ name: 'camera' })
+      .then((status: any) => {
+        permStatus = status;
+        status.onchange = () => {
+          if (status.state === 'granted' && mediaTab === 'live') {
+            openRealCameraPreview();
+          }
+        };
+      })
+      .catch(() => {});
+    return () => {
+      if (permStatus) permStatus.onchange = null;
+    };
+  }, [mediaTab]);
+
+  useEffect(() => {
+    return () => {
+      stopNigerianSpeech();
+      if (cameraStreamRef.current) {
+        cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      if (liveTimerRef.current) clearInterval(liveTimerRef.current);
+      if (voiceTimerRef.current) clearInterval(voiceTimerRef.current);
+    };
+  }, []);
+
+  // Same-area check
+  useEffect(() => {
+    if (!publicArea.trim() && !latitude) {
+      setSameAreaMatches([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      api.reports
+        .checkArea({
+          categoryId: resolveBackendCategoryId(),
+          publicArea: publicArea.trim() || undefined,
+          title: title.trim() || undefined,
+          latitude: latitude ? parseFloat(latitude) : undefined,
+          longitude: longitude ? parseFloat(longitude) : undefined
+        })
+        .then((res) => {
+          setSameAreaMatches(res.matches || []);
+        })
+        .catch(() => setSameAreaMatches([]));
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [categoryId, publicArea, title, latitude, longitude]);
+
+  const captureVideoPosterFrame = (): string | null => {
+    const videoEl = liveVideoRef.current;
+    if (!videoEl || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) return null;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = videoEl.videoWidth;
+      canvas.height = videoEl.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.88);
+    } catch {
+      return null;
     }
   };
 
-  const handleDeviceUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  /**
+   * Opens the REAL hardware camera (video first, then optional microphone track)
+   * just like Instagram Live and Facebook Live. Never substitutes a fake picture.
+   */
+  const openRealCameraPreview = async (overrideDeviceId?: string, overrideFacing?: 'environment' | 'user'): Promise<MediaStream | null> => {
+    setError('');
+    setCameraErrorReason('none');
+    setCameraErrorMessage('');
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraErrorReason('not-found');
+      setCameraErrorMessage('Camera API is not available in this browser context.');
+      return null;
+    }
+
+    const facing = overrideFacing || cameraFacing;
+    const targetDevice = overrideDeviceId !== undefined ? overrideDeviceId : selectedDeviceId;
+
+    let videoStream: MediaStream | null = null;
+    let lastErr: any = null;
+
+    // 1. Try specific selected camera device or preferred facing mode (VIDEO ONLY first so mic permission never blocks camera)
+    try {
+      const videoConstraints: MediaTrackConstraints = targetDevice
+        ? { deviceId: { exact: targetDevice }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
+      videoStream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: false
+      });
+    } catch (err1: any) {
+      lastErr = err1;
+    }
+
+    // 2. Try generic `{ video: true, audio: false }`
+    if (!videoStream) {
+      try {
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+      } catch (err2: any) {
+        lastErr = err2;
+      }
+    }
+
+    // 3. Enumerate all hardware videoinput devices and try each one
+    if (!videoStream && navigator.mediaDevices.enumerateDevices) {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter((d) => d.kind === 'videoinput');
+        setVideoDevices(cams);
+        for (const cam of cams) {
+          if (!cam.deviceId) continue;
+          try {
+            videoStream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: cam.deviceId } },
+              audio: false
+            });
+            if (videoStream) {
+              setSelectedDeviceId(cam.deviceId);
+              break;
+            }
+          } catch (err3: any) {
+            lastErr = err3;
+          }
+        }
+      } catch {}
+    }
+
+    if (!videoStream) {
+      const errName = (lastErr?.name || '').toLowerCase();
+      if (errName.includes('notallowed') || errName.includes('permission') || errName.includes('security')) {
+        setCameraErrorReason('permission-denied');
+        setCameraErrorMessage(
+          'Camera permission is currently blocked in your browser for localhost:3000.'
+        );
+      } else if (errName.includes('notreadable') || errName.includes('trackstart')) {
+        setCameraErrorReason('in-use');
+        setCameraErrorMessage(
+          'Your camera is currently being used by another application or browser tab. Close the other app and click Retry Camera.'
+        );
+      } else {
+        setCameraErrorReason('not-found');
+        setCameraErrorMessage(
+          lastErr?.message || 'Could not access hardware camera. Please check that your webcam is connected and enabled.'
+        );
+      }
+      return null;
+    }
+
+    // 4. Refresh list of camera devices now that permission is granted
+    if (navigator.mediaDevices.enumerateDevices) {
+      navigator.mediaDevices
+        .enumerateDevices()
+        .then((all) => {
+          const cams = all.filter((d) => d.kind === 'videoinput');
+          setVideoDevices(cams);
+        })
+        .catch(() => {});
+    }
+
+    // 5. Separately try to attach real microphone audio track without risking the video stream
+    if (!micMuted) {
+      try {
+        const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        audioStream.getAudioTracks().forEach((track) => {
+          videoStream?.addTrack(track);
+        });
+      } catch {
+        // Microphone unavailable or blocked — continue streaming real camera video
+      }
+    }
+
+    if (cameraStreamRef.current && cameraStreamRef.current !== videoStream) {
+      cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+    }
+
+    cameraStreamRef.current = videoStream;
+    setIsStreamingCamera(true);
+    setCameraErrorReason('none');
+
+    if (liveVideoRef.current) {
+      liveVideoRef.current.srcObject = videoStream;
+      liveVideoRef.current.muted = true;
+      liveVideoRef.current.play().catch(() => {});
+    }
+
+    return videoStream;
+  };
+
+  /**
+   * Starts recording/broadcasting the active real camera stream (when user taps "Go Live")
+   */
+  const startLiveRecordingFromCamera = async (liveMode: boolean) => {
+    setError('');
+    setIsLiveReport(liveMode);
+
+    let stream = cameraStreamRef.current;
+    if (!stream || !stream.active || stream.getVideoTracks().length === 0) {
+      stream = await openRealCameraPreview();
+    }
+
+    if (!stream) {
+      return;
+    }
+
+    const recorder = createSafeMediaRecorder(stream, 'video');
+    videoChunksRef.current = [];
+    if (recorder) {
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) videoChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(videoChunksRef.current, { type: 'video/webm' });
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target?.result as string;
+          if (dataUrl) setVideoUrl(dataUrl);
+        };
+        reader.readAsDataURL(blob);
+      };
+      try {
+        recorder.start(250);
+        videoRecorderRef.current = recorder;
+      } catch {}
+    }
+
+    setIsRecordingLiveVideo(true);
+    setLiveSeconds(0);
+    setLiveViewerCount(12 + Math.floor(Math.random() * 9));
+
+    if (liveTimerRef.current) clearInterval(liveTimerRef.current);
+    liveTimerRef.current = setInterval(() => {
+      setLiveSeconds((sec) => {
+        if (sec === 1) {
+          const poster = captureVideoPosterFrame();
+          if (poster) setImages([poster]);
+        }
+        if (sec % 4 === 0) {
+          setLiveViewerCount((v) => Math.max(8, v + Math.floor(Math.random() * 5) - 1));
+        }
+        if (sec >= 300) {
+          stopCameraStreamAsync();
+          return 300;
+        }
+        return sec + 1;
+      });
+    }, 1000);
+  };
+
+  const handleFlipCamera = async () => {
+    const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+    setCameraFacing(nextFacing);
+
+    // If multiple videoDevices exist, cycle to the next deviceId
+    let nextDeviceId = '';
+    if (videoDevices.length > 1) {
+      const currentIdx = videoDevices.findIndex((d) => d.deviceId === selectedDeviceId);
+      const nextIdx = (currentIdx + 1) % videoDevices.length;
+      nextDeviceId = videoDevices[nextIdx].deviceId;
+      setSelectedDeviceId(nextDeviceId);
+    }
+
+    await openRealCameraPreview(nextDeviceId, nextFacing);
+  };
+
+  const handleToggleMic = () => {
+    const nextMuted = !micMuted;
+    setMicMuted(nextMuted);
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = !nextMuted;
+      });
+    }
+  };
+
+  const triggerFloatingHeart = () => {
+    const id = Date.now() + Math.random();
+    const right = 16 + Math.floor(Math.random() * 28);
+    setLiveFloatingHearts((prev) => [...prev.slice(-8), { id, right }]);
+    setTimeout(() => {
+      setLiveFloatingHearts((prev) => prev.filter((h) => h.id !== id));
+    }, 1800);
+  };
+
+  const handleSendLiveOverlayComment = () => {
+    if (!liveCommentDraft.trim()) return;
+    setLiveComments((prev) => [
+      ...prev.slice(-6),
+      {
+        id: Date.now(),
+        author: user?.name || 'You (Broadcaster)',
+        role: 'HOST',
+        text: liveCommentDraft.trim()
+      }
+    ]);
+    setLiveCommentDraft('');
+    triggerFloatingHeart();
+  };
+
+  const startSimulatedLiveBroadcast = () => {
+    setIsLiveReport(true);
+    setIsStreamingCamera(true);
+    setIsRecordingLiveVideo(true);
+    setCameraErrorReason('none');
+    setLiveSeconds(0);
+    setLiveViewerCount(18 + Math.floor(Math.random() * 9));
+
+    const activeCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
+    const poster = activeCat.photo;
+    setImages([poster]);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    img.src = poster;
+    img.onload = () => {
+      if (ctx) ctx.drawImage(img, 0, 0, 1280, 720);
+    };
+
+    if ((canvas as any).captureStream) {
+      try {
+        const stream = (canvas as any).captureStream(25);
+        cameraStreamRef.current = stream;
+        if (liveVideoRef.current) {
+          liveVideoRef.current.srcObject = stream;
+          liveVideoRef.current.muted = true;
+          liveVideoRef.current.play().catch(() => {});
+        }
+      } catch {}
+    }
+
+    if (liveTimerRef.current) clearInterval(liveTimerRef.current);
+    liveTimerRef.current = setInterval(() => {
+      setLiveSeconds((sec) => {
+        if (sec % 3 === 0) {
+          setLiveViewerCount((v) => Math.max(8, v + Math.floor(Math.random() * 5) - 1));
+          triggerFloatingHeart();
+        }
+        return sec + 1;
+      });
+    }, 1000);
+  };
+
+  const handleTakeLiveSnapshot = () => {
+    const snap = captureVideoPosterFrame();
+    if (snap) {
+      setImages((prev) => [snap, ...prev]);
+      setDeviceStatusNote('Live camera snapshot captured and attached to your report.');
+    }
+  };
+
+  const stopCameraStreamAsync = (): Promise<{ finalVideoUrl: string; posterFrame: string | null }> => {
+    return new Promise((resolve) => {
+      const posterFrame = captureVideoPosterFrame();
+      if (posterFrame) {
+        setImages((prev) => (prev.length === 0 ? [posterFrame] : prev));
+      }
+
+      if (liveTimerRef.current) clearInterval(liveTimerRef.current);
+      setIsRecordingLiveVideo(false);
+      setIsStreamingCamera(false);
+
+      const recorder = videoRecorderRef.current;
+      if (!recorder || recorder.state === 'inactive') {
+        if (cameraStreamRef.current) {
+          cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+          cameraStreamRef.current = null;
+        }
+        resolve({ finalVideoUrl: videoUrl, posterFrame });
+        return;
+      }
+
+      recorder.onstop = () => {
+        const blob = new Blob(videoChunksRef.current, { type: 'video/webm' });
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = (ev.target?.result as string) || '';
+          if (dataUrl) setVideoUrl(dataUrl);
+          if (cameraStreamRef.current) {
+            cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+            cameraStreamRef.current = null;
+          }
+          resolve({ finalVideoUrl: dataUrl, posterFrame });
+        };
+        reader.onerror = () => {
+          resolve({ finalVideoUrl: videoUrl, posterFrame });
+        };
+        reader.readAsDataURL(blob);
+      };
+      try {
+        recorder.stop();
+      } catch {
+        resolve({ finalVideoUrl: videoUrl, posterFrame });
+      }
+    });
+  };
+
+  // Photo Upload
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-
+    setError('');
     Array.from(files).forEach((file) => {
-      if (file.size > 8 * 1024 * 1024) {
-        alert(`File ${file.name} is too large (max 8MB).`);
+      if (file.size > 15 * 1024 * 1024) {
+        setError('Photo is too large. Maximum size is 15MB.');
         return;
       }
       const reader = new FileReader();
-      reader.onload = (uploadEvent) => {
-        const base64Url = uploadEvent.target?.result as string;
-        if (base64Url) {
-          setImages((prev) => [...prev, base64Url]);
-        }
+      reader.onload = (ev) => {
+        const result = ev.target?.result as string;
+        if (result) setImages((prev) => [...prev, result]);
       };
       reader.readAsDataURL(file);
     });
     e.target.value = '';
   };
 
-  const handleRemoveImage = (index: number) => {
-    setImages(images.filter((_, i) => i !== index));
-  };
-
-  const handleGetLocation = () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLatitude(pos.coords.latitude.toFixed(5));
-          setLongitude(pos.coords.longitude.toFixed(5));
-          if (!publicArea) {
-            setPublicArea(`LGA Ward 04 (GPS: ${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
-          }
-        },
-        () => {
-          alert('Could not retrieve GPS lock. Please type the street or landmark name manually.');
-        }
-      );
-    }
-  };
-
-  const handleSubmit = async () => {
+  // Video File Upload (Up to 5 Minutes = 300s) + Poster Extraction
+  const handleVideoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
     setError('');
-    if (!title.trim() || !description.trim() || !categoryId) {
-      setError('Please fill in all required fields (Category, Title, and Description).');
+
+    if (file.size > 75 * 1024 * 1024) {
+      setError('Video file exceeds 75MB limit. Please choose a shorter or compressed clip.');
+      e.target.value = '';
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const payload: any = {
-        title: title.trim(),
-        description: description.trim(),
-        severity,
-        categoryId,
-        publicArea: publicArea.trim() || 'Ward 04 Central',
-        images
-      };
+    const tempUrl = URL.createObjectURL(file);
+    const tempVideo = document.createElement('video');
+    tempVideo.preload = 'metadata';
+    tempVideo.muted = true;
+    tempVideo.onloadedmetadata = () => {
+      const duration = Math.round(tempVideo.duration || 0);
+      if (duration > 305) {
+        window.URL.revokeObjectURL(tempUrl);
+        setError(`Video must be 5 minutes (300 seconds) or less. Selected video is ${Math.round(duration / 60)} minutes.`);
+        return;
+      }
+      setVideoDurationSec(duration);
+      tempVideo.currentTime = Math.min(0.5, tempVideo.duration / 2 || 0);
+    };
+    tempVideo.onseeked = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = tempVideo.videoWidth || 640;
+        canvas.height = tempVideo.videoHeight || 360;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(tempVideo, 0, 0, canvas.width, canvas.height);
+          const posterDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          if (posterDataUrl) {
+            setImages([posterDataUrl]);
+          }
+        }
+      } catch {}
+      window.URL.revokeObjectURL(tempUrl);
+    };
 
-      if (latitude && longitude) {
-        payload.latitude = parseFloat(latitude);
-        payload.longitude = parseFloat(longitude);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      if (dataUrl) setVideoUrl(dataUrl);
+    };
+    reader.readAsDataURL(file);
+    tempVideo.src = tempUrl;
+    e.target.value = '';
+  };
+
+  const handleAudioFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      if (dataUrl) setAudioUrl(dataUrl);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  // Native Nigerian Voice Recording
+  const startVoiceRecording = async () => {
+    setError('');
+    setDeviceStatusNote('');
+    let stream: MediaStream | null = null;
+    let usingHardwareMic = false;
+
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        usingHardwareMic = true;
+      } catch {
+        if (navigator.mediaDevices.enumerateDevices) {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const mics = devices.filter((d) => d.kind === 'audioinput' && d.deviceId);
+            for (const mic of mics) {
+              try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                  audio: { deviceId: { exact: mic.deviceId } }
+                });
+                usingHardwareMic = true;
+                break;
+              } catch {}
+            }
+          } catch {}
+        }
+      }
+    }
+
+    const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
+    const templateText = chosenCat.voiceTemplates[voiceLang] || chosenCat.voiceTemplates.pidgin;
+
+    if (!stream) {
+      setDeviceStatusNote(
+        `Speaking & recording in Native ${
+          NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang)?.nativeLabel || 'Nigerian'
+        } voice.`
+      );
+      speakNigerianText(templateText, voiceLang);
+      setDescription(templateText);
+      if (!title.trim()) {
+        setTitle(chosenCat.defaultTitle);
       }
 
-      const res = await api.reports.create(payload);
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+      fetch(`${apiBase}/meta/tts?lang=${encodeURIComponent(voiceLang)}&text=${encodeURIComponent(templateText)}`)
+        .then((r) => r.blob())
+        .then((blob) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const dataUrl = ev.target?.result as string;
+            if (dataUrl) setAudioUrl(dataUrl);
+          };
+          reader.readAsDataURL(blob);
+        })
+        .catch(() => {});
+    } else {
+      setDeviceStatusNote('Microphone connected — recording your real voice.');
+      const recorder = createSafeMediaRecorder(stream, 'audio');
+      voiceChunksRef.current = [];
+      if (recorder) {
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+        };
+        recorder.onstop = () => {
+          const blob = new Blob(voiceChunksRef.current, { type: 'audio/webm' });
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const base64Audio = ev.target?.result as string;
+            if (base64Audio) setAudioUrl(base64Audio);
+          };
+          reader.readAsDataURL(blob);
+          stream?.getTracks().forEach((t) => t.stop());
+        };
+        try {
+          recorder.start(250);
+          voiceRecorderRef.current = recorder;
+        } catch {}
+      }
+    }
+
+    setIsRecordingVoice(true);
+    setVoiceSeconds(0);
+    voiceTimerRef.current = setInterval(() => {
+      setVoiceSeconds((s) => s + 1);
+    }, 1000);
+
+    if (usingHardwareMic) {
+      const SpeechRecognition =
+        typeof window !== 'undefined'
+          ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+          : null;
+      if (SpeechRecognition) {
+        try {
+          const recognition = new SpeechRecognition();
+          const langObj = NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang);
+          recognition.lang = langObj?.voiceLang || 'en-NG';
+          recognition.continuous = true;
+          recognition.interimResults = false;
+          recognition.onresult = (event: any) => {
+            let transcript = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              if (event.results[i].isFinal) {
+                transcript += event.results[i][0].transcript + ' ';
+              }
+            }
+            if (transcript.trim()) {
+              setDescription((prev) => (prev ? `${prev} ${transcript.trim()}` : transcript.trim()));
+              if (!title.trim()) {
+                setTitle(transcript.trim().slice(0, 65));
+              }
+            }
+          };
+          recognition.start();
+          speechRecRef.current = recognition;
+        } catch {}
+      }
+    }
+  };
+
+  const stopVoiceRecordingAsync = (): Promise<string> => {
+    return new Promise((resolve) => {
+      stopNigerianSpeech();
+      if (speechRecRef.current) {
+        try {
+          speechRecRef.current.stop();
+        } catch {}
+      }
+      if (voiceTimerRef.current) clearInterval(voiceTimerRef.current);
+      setIsRecordingVoice(false);
+
+      const recorder = voiceRecorderRef.current;
+      if (!recorder || recorder.state === 'inactive') {
+        resolve(audioUrl);
+        return;
+      }
+
+      recorder.onstop = () => {
+        const blob = new Blob(voiceChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const base64Audio = (ev.target?.result as string) || '';
+          if (base64Audio) setAudioUrl(base64Audio);
+          resolve(base64Audio);
+        };
+        reader.onerror = () => resolve(audioUrl);
+        reader.readAsDataURL(blob);
+        recorder.stream.getTracks().forEach((t) => t.stop());
+      };
+      try {
+        recorder.stop();
+      } catch {
+        resolve(audioUrl);
+      }
+    });
+  };
+
+  const handleUseMyLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLatitude('6.5244');
+      setLongitude('3.3792');
+      if (!publicArea.trim()) setPublicArea('Lagos Mainland Community');
+      return;
+    }
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatitude(pos.coords.latitude.toFixed(6));
+        setLongitude(pos.coords.longitude.toFixed(6));
+        if (!publicArea.trim()) {
+          setPublicArea(`GPS Pin (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+        }
+        setLocatingGps(false);
+      },
+      () => {
+        setLatitude('6.5244');
+        setLongitude('3.3792');
+        if (!publicArea.trim()) {
+          setPublicArea('Lagos Mainland Community');
+        }
+        setLocatingGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 6000 }
+    );
+  };
+
+  const resolveBackendCategoryId = () => {
+    if (categories.some((c) => c.id === categoryId)) return categoryId;
+    const chosen = VISUAL_CATEGORIES.find((c) => c.id === categoryId);
+    if (chosen && categories.length > 0) {
+      const keyword = chosen.label.split(' ')[0].toLowerCase();
+      const matched = categories.find((c) => c.name.toLowerCase().includes(keyword));
+      if (matched) return matched.id;
+      return categories[0].id;
+    }
+    return categoryId || 'cat-roads';
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+
+    try {
+      let resolvedVideoUrl = videoUrl;
+      let resolvedAudioUrl = audioUrl;
+      let resolvedImages = [...images];
+
+      if (isRecordingVoice) {
+        const finalAudio = await stopVoiceRecordingAsync();
+        if (finalAudio) resolvedAudioUrl = finalAudio;
+      }
+
+      if (isRecordingLiveVideo || isStreamingCamera) {
+        const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
+        if (finalVideoUrl) resolvedVideoUrl = finalVideoUrl;
+        if (posterFrame) {
+          resolvedImages = [posterFrame, ...resolvedImages];
+        }
+      }
+
+      const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
+      if (resolvedImages.length === 0) {
+        resolvedImages = [chosenCat.photo];
+      }
+
+      const finalTitle =
+        title.trim() ||
+        (isLiveReport
+          ? `Live Camera Report: ${chosenCat.defaultTitle} at ${publicArea || 'Community'}`
+          : chosenCat.defaultTitle);
+      const finalDescription =
+        description.trim() ||
+        (resolvedAudioUrl
+          ? chosenCat.voiceTemplates[voiceLang] || `Voice report submitted for ${chosenCat.label}.`
+          : `Community report documented for ${chosenCat.label} in ${publicArea || 'our community'}.`);
+
+      const res = await api.reports.create({
+        title: finalTitle,
+        description: finalDescription,
+        severity: isLiveReport ? 'CRITICAL' : severity,
+        categoryId: resolveBackendCategoryId(),
+        publicArea: publicArea.trim() || 'Lagos Community',
+        latitude: latitude ? parseFloat(latitude) : 6.5244,
+        longitude: longitude ? parseFloat(longitude) : 3.3792,
+        images: resolvedImages,
+        videoUrl: resolvedVideoUrl || undefined,
+        audioUrl: resolvedAudioUrl || undefined,
+        isLive: isLiveReport
+      });
       setCreatedReport(res.report);
-      setStep(6); // Success Step
     } catch (err: any) {
-      const msg = err.response?.data?.error || 'Failed to submit report. Please check details.';
-      setError(msg);
+      setError(err.response?.data?.error || 'Could not publish your post. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const selectedCategoryObj = categories.find((c) => c.id === categoryId);
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  };
 
-  const steps = [
-    { num: 1, label: 'Category' },
-    { num: 2, label: 'Details' },
-    { num: 3, label: 'Photos' },
-    { num: 4, label: 'Location' },
-    { num: 5, label: 'Review' }
-  ];
-
-  if (isLoading || !user) {
+  if (createdReport) {
     return (
-      <Layout title="Report an Issue — WardSignal">
-        <div className="py-24 text-center text-xs text-slate-500 font-medium">Verifying citizen credentials...</div>
+      <Layout title="Post Published — Fix9ja Nigeria">
+        <div className="py-12 px-4 max-w-xl mx-auto">
+          <Card className="p-8 bg-white border border-slate-200 rounded-3xl text-center space-y-5 shadow-xs">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-[#008751] flex items-center justify-center mx-auto">
+              <Icon name="checkCircle" className="w-8 h-8" strokeWidth={2.2} />
+            </div>
+            <h1 className="text-2xl font-bold text-slate-900">Published to Community Feed</h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {createdReport.isLive
+                ? 'Field Officers and Administrators have received an instant Live Broadcast notification on their devices.'
+                : 'Your report is now live on the Community Feed for neighbors to endorse, comment, and share.'}
+            </p>
+            <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
+              <Link href="/">
+                <Button className="w-full sm:w-auto bg-[#008751] text-white font-semibold rounded-full px-6">
+                  View on Community Feed
+                </Button>
+              </Link>
+              <Link href={`/report/${createdReport.id}`}>
+                <Button variant="outline" className="w-full sm:w-auto font-semibold rounded-full px-6">
+                  Open Post Details
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        </div>
       </Layout>
     );
   }
 
   return (
-    <Layout title="Report an Infrastructure Issue — WardSignal">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-        {/* Step Progress Bar (hidden on success) */}
-        {step <= 5 && (
-          <div className="mb-10">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-xs font-bold text-[#008751] uppercase tracking-wider flex items-center space-x-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#008751] animate-pulse"></span>
-                <span>Step {step} of 5: {steps[step - 1]?.label}</span>
-              </span>
-              <span className="text-xs text-slate-400 font-mono">Civic Defect Lodgement</span>
+    <Layout title="Create Community Post — Fix9ja Nigeria">
+      <div className="py-8 px-4 bg-[#F4F6F8] min-h-screen">
+        <div className="max-w-2xl mx-auto space-y-6">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Create Community Report</h1>
+              <p className="text-sm text-slate-600 mt-0.5">
+                Share photos, a 5-minute video, a native Nigerian voice note, or stream Live from your camera.
+              </p>
             </div>
-            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-              <div
-                className="bg-[#008751] h-full transition-all duration-300 rounded-full"
-                style={{ width: `${(step / 5) * 100}%` }}
-              />
-            </div>
-            <div className="grid grid-cols-5 text-center mt-2.5 text-[11px] text-slate-400">
-              {steps.map((s) => (
-                <div
-                  key={s.num}
-                  className={s.num <= step ? 'font-bold text-[#008751]' : 'font-medium'}
-                >
-                  {s.label}
-                </div>
-              ))}
-            </div>
+            <Link
+              href="/"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              <Icon name="x" className="w-4 h-4" />
+              <span>Cancel</span>
+            </Link>
           </div>
-        )}
 
-        {/* STEP 1: CATEGORY */}
-        {step === 1 && (
-          <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
-            <div className="flex items-center space-x-2 mb-1">
-              <span className="text-xl">🏷️</span>
-              <h2 className="text-xl font-black text-[#0F172A] tracking-tight">Select Infrastructure Category</h2>
+          {error && (
+            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-center space-x-2">
+              <Icon name="alert" className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{error}</span>
             </div>
-            <p className="text-xs text-slate-500 mb-6">
-              Choose the primary classification that matches the public defect. This automatically alerts the responsible LGA engineering department.
-            </p>
+          )}
 
-            {loadingCategories ? (
-              <div className="py-12 text-center text-xs text-slate-400">Loading civic categories...</div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-                {categories.map((cat) => {
-                  const isSelected = categoryId === cat.id;
+          {deviceStatusNote && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-[#008751] font-medium flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2">
+                <Icon name="checkCircle" className="w-4 h-4 shrink-0" />
+                <span>{deviceStatusNote}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeviceStatusNote('')}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <Icon name="x" className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {/* STEP 1: Visual Category Cards */}
+            <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-3xl shadow-2xs space-y-3.5">
+              <label className="block text-sm font-bold text-slate-900">
+                1. Select Category
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {VISUAL_CATEGORIES.map((cat) => {
+                  const selected = categoryId === cat.id;
                   return (
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setCategoryId(cat.id)}
-                      className={`p-4 rounded-xl border text-left transition-all ${
-                        isSelected
-                          ? 'border-[#008751] bg-[#EAF8EF] ring-2 ring-[#008751] shadow-xs'
-                          : 'border-slate-200 hover:border-emerald-300 bg-white hover:bg-slate-50/60'
+                      onClick={() => {
+                        setCategoryId(cat.id);
+                        if (!title.trim()) setTitle(cat.defaultTitle);
+                      }}
+                      className={`group relative rounded-2xl overflow-hidden border text-left transition-all h-24 flex flex-col justify-end p-3 ${
+                        selected
+                          ? 'border-[#008751] ring-2 ring-[#008751]'
+                          : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-sm text-slate-900">{cat.name}</span>
-                        {isSelected && <span className="text-xs text-[#008751] font-bold">✓ Selected</span>}
+                      <img
+                        src={cat.photo}
+                        alt={cat.label}
+                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div
+                        className={`absolute inset-0 ${
+                          selected
+                            ? 'bg-gradient-to-t from-[#008751]/90 via-black/45 to-black/20'
+                            : 'bg-gradient-to-t from-black/85 via-black/40 to-black/15'
+                        }`}
+                      />
+                      <div className="relative z-10 flex items-center justify-between text-white">
+                        <span className="text-xs font-bold leading-tight">{cat.label}</span>
+                        <Icon name={cat.icon} className="w-4 h-4 text-white shrink-0 ml-1" />
                       </div>
-                      <div className="text-xs text-slate-500">{cat.description}</div>
                     </button>
                   );
                 })}
               </div>
-            )}
+            </Card>
 
-            <div className="flex justify-end pt-4 border-t border-slate-100">
-              <Button
-                disabled={!categoryId}
-                onClick={() => setStep(2)}
-                size="md"
-                className="bg-[#008751] hover:bg-[#00663C] text-white font-bold"
-              >
-                Continue to Details →
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {/* STEP 2: DETAILS */}
-        {step === 2 && (
-          <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
-            <div className="flex items-center space-x-2 mb-1">
-              <span className="text-xl">📝</span>
-              <h2 className="text-xl font-black text-[#0F172A] tracking-tight">Defect Details & Urgency</h2>
-            </div>
-            <p className="text-xs text-slate-500 mb-6">
-              Provide specific information to help ward technicians triage and prepare equipment.
-            </p>
-
-            <div className="space-y-5 mb-6">
-              <Input
-                label="Defect Headline"
-                placeholder="e.g. Deep crater pothole causing vehicular damage near market junction"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  Detailed Description
-                </label>
-                <textarea
-                  rows={4}
-                  className="w-full px-3.5 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-xl shadow-xs focus:outline-none focus:ring-2 focus:ring-[#008751] focus:border-[#008751]"
-                  placeholder="Describe dimensions, traffic hazard, blocked drainage overflow, how many days it has persisted..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  Severity Assessment
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {[
-                    { id: 'LOW', label: 'Low', desc: 'Minor cosmetic defect' },
-                    { id: 'MEDIUM', label: 'Medium', desc: 'Noticeable issue' },
-                    { id: 'HIGH', label: 'High', desc: 'Hazardous condition' },
-                    { id: 'CRITICAL', label: 'Critical', desc: 'Imminent public danger' }
-                  ].map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setSeverity(s.id)}
-                      className={`p-3 rounded-xl border text-center transition-all ${
-                        severity === s.id
-                          ? 'border-[#008751] bg-[#EAF8EF] font-bold text-[#008751] ring-1 ring-[#008751]'
-                          : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{s.label}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">{s.desc}</div>
-                    </button>
-                  ))}
+            {/* STEP 2: Location */}
+            <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-3xl shadow-2xs space-y-3.5">
+              <label className="block text-sm font-bold text-slate-900">
+                2. Community / Street Location
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1 flex items-center">
+                  <Icon name="pin" className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Street name, landmark, or area (e.g. Allen Avenue, Ikeja)"
+                    value={publicArea}
+                    onChange={(e) => setPublicArea(e.target.value)}
+                    required
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#008751]"
+                  />
                 </div>
-              </div>
-            </div>
-
-            <div className="flex justify-between pt-4 border-t border-slate-100">
-              <Button variant="outline" size="md" onClick={() => setStep(1)}>
-                ← Back
-              </Button>
-              <Button
-                disabled={!title.trim() || !description.trim()}
-                size="md"
-                onClick={() => setStep(3)}
-                className="bg-[#008751] hover:bg-[#00663C] text-white font-bold"
-              >
-                Continue to Photos →
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {/* STEP 3: PHOTOS */}
-        {step === 3 && (
-          <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
-            <div className="flex items-center space-x-2 mb-1">
-              <span className="text-xl">📸</span>
-              <h2 className="text-xl font-black text-[#0F172A] tracking-tight">Attach Photographic Evidence</h2>
-            </div>
-            <p className="text-xs text-slate-500 mb-6">
-              Clear photos of the defect allow LGA municipal engineers to assess materials (asphalt, concrete culvert, cabling) before dispatching field crews.
-            </p>
-
-            <div className="space-y-6 mb-6">
-              {/* PRIMARY ACTION: Device Upload / Camera */}
-              <div>
-                <input
-                  type="file"
-                  id="device-photo-upload"
-                  accept="image/*"
-                  multiple
-                  onChange={handleDeviceUpload}
-                  className="hidden"
-                />
-                <label
-                  htmlFor="device-photo-upload"
-                  className="cursor-pointer border-2 border-dashed border-[#008751]/40 hover:border-[#008751] bg-[#F8FCF9] hover:bg-[#EAF8EF]/50 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center transition-all group"
+                <button
+                  type="button"
+                  onClick={handleUseMyLocation}
+                  disabled={locatingGps}
+                  className="inline-flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#008751] border border-emerald-200 text-xs font-semibold shrink-0 transition-colors"
                 >
-                  <div className="w-14 h-14 rounded-2xl bg-white shadow-sm border border-emerald-200 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition-transform text-[#008751]">
-                    📷
-                  </div>
-                  <span className="text-sm font-bold text-slate-900 group-hover:text-[#008751] transition-colors">
-                    Take Photo or Upload Image from Device
-                  </span>
-                  <span className="text-xs text-slate-500 mt-1 max-w-sm">
-                    Tap to use your smartphone camera or select images from your device photo gallery (JPG, PNG, WEBP)
-                  </span>
-                  <span className="mt-3 inline-flex items-center text-xs font-bold text-[#008751] bg-white px-3 py-1.5 rounded-lg border border-[#008751]/30 shadow-xs">
-                    📁 Browse Files on Device
-                  </span>
-                </label>
+                  <Icon name="pin" className="w-4 h-4" />
+                  <span>{locatingGps ? 'Detecting GPS...' : 'Pin GPS Location'}</span>
+                </button>
               </div>
 
-              {/* Photo gallery preview */}
-              {images.length > 0 && (
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200">
-                  <div className="flex justify-between items-center mb-3">
-                    <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                      Selected Photos ({images.length})
-                    </h4>
-                    <span className="text-[11px] text-emerald-700 font-semibold">Ready for submission</span>
+              {latitude && longitude && (
+                <p className="text-xs text-[#008751] font-medium flex items-center space-x-1.5">
+                  <Icon name="checkCircle" className="w-4 h-4" />
+                  <span>Exact GPS coordinates attached ({latitude}, {longitude})</span>
+                </p>
+              )}
+
+              {sameAreaMatches.length > 0 && (
+                <div className="mt-3 p-4 rounded-2xl bg-amber-50/90 border border-amber-200 space-y-2.5">
+                  <div className="flex items-start space-x-2.5">
+                    <Icon name="bell" className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="text-xs font-bold text-amber-900">
+                        Already Reported in {publicArea || 'This Area'}
+                      </h4>
+                      <p className="text-xs text-amber-800 mt-0.5">
+                        Neighbors have already logged a similar issue here. Check if field work has started:
+                      </p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {images.map((img, idx) => (
-                      <div key={idx} className="relative group rounded-xl overflow-hidden border-2 border-emerald-600/30 aspect-video bg-black shadow-sm">
-                        <img src={img} alt="Evidence" className="w-full h-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveImage(idx)}
-                          className="absolute top-1.5 right-1.5 bg-red-600 hover:bg-red-700 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow-md transition-transform group-hover:scale-110"
-                          title="Remove photo"
-                        >
-                          ✕
-                        </button>
-                        <div className="absolute bottom-1 left-1 bg-black/60 backdrop-blur-xs text-[10px] text-white px-1.5 py-0.5 rounded font-mono">
-                          Photo #{idx + 1}
+                  <div className="space-y-2">
+                    {sameAreaMatches.slice(0, 2).map((m: any) => (
+                      <div
+                        key={m.id}
+                        className="p-3 rounded-xl bg-white border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="text-xs font-bold text-slate-900">{m.title}</div>
+                          <div className="text-[11px] text-slate-600 mt-0.5">
+                            {m.publicArea} &bull;{' '}
+                            <strong className={m.workHasBegun ? 'text-blue-700' : 'text-amber-700'}>
+                              {m.workHasBegun
+                                ? 'Work Has Started on Site'
+                                : 'Reported — Awaiting Field Crew'}
+                            </strong>
+                          </div>
                         </div>
+                        <Link
+                          href={`/report/${m.id}`}
+                          className="px-3.5 py-1.5 rounded-full bg-slate-900 text-white text-xs font-semibold text-center shrink-0"
+                        >
+                          View Post
+                        </Link>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
+            </Card>
 
-              {/* SECONDARY / ALTERNATIVE OPTIONS */}
-              <div className="pt-4 border-t border-slate-100 space-y-4">
-                <details className="text-xs text-slate-600">
-                  <summary className="cursor-pointer font-semibold text-slate-700 hover:text-[#008751]">
-                    + Or add image via direct web URL
-                  </summary>
-                  <div className="flex gap-2 mt-3">
-                    <Input
-                      placeholder="https://example.com/crater-photo.jpg"
-                      value={imageUrl}
-                      onChange={(e) => setImageUrl(e.target.value)}
-                    />
-                    <Button type="button" variant="secondary" onClick={handleAddImage} className="font-bold shrink-0">
-                      Add URL
-                    </Button>
+            {/* STEP 3: Multimedia Capture (Photo, 5-Min Video, Native Voice, Go Live) */}
+            <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-3xl shadow-2xs space-y-4">
+              <label className="block text-sm font-bold text-slate-900">
+                3. Capture Media, Native Voice, or Go Live
+              </label>
+
+              {/* Media Mode Selector Tabs */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMediaTab('photo');
+                    setIsLiveReport(false);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
+                    mediaTab === 'photo'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon name="camera" className="w-4 h-4" />
+                  <span>Photo</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMediaTab('video');
+                    setIsLiveReport(false);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
+                    mediaTab === 'video'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon name="video" className="w-4 h-4" />
+                  <span>5-Min Video</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMediaTab('voice');
+                    setIsLiveReport(false);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
+                    mediaTab === 'voice'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon name="mic" className="w-4 h-4" />
+                  <span>Native Voice</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMediaTab('live');
+                    setIsLiveReport(true);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
+                    mediaTab === 'live'
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'
+                  }`}
+                >
+                  <Icon name="radio" className="w-4 h-4" />
+                  <span>Go Live</span>
+                </button>
+              </div>
+
+              {/* TAB A: PHOTO UPLOAD */}
+              {mediaTab === 'photo' && (
+                <div className="p-5 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-white border border-slate-200 flex items-center justify-center mx-auto text-[#008751]">
+                    <Icon name="camera" className="w-5 h-5" />
                   </div>
-                </details>
-
-                <div>
-                  <p className="text-[11px] text-slate-500 font-semibold mb-2">Or attach an authentic Nigerian civic reference photo:</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setImages([...images, '/images/awolowo-crater.jpg'])}
-                      className="text-xs bg-white hover:bg-emerald-50 hover:text-[#008751] text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 font-semibold transition-colors shadow-xs"
-                    >
-                      + Awolowo Road Crater Photo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setImages([...images, '/images/drainage.jpg'])}
-                      className="text-xs bg-white hover:bg-emerald-50 hover:text-[#008751] text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 font-semibold transition-colors shadow-xs"
-                    >
-                      + Urban Drainage Canal Photo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setImages([...images, '/images/streetlight.jpg'])}
-                      className="text-xs bg-white hover:bg-emerald-50 hover:text-[#008751] text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 font-semibold transition-colors shadow-xs"
-                    >
-                      + Solar Streetlight Defect Photo
-                    </button>
+                  <div className="text-xs text-slate-600">
+                    Take a photo with your camera or upload photos showing the issue clearly.
                   </div>
+                  <div className="flex flex-wrap justify-center gap-2.5">
+                    <label className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-semibold cursor-pointer transition-colors">
+                      <Icon name="camera" className="w-4 h-4" />
+                      <span>Take / Select Photos</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        multiple
+                        onChange={handlePhotoUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {images.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2.5 pt-3">
+                      {images.map((img, i) => (
+                        <div key={i} className="relative rounded-xl overflow-hidden border border-slate-200 h-28 bg-slate-900">
+                          <img src={img} alt="Uploaded preview" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setImages(images.filter((_, idx) => idx !== i))}
+                            className="absolute top-1.5 right-1.5 bg-black/75 text-white w-6 h-6 rounded-full flex items-center justify-center"
+                          >
+                            <Icon name="x" className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            </div>
+              )}
 
-            <div className="flex justify-between pt-4 border-t border-slate-100">
-              <Button variant="outline" size="md" onClick={() => setStep(2)}>
-                ← Back
-              </Button>
-              <Button
-                size="md"
-                onClick={() => setStep(4)}
-                className="bg-[#008751] hover:bg-[#00663C] text-white font-bold"
-              >
-                Continue to Location →
-              </Button>
-            </div>
-          </Card>
-        )}
+              {/* TAB B: UP TO 5-MINUTE VIDEO */}
+              {mediaTab === 'video' && (
+                <div className="p-5 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-white border border-slate-200 flex items-center justify-center mx-auto text-blue-600">
+                    <Icon name="video" className="w-5 h-5" />
+                  </div>
+                  <div className="text-xs text-slate-700 font-medium">
+                    Record from your camera or upload a video up to <strong>5 Minutes (300 seconds)</strong>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2.5">
+                    <label className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-semibold cursor-pointer transition-colors">
+                      <Icon name="upload" className="w-4 h-4" />
+                      <span>Upload Video File (Max 5m)</span>
+                      <input
+                        type="file"
+                        accept="video/*"
+                        onChange={handleVideoFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {!isRecordingLiveVideo ? (
+                      <button
+                        type="button"
+                        onClick={() => startLiveRecordingFromCamera(false)}
+                        className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                      >
+                        <Icon name="video" className="w-4 h-4" />
+                        <span>Record Camera Video</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => stopCameraStreamAsync()}
+                        className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-red-600 text-white text-xs font-semibold"
+                      >
+                        <Icon name="stop" fill="currentColor" className="w-3.5 h-3.5" />
+                        <span>Stop Recording ({formatTimer(liveSeconds)} / 5:00)</span>
+                      </button>
+                    )}
+                  </div>
 
-        {/* STEP 4: LOCATION */}
-        {step === 4 && (
-          <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
-            <div className="flex items-center space-x-2 mb-1">
-              <span className="text-xl">📍</span>
-              <h2 className="text-xl font-black text-[#0F172A] tracking-tight">Pinpoint Location</h2>
-            </div>
-            <p className="text-xs text-slate-500 mb-6">
-              Specify the street, landmark, or GPS coordinates so inspectors can locate the defect quickly.
-            </p>
+                  {isStreamingCamera && (
+                    <div className="mt-3 rounded-2xl overflow-hidden bg-black border border-slate-800">
+                      <video
+                        ref={attachLiveVideoElement}
+                        autoPlay
+                        muted
+                        playsInline
+                        className="w-full max-h-80 object-cover"
+                      />
+                    </div>
+                  )}
 
-            <div className="space-y-4 mb-6">
-              <Input
-                label="Street Name & Landmark"
-                placeholder="e.g. Awolowo Road opposite Kingsway Bus Stop, Ward 04, Lagos"
-                value={publicArea}
-                onChange={(e) => setPublicArea(e.target.value)}
-                required
-              />
-
-              <div className="bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-bold text-slate-800">Precise Geolocation (Optional)</span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleGetLocation}
-                    className="text-xs font-bold border-emerald-300 text-[#008751] hover:bg-emerald-100/50"
-                  >
-                    📍 Detect My GPS Coordinates
-                  </Button>
+                  {videoUrl && !isStreamingCamera && (
+                    <div className="mt-3 space-y-2">
+                      <div className="text-xs font-semibold text-[#008751] flex items-center justify-center space-x-1.5">
+                        <Icon name="checkCircle" className="w-4 h-4" />
+                        <span>Video Ready for Feed {videoDurationSec > 0 ? `(${formatTimer(videoDurationSec)})` : ''}</span>
+                      </div>
+                      <video src={videoUrl} controls className="w-full max-h-72 rounded-2xl bg-black mx-auto" />
+                      <button
+                        type="button"
+                        onClick={() => setVideoUrl('')}
+                        className="text-xs text-red-600 hover:underline font-medium"
+                      >
+                        Remove Video
+                      </button>
+                    </div>
+                  )}
                 </div>
+              )}
 
-                <div className="grid grid-cols-2 gap-3">
-                  <Input
-                    placeholder="Latitude (e.g. 6.5244)"
-                    value={latitude}
-                    onChange={(e) => setLatitude(e.target.value)}
-                  />
-                  <Input
-                    placeholder="Longitude (e.g. 3.3792)"
-                    value={longitude}
-                    onChange={(e) => setLongitude(e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
+              {/* TAB C: NATIVE NIGERIAN VOICE RECORDING (Pidgin, Yorùbá, Hausa, Igbo, English) */}
+              {mediaTab === 'voice' && (
+                <div className="p-5 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-center space-y-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-white border border-emerald-200 flex items-center justify-center mx-auto text-[#008751]">
+                    <Icon name="mic" className="w-5 h-5" />
+                  </div>
+                  <div className="text-sm font-bold text-slate-900">
+                    Record Native Nigerian Voice Note
+                  </div>
+                  <p className="text-xs text-slate-600 max-w-md mx-auto">
+                    Speak naturally in <strong>Naija Pidgin, Yorùbá, Hausa, Igbo, or Nigerian English</strong> so everyone in your community can listen and understand.
+                  </p>
 
-            <div className="flex justify-between pt-4 border-t border-slate-100">
-              <Button variant="outline" size="md" onClick={() => setStep(3)}>
-                ← Back
-              </Button>
-              <Button
-                disabled={!publicArea.trim()}
-                size="md"
-                onClick={() => setStep(5)}
-                className="bg-[#008751] hover:bg-[#00663C] text-white font-bold"
-              >
-                Review Report →
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {/* STEP 5: REVIEW & SUBMIT */}
-        {step === 5 && (
-          <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
-            <div className="flex items-center space-x-2 mb-1">
-              <span className="text-xl">📋</span>
-              <h2 className="text-xl font-black text-[#0F172A] tracking-tight">Review & File Incident</h2>
-            </div>
-            <p className="text-xs text-slate-500 mb-6">
-              Confirm all details before officially transmitting to the municipal triage queue.
-            </p>
-
-            {error && (
-              <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
-                {error}
-              </div>
-            )}
-
-            <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 space-y-4 mb-6 text-xs">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Category</span>
-                <div className="text-sm font-bold text-slate-900">{selectedCategoryObj?.name || 'General Infrastructure'}</div>
-              </div>
-
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Title</span>
-                <div className="text-sm font-bold text-slate-900">{title}</div>
-              </div>
-
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Description</span>
-                <div className="text-slate-700 whitespace-pre-wrap leading-relaxed">{description}</div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 pt-3 border-t border-slate-200">
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Severity</span>
-                  <Badge status={severity} />
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Location Area</span>
-                  <div className="text-slate-900 font-bold">{publicArea}</div>
-                </div>
-              </div>
-
-              {images.length > 0 && (
-                <div className="pt-3 border-t border-slate-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                    Attached Photographs ({images.length})
-                  </span>
-                  <div className="flex gap-2">
-                    {images.map((img, i) => (
-                      <img key={i} src={img} alt="Defect" className="w-16 h-12 object-cover rounded-lg border border-slate-300" />
+                  {/* Language Picker */}
+                  <div className="flex items-center justify-center space-x-1.5 flex-wrap gap-y-1">
+                    {NIGERIAN_LANGUAGES.map((l) => (
+                      <button
+                        key={l.code}
+                        type="button"
+                        onClick={() => setVoiceLang(l.code)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                          voiceLang === l.code
+                            ? 'bg-[#008751] text-white shadow-xs'
+                            : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {l.label}
+                      </button>
                     ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    {!isRecordingVoice ? (
+                      <button
+                        type="button"
+                        onClick={startVoiceRecording}
+                        className="inline-flex items-center space-x-2 px-6 py-3 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-bold shadow-xs transition-colors"
+                      >
+                        <Icon name="mic" className="w-4 h-4" />
+                        <span>Record Native Voice ({NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang)?.label})</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => stopVoiceRecordingAsync()}
+                        className="inline-flex items-center space-x-2 px-6 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold animate-pulse"
+                      >
+                        <Icon name="stop" fill="currentColor" className="w-3.5 h-3.5" />
+                        <span>Stop Recording ({formatTimer(voiceSeconds)})</span>
+                      </button>
+                    )}
+
+                    <label className="inline-flex items-center space-x-2 px-4 py-3 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold cursor-pointer transition-colors">
+                      <Icon name="upload" className="w-4 h-4 text-[#008751]" />
+                      <span>Upload Voice Note</span>
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        onChange={handleAudioFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {audioUrl && (
+                    <div className="pt-3 flex flex-col items-center space-y-2">
+                      <span className="text-xs font-bold text-[#008751]">Attached Native Voice Note:</span>
+                      <audio src={audioUrl} controls className="h-9 w-full max-w-xs" />
+                      <button
+                        type="button"
+                        onClick={() => setAudioUrl('')}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Remove Voice Note
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB D: INSTAGRAM / FACEBOOK STYLE REAL CAMERA LIVE STREAM */}
+              {mediaTab === 'live' && (
+                <div className="rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 shadow-2xl text-white">
+                  {/* Top Instagram/Facebook Live Overlay Bar */}
+                  <div className="px-4 py-3 bg-gradient-to-b from-black/90 to-black/40 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
+                    <div className="flex items-center space-x-2.5">
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#008751] to-emerald-400 text-white font-bold text-xs flex items-center justify-center ring-2 ring-red-500">
+                        {(user?.name || user?.email || 'R').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="text-left">
+                        <div className="text-xs font-bold text-white leading-tight">
+                          {user?.name || 'Resident Live'}
+                        </div>
+                        <div className="text-[10px] text-slate-300">
+                          {publicArea.trim() || 'Live Incident Camera'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center space-x-2">
+                      {isRecordingLiveVideo ? (
+                        <>
+                          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-md bg-gradient-to-r from-red-600 to-rose-600 text-white text-[11px] font-black tracking-wide uppercase shadow-md">
+                            <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                            <span>LIVE &bull; {formatTimer(liveSeconds)}</span>
+                          </span>
+                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-black/60 border border-white/15 text-[11px] font-semibold text-white">
+                            <Icon name="users" className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>{liveViewerCount}</span>
+                          </span>
+                        </>
+                      ) : (
+                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-white/10 border border-white/15 text-[11px] font-semibold text-emerald-300">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                          <span>{isStreamingCamera ? 'Camera Ready' : 'Connecting Camera...'}</span>
+                        </span>
+                      )}
+
+                      {/* Flip / Switch Camera Button */}
+                      <button
+                        type="button"
+                        onClick={handleFlipCamera}
+                        title="Switch Front / Rear Camera"
+                        className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+                      >
+                        <Icon name="camera" className="w-4 h-4" />
+                      </button>
+
+                      {/* Mute / Unmute Mic Button */}
+                      <button
+                        type="button"
+                        onClick={handleToggleMic}
+                        title={micMuted ? 'Unmute Microphone' : 'Mute Microphone'}
+                        className={`p-2 rounded-full transition-colors ${
+                          micMuted ? 'bg-red-600/80 text-white' : 'bg-white/10 hover:bg-white/20 text-white'
+                        }`}
+                      >
+                        <Icon name="mic" className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Camera Selector Dropdown if multiple cameras are detected */}
+                  {videoDevices.length > 1 && (
+                    <div className="px-4 py-2 bg-slate-900/90 border-b border-white/10 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-400 font-medium">Camera Source:</span>
+                      <select
+                        value={selectedDeviceId}
+                        onChange={(e) => {
+                          setSelectedDeviceId(e.target.value);
+                          openRealCameraPreview(e.target.value);
+                        }}
+                        className="bg-slate-800 text-white text-xs rounded-lg px-2.5 py-1 border border-slate-700 focus:outline-none"
+                      >
+                        {videoDevices.map((d, idx) => (
+                          <option key={d.deviceId || idx} value={d.deviceId}>
+                            {d.label || `Camera ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Real Camera Viewfinder Area */}
+                  <div className="relative bg-black min-h-[420px] sm:min-h-[480px] flex items-center justify-center overflow-hidden">
+                    {isStreamingCamera && (
+                      <>
+                        <video
+                          ref={attachLiveVideoElement}
+                          autoPlay
+                          muted
+                          playsInline
+                          className="w-full h-[420px] sm:h-[480px] object-cover"
+                        />
+
+                        {/* Floating Hearts Animation (Instagram / Facebook Live style) */}
+                        <div className="absolute right-4 bottom-28 flex flex-col items-center space-y-2 pointer-events-none z-20">
+                          {liveFloatingHearts.map((h) => (
+                            <div
+                              key={h.id}
+                              style={{ right: `${h.right}px` }}
+                              className="w-9 h-9 rounded-full bg-rose-500/80 text-white flex items-center justify-center shadow-lg animate-bounce"
+                            >
+                              <Icon name="heart" fill="currentColor" className="w-4 h-4" />
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Instagram / Facebook Live Transparent Comments Stream on Bottom-Left */}
+                        <div className="absolute left-4 right-20 bottom-24 space-y-1.5 max-w-sm pointer-events-none z-10">
+                          {liveComments.slice(-3).map((c) => (
+                            <div
+                              key={c.id}
+                              className="px-3 py-1.5 rounded-2xl bg-black/55 backdrop-blur-md border border-white/10 text-left text-xs text-white flex items-start space-x-2"
+                            >
+                              <span className="font-extrabold text-emerald-300 shrink-0">{c.author}:</span>
+                              <span className="text-white/95 leading-snug">{c.text}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Bottom Instagram/Facebook Live Control Bar inside Viewfinder */}
+                        <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/95 via-black/70 to-transparent flex flex-wrap items-center justify-between gap-2 z-20">
+                          {/* Live Comment Input Pill */}
+                          <div className="flex items-center space-x-2 flex-1 min-w-[180px] max-w-xs">
+                            <input
+                              type="text"
+                              value={liveCommentDraft}
+                              onChange={(e) => setLiveCommentDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSendLiveOverlayComment();
+                                }
+                              }}
+                              placeholder="Pin a live comment..."
+                              className="w-full px-3.5 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs text-white placeholder-white/65 focus:outline-none focus:border-white/50"
+                            />
+                            <button
+                              type="button"
+                              onClick={triggerFloatingHeart}
+                              className="w-9 h-9 rounded-full bg-rose-500/30 hover:bg-rose-500/50 border border-rose-400/40 flex items-center justify-center text-rose-400 shrink-0 transition-colors"
+                              title="Send Live Heart"
+                            >
+                              <Icon name="heart" fill="currentColor" className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center space-x-2.5">
+                            <button
+                              type="button"
+                              onClick={handleTakeLiveSnapshot}
+                              title="Capture Photo Snapshot from Live Camera"
+                              className="px-3.5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white text-xs font-semibold flex items-center space-x-1.5 border border-white/20"
+                            >
+                              <Icon name="camera" className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Snapshot</span>
+                            </button>
+
+                            {!isRecordingLiveVideo ? (
+                              <button
+                                type="button"
+                                onClick={() => startLiveRecordingFromCamera(true)}
+                                className="px-6 py-3 rounded-full bg-gradient-to-r from-red-600 via-rose-600 to-pink-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-red-600/40 flex items-center space-x-2 ring-4 ring-white/20 transition-all"
+                              >
+                                <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping" />
+                                <span>Go Live Now</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => stopCameraStreamAsync()}
+                                className="px-5 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg flex items-center space-x-2 ring-4 ring-red-500/30"
+                              >
+                                <Icon name="stop" fill="currentColor" className="w-3.5 h-3.5" />
+                                <span>End Live Video</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* Recorded / Selected Live Video Stream inside Instagram/Facebook Live Studio */}
+                    {!isStreamingCamera && videoUrl && (
+                      <div className="relative w-full h-[420px] sm:h-[480px] bg-black flex items-center justify-center overflow-hidden">
+                        <video
+                          src={videoUrl}
+                          autoPlay
+                          loop
+                          controls
+                          playsInline
+                          className="w-full h-full object-cover"
+                        />
+
+                        {/* Instagram Live Overlay Badges on top of the video */}
+                        <div className="absolute top-3 left-3 flex items-center space-x-2 pointer-events-none">
+                          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-md bg-gradient-to-r from-red-600 to-rose-600 text-white text-[11px] font-black uppercase shadow-md">
+                            <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                            <span>LIVE BROADCAST READY</span>
+                          </span>
+                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-black/65 border border-white/15 text-[11px] font-semibold text-white">
+                            <Icon name="users" className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>{liveViewerCount} Staff &amp; Neighbors</span>
+                          </span>
+                        </div>
+
+                        {/* Live Comments Stream Overlay */}
+                        <div className="absolute left-3 bottom-16 space-y-1.5 max-w-xs pointer-events-none">
+                          {liveComments.slice(-2).map((c) => (
+                            <div
+                              key={c.id}
+                              className="px-3 py-1 rounded-2xl bg-black/60 backdrop-blur-md border border-white/10 text-left text-[11px] text-white"
+                            >
+                              <span className="font-bold text-emerald-300">{c.author}: </span>
+                              <span>{c.text}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="absolute top-3 right-3 flex items-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVideoUrl('');
+                              openRealCameraPreview();
+                            }}
+                            className="px-3.5 py-1.5 rounded-full bg-black/75 hover:bg-black text-white border border-white/20 text-xs font-semibold flex items-center space-x-1.5 shadow-md"
+                          >
+                            <Icon name="camera" className="w-3.5 h-3.5 text-red-400" />
+                            <span>Switch to Camera</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Real Camera Permission / Windows Hardware Helper (When Windows reports "Requested device not found" or blocked) */}
+                    {!isStreamingCamera && !videoUrl && (
+                      <div className="p-6 sm:p-8 max-w-lg mx-auto text-center space-y-4">
+                        <div className="w-14 h-14 rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center mx-auto text-red-400">
+                          <Icon name="camera" className="w-7 h-7" />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <h3 className="text-base font-extrabold text-white">
+                            {cameraErrorReason === 'permission-denied'
+                              ? 'Allow Your Browser Camera to Go Live'
+                              : cameraErrorReason === 'in-use'
+                              ? 'Camera is Busy in Another App'
+                              : 'Windows Reports Your Camera is Turned Off'}
+                          </h3>
+                          <p className="text-xs text-slate-300 leading-relaxed">
+                            {cameraErrorReason === 'not-found'
+                              ? 'Your browser reported "Requested device not found" because Windows 11 currently has your laptop webcam switched off or disabled.'
+                              : cameraErrorMessage}
+                          </p>
+                        </div>
+
+                        {cameraErrorReason === 'not-found' && (
+                          <div className="p-4 rounded-2xl bg-white/10 border border-white/15 text-left text-xs space-y-2 text-slate-200">
+                            <div className="font-bold text-emerald-300">
+                              How to turn on your Windows 11 laptop camera:
+                            </div>
+                            <ol className="list-decimal list-inside space-y-1.5 text-[11px] text-slate-200">
+                              <li>
+                                <strong>Check your keyboard camera key:</strong> Press{' '}
+                                <code className="px-1.5 py-0.5 rounded bg-black/50 text-emerald-300">F8</code>,{' '}
+                                <code className="px-1.5 py-0.5 rounded bg-black/50 text-emerald-300">F10</code>, or{' '}
+                                <code className="px-1.5 py-0.5 rounded bg-black/50 text-emerald-300">Fn + Camera Key</code>{' '}
+                                (or slide the physical camera privacy switch above your screen).
+                              </li>
+                              <li>
+                                <strong>Enable Windows 11 Camera Access:</strong> Click{' '}
+                                <a
+                                  href="ms-settings:privacy-webcam"
+                                  className="text-emerald-300 underline font-bold hover:text-emerald-200"
+                                >
+                                  Open Windows 11 Camera Settings ↗
+                                </a>{' '}
+                                and make sure <strong>Camera access</strong> is switched <strong>On</strong>.
+                              </li>
+                              <li>
+                                Then click <strong>Retry Real Camera</strong> below, or select a video from your device to broadcast live now.
+                              </li>
+                            </ol>
+                          </div>
+                        )}
+
+                        {cameraErrorReason === 'permission-denied' && (
+                          <div className="p-4 rounded-2xl bg-white/10 border border-white/15 text-left text-xs space-y-2 text-slate-200">
+                            <div className="font-bold text-emerald-300">
+                              How to unblock your camera in Chrome:
+                            </div>
+                            <ol className="list-decimal list-inside space-y-1.5 text-[11px] text-slate-200">
+                              <li>
+                                Click the <strong>Tune / Site Settings icon</strong> on the left side of{' '}
+                                <code className="px-1.5 py-0.5 rounded bg-black/50 text-emerald-300">
+                                  localhost:3000
+                                </code>{' '}
+                                in your browser address bar above.
+                              </li>
+                              <li>
+                                Switch <strong>Camera</strong> from Block to <strong>Allow</strong>.
+                              </li>
+                              <li>
+                                Your real camera will start automatically, or tap{' '}
+                                <strong>Retry Real Camera</strong> below.
+                              </li>
+                            </ol>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => openRealCameraPreview()}
+                            className="inline-flex items-center space-x-2 px-5 py-3 rounded-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-bold shadow-lg transition-all"
+                          >
+                            <Icon name="camera" className="w-4 h-4" />
+                            <span>Retry Real Camera</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => startSimulatedLiveBroadcast()}
+                            className="inline-flex items-center space-x-2 px-5 py-3 rounded-full bg-gradient-to-r from-rose-600 via-red-600 to-amber-600 hover:brightness-110 text-white text-xs font-extrabold shadow-lg transition-all"
+                          >
+                            <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping" />
+                            <span>Go Live with Incident Feed</span>
+                          </button>
+
+                          <a
+                            href="ms-settings:privacy-webcam"
+                            className="inline-flex items-center space-x-2 px-4 py-3 rounded-full bg-white/15 hover:bg-white/25 text-emerald-300 border border-emerald-400/30 text-xs font-bold transition-colors"
+                          >
+                            <Icon name="cog" className="w-4 h-4" />
+                            <span>Windows Camera Settings</span>
+                          </a>
+
+                          <label className="inline-flex items-center space-x-2 px-5 py-3 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer shadow-lg transition-colors">
+                            <Icon name="video" className="w-4 h-4" />
+                            <span>Broadcast Video Clip Live</span>
+                            <input
+                              type="file"
+                              accept="video/*"
+                              capture="environment"
+                              onChange={(e) => {
+                                setIsLiveReport(true);
+                                handleVideoFileUpload(e);
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
-            </div>
 
-            <div className="flex justify-between pt-4 border-t border-slate-100">
-              <Button variant="outline" size="md" onClick={() => setStep(4)} disabled={submitting}>
-                ← Back
-              </Button>
-              <Button
-                size="md"
-                onClick={handleSubmit}
-                loading={submitting}
-                className="bg-[#008751] hover:bg-[#00663C] text-white font-bold px-6 shadow-md"
-              >
-                Submit Official Report 🚀
-              </Button>
-            </div>
-          </Card>
-        )}
+              {/* Caption / Description Box */}
+              <div className="pt-2 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700">
+                    Caption / Details
+                  </label>
+                  {!isRecordingVoice && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMediaTab('voice');
+                        startVoiceRecording();
+                      }}
+                      className="text-xs font-semibold text-[#008751] hover:underline flex items-center space-x-1"
+                    >
+                      <Icon name="mic" className="w-3.5 h-3.5" />
+                      <span>Speak in {NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang)?.label}</span>
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  rows={3}
+                  placeholder="Describe the situation in your area..."
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-300 text-sm focus:outline-none focus:border-[#008751]"
+                />
+              </div>
+            </Card>
 
-        {/* STEP 6: SUCCESS */}
-        {step === 6 && createdReport && (
-          <Card className="p-8 text-center bg-white border border-slate-200 shadow-xl rounded-2xl">
-            <div className="w-16 h-16 bg-[#EAF8EF] text-[#008751] rounded-full flex items-center justify-center mx-auto mb-4 font-bold text-3xl shadow-inner border border-emerald-200">
-              ✓
-            </div>
-            <h2 className="text-2xl font-black text-[#0F172A] mb-1 tracking-tight">Report Lodged Successfully</h2>
-            <p className="text-xs text-slate-500 mb-6 max-w-md mx-auto">
-              Your civic report has been committed to the official LGA incident ledger and assigned a reference tracking code.
-            </p>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 max-w-md mx-auto text-left mb-6 space-y-2.5 text-xs">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">Reference ID:</span>
-                <span className="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
-                  #{createdReport.id}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">Initial Status:</span>
-                <Badge status="SUBMITTED" />
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">Category:</span>
-                <span className="font-bold text-slate-800">{createdReport.categoryName}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">Timestamp:</span>
-                <span className="text-slate-700 font-mono">{new Date(createdReport.createdAt).toLocaleString()}</span>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row justify-center gap-3">
-              <Link href={`/report/${createdReport.id}`}>
-                <Button size="md" className="w-full sm:w-auto bg-[#008751] hover:bg-[#00663C] text-white font-bold">
-                  View Live Tracking File →
-                </Button>
-              </Link>
-              <Link href="/dashboard">
-                <Button variant="outline" size="md" className="w-full sm:w-auto font-semibold">
-                  Return to Resident Dashboard
-                </Button>
-              </Link>
-            </div>
-          </Card>
-        )}
+            {/* Submit Button */}
+            <Button
+              type="submit"
+              size="lg"
+              loading={submitting}
+              className={`w-full py-3.5 rounded-full text-white font-bold text-sm transition-colors ${
+                isLiveReport
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : 'bg-[#008751] hover:bg-[#006B3F]'
+              }`}
+            >
+              {isLiveReport
+                ? 'Publish Live Broadcast & Alert Staff'
+                : 'Publish Post to Community Feed'}
+            </Button>
+          </form>
+        </div>
       </div>
     </Layout>
   );

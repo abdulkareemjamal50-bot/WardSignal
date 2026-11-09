@@ -241,6 +241,7 @@ export function runInit() {
         const rep4Id = crypto.randomUUID();
         insertReport.run(rep4Id, "Municipal water distribution leak flooding sidewalk", "Continuous clean water outflow from broken underground PVC line wasting public water supply.", "MEDIUM", "SUBMITTED", residentId, waterCat.id, null, null, "-4 hours", "-4 hours");
         insertGeo.run(crypto.randomUUID(), 6.4490, 3.4180, "Bourdillon Road, Ikoyi", rep4Id);
+        insertImg.run(crypto.randomUUID(), "/images/drainage.jpg", rep4Id);
         insertHistory.run(crypto.randomUUID(), "SUBMITTED", residentId, rep4Id, "-4 hours", "Resident ticket lodged");
       }
     }

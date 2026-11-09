@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../../components/Layout';
-import { Button, Input, Card } from '@design-system/react';
+import { Button, Input } from '@design-system/react';
 import { useAuth } from '../../context/AuthContext';
+import { Icon } from '../../components/Icon';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -11,57 +12,146 @@ export default function SignInPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [roleDetectedMsg, setRoleDetectedMsg] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const handleRoleBasedRedirect = (user: any, token: string) => {
+    const ssoQuery = `sso_token=${encodeURIComponent(token)}&sso_user=${encodeURIComponent(JSON.stringify(user))}`;
+    if (user.role === 'ADMIN') {
+      setRoleDetectedMsg('Welcome back! Opening your Admin Dashboard...');
+      window.location.href = `http://localhost:3001/admin?${ssoQuery}`;
+      return;
+    }
+    if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role)) {
+      setRoleDetectedMsg('Welcome back! Opening your Staff Workspace...');
+      window.location.href = `http://localhost:3001/?${ssoQuery}`;
+      return;
+    }
+    setRoleDetectedMsg('Welcome back! Opening Community Feed...');
+    const redirect = (router.query.redirect as string) || '/';
+    router.push(redirect);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setRoleDetectedMsg('');
 
     if (!email || !password) {
-      setError('Email and password are required');
+      setError('Please enter your email and password.');
       return;
     }
 
     setLoading(true);
     try {
-      await login(email, password);
-      const redirect = (router.query.redirect as string) || '/dashboard';
-      router.push(redirect);
+      const { user, token } = await login(email.trim(), password);
+      handleRoleBasedRedirect(user, token);
     } catch (err: any) {
-      const msg = err.response?.data?.error || 'Invalid credentials. Please verify your email and password.';
+      const msg = err.response?.data?.error || 'Incorrect email or password. Please try again.';
       setError(msg);
-    } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Layout title="Sign In — WardSignal Resident Portal">
-      <div className="py-16 sm:py-20 flex justify-center px-4 bg-[#F8FCF9]">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <div className="inline-block bg-white p-2 rounded-2xl shadow-md border border-slate-200 mb-4">
-              <img src="/logo.png" alt="WardSignal Logo" className="h-10 w-auto mx-auto" />
+    <Layout title="Sign In — Fix9ja Nigeria">
+      <div className="relative min-h-[calc(100vh-4rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 overflow-hidden">
+        {/* Full-Bleed Nigerian Community & Infrastructure Background Photo */}
+        <div
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat scale-105 transition-transform duration-1000"
+          style={{ backgroundImage: "url('/images/fixed-road.jpg')" }}
+        />
+        {/* Luminous Emerald & Deep Civic Gradient Overlay */}
+        <div className="absolute inset-0 bg-gradient-to-br from-[#022C22]/90 via-[#064E3B]/80 to-[#0F172A]/88 backdrop-blur-[2px]" />
+
+        {/* Ambient Glowing Orbs */}
+        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#10B981]/25 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#34D399]/20 blur-3xl pointer-events-none" />
+
+        <div className="relative z-10 w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden shadow-[0_25px_70px_-15px_rgba(0,0,0,0.6)] border border-white/20 bg-white/10 backdrop-blur-xl">
+          {/* Left Visual Showcase Column */}
+          <div className="lg:col-span-6 relative p-8 sm:p-10 flex flex-col justify-between text-white overflow-hidden min-h-[300px]">
+            <img
+              src="/images/fixed-road.jpg"
+              alt="Nigerian Community Road Infrastructure"
+              className="absolute inset-0 w-full h-full object-cover opacity-35"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#022C22] via-[#065F46]/80 to-transparent" />
+
+            <div className="relative z-10 flex items-center justify-between">
+              <div className="inline-flex items-center space-x-2.5 bg-white/95 px-3.5 py-2 rounded-2xl shadow-lg">
+                <img src="/logo.png" alt="Fix9ja" className="h-8 w-auto" />
+              </div>
+              <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-xs font-bold backdrop-blur-md">
+                <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping" />
+                <span>Fix9ja Civic Network</span>
+              </span>
             </div>
-            <h1 className="text-2xl font-black text-[#0F172A] tracking-tight">Sign in to WardSignal</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Access your civic defect reports, track repair progression, and receive ward notifications.
-            </p>
+
+            <div className="relative z-10 my-8 space-y-4">
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-white drop-shadow-sm">
+                Together We Build Cleaner, Safer Nigerian Communities.
+              </h2>
+              <p className="text-sm text-emerald-100/90 leading-relaxed">
+                Share live video reports, record voice notes in Yorùbá, Hausa, Igbo, Pidgin, or English, and track real-time repair progress right from your street.
+              </p>
+
+              <div className="grid grid-cols-3 gap-3 pt-2">
+                <div className="p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                  <div className="text-lg font-black text-emerald-300">Live</div>
+                  <div className="text-[11px] text-emerald-100/90 font-medium">Video & Audio</div>
+                </div>
+                <div className="p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                  <div className="text-lg font-black text-emerald-300">5 Languages</div>
+                  <div className="text-[11px] text-emerald-100/90 font-medium">Native Nigerian Voice</div>
+                </div>
+                <div className="p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
+                  <div className="text-lg font-black text-emerald-300">GPS Pin</div>
+                  <div className="text-[11px] text-emerald-100/90 font-medium">Direct LGA Dispatch</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="relative z-10 flex items-center justify-between text-xs text-emerald-200/90 pt-4 border-t border-white/15">
+              <span>Verified Community Reporting Platform</span>
+              <span className="font-semibold text-white">Lagos &bull; Abuja &bull; PH &bull; Kano</span>
+            </div>
           </div>
 
-          <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-xl rounded-2xl">
+          {/* Right Sign-In Form Card */}
+          <div className="lg:col-span-6 bg-white/95 backdrop-blur-2xl p-8 sm:p-10 flex flex-col justify-center">
+            <div className="mb-6">
+              <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[#008751] text-xs font-bold mb-3">
+                <Icon name="shield" className="w-3.5 h-3.5 text-[#008751]" />
+                <span>Unified Smart Sign-In</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                Welcome Back
+              </h1>
+              <p className="text-sm text-slate-600 mt-1">
+                Sign in with your email and password to access your account.
+              </p>
+            </div>
+
             {error && (
-              <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-center space-x-2">
-                <span>⚠️</span>
+              <div className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold flex items-center space-x-2.5 shadow-xs">
+                <Icon name="alert" className="w-4 h-4 shrink-0 text-red-600" />
                 <span>{error}</span>
+              </div>
+            )}
+
+            {roleDetectedMsg && (
+              <div className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-[#008751] font-bold flex items-center space-x-2.5 shadow-xs">
+                <Icon name="check-circle" className="w-4 h-4 shrink-0 text-[#008751]" />
+                <span>{roleDetectedMsg}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <Input
-                label="Registered Email Address"
+                label="Email Address"
                 type="email"
-                placeholder="resident@example.com"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -71,7 +161,7 @@ export default function SignInPage() {
                 <Input
                   label="Password"
                   type="password"
-                  placeholder="••••••••••••"
+                  placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -87,36 +177,21 @@ export default function SignInPage() {
                 <Button
                   type="submit"
                   size="md"
-                  className="w-full bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-md"
+                  className="w-full bg-gradient-to-r from-[#008751] via-[#059669] to-[#10B981] hover:from-[#006B3F] hover:to-[#059669] text-white font-bold py-3 rounded-xl shadow-lg shadow-emerald-600/25 transition-all"
                   loading={loading}
                 >
-                  Sign In to Citizen Portal →
+                  Sign In to Fix9ja →
                 </Button>
               </div>
             </form>
 
-            {/* Quick Demo Helper */}
-            <div className="mt-6 pt-5 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('resident@wardsignal.org');
-                  setPassword('password123');
-                }}
-                className="w-full py-2.5 px-3 text-xs font-bold text-[#008751] bg-[#EAF8EF] hover:bg-emerald-100/70 border border-emerald-200 rounded-xl transition-all text-center flex items-center justify-center space-x-2"
-              >
-                <span>⚡</span>
-                <span>Autofill Demo Citizen (resident@wardsignal.org)</span>
-              </button>
-            </div>
-
-            <div className="mt-6 text-center text-xs text-slate-500">
-              New to WardSignal?{' '}
+            <div className="mt-7 pt-5 border-t border-slate-200/80 text-center text-sm text-slate-600">
+              Don&apos;t have an account yet?{' '}
               <Link href="/auth/signup" className="text-[#008751] font-bold hover:underline">
-                Create a Free Citizen Account
+                Create Resident Account
               </Link>
             </div>
-          </Card>
+          </div>
         </div>
       </div>
     </Layout>

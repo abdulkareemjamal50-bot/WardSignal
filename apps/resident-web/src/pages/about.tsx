@@ -1,10 +1,10 @@
-import React from 'react';
+﻿import React from 'react';
 import { Layout } from '../components/Layout';
 import { Card } from '@design-system/react';
 
 export default function AboutPage() {
   return (
-    <Layout title="About WardSignal — Municipal Infrastructure Accountability">
+    <Layout title="About Fix9ja — Municipal Infrastructure Accountability">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto mb-12">
@@ -13,10 +13,10 @@ export default function AboutPage() {
             <span>NIGERIAN CIVIC DIGITAL INFRASTRUCTURE</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-[#0F172A] tracking-tight mb-4">
-            Democratizing Public Works & Ward Transparency
+            Democratizing Public Works & Community Transparency
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            WardSignal bridges Nigerian residents with Local Government Area (LGA) engineering directorates, eliminating bureaucratic bottlenecks through open geotagged defect reporting and verifiable repair accountability.
+            Fix9ja bridges Nigerian residents with Local Government Area (LGA) engineering directorates, eliminating bureaucratic bottlenecks through open geotagged defect reporting and verifiable repair accountability.
           </p>
         </div>
 
@@ -47,7 +47,7 @@ export default function AboutPage() {
             </div>
             <h3 className="text-base font-bold text-slate-900 mb-2">Our Civic Mission</h3>
             <p className="text-slate-600 leading-relaxed">
-              Equip citizens across Nigerian wards with an accessible, mobile-first platform to document public infrastructure defects while providing state and LGA ministries with structured, geolocated data to optimize budget expenditure and contractor dispatch.
+              Equip citizens across Nigerian communities with an accessible, mobile-first platform to document public infrastructure defects while providing state and LGA ministries with structured, geolocated data to optimize budget expenditure and contractor dispatch.
             </p>
           </Card>
 
@@ -66,7 +66,7 @@ export default function AboutPage() {
         <Card className="p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
           <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-6 flex items-center space-x-2">
             <span>🏛️</span>
-            <span>Four Pillars of WardSignal Governance</span>
+            <span>Four Pillars of Fix9ja Governance</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs text-slate-600">

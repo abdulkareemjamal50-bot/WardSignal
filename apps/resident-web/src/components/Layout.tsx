@@ -11,7 +11,7 @@ interface LayoutProps {
 
 export const Layout: React.FC<LayoutProps> = ({
   children,
-  title = 'WardSignal — Civic Infrastructure Reporting & Tracking',
+  title = 'Fix9ja — Civic Infrastructure Reporting & Tracking',
   description = 'Report potholes, broken streetlights, flooding, and public defects in your community and track agency resolution.'
 }) => {
   return (
@@ -25,7 +25,7 @@ export const Layout: React.FC<LayoutProps> = ({
 
       <Navbar />
 
-      <main className="flex-1 w-full">
+      <main className="flex-1 w-full animate-fade-in">
         {children}
       </main>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Layout } from '../components/Layout';
 import { Button, Input, Card } from '@design-system/react';
 
@@ -15,7 +15,7 @@ export default function ContactPage() {
   };
 
   return (
-    <Layout title="Contact Civic Support & Municipal Directory — WardSignal">
+    <Layout title="Contact Civic Support & Municipal Directory — Fix9ja">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-12">
@@ -24,10 +24,10 @@ export default function ContactPage() {
             <span>MUNICIPAL HELPDESK & EMERGENCY DIRECTORY</span>
           </div>
           <h1 className="text-3xl font-black text-[#0F172A] tracking-tight mb-2">
-            Contact Ward Civic Support
+            Contact Community Civic Support
           </h1>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Need technical assistance with your citizen account or seeking direct contact with LGA ward officers?
+            Need technical assistance with your citizen account or seeking direct contact with LGA community officers?
           </p>
         </div>
 
@@ -35,7 +35,7 @@ export default function ContactPage() {
           {/* Left: Contact Form */}
           <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-1">
-              Send an Inquiry to Ward Desk
+              Send an Inquiry to the Community Desk
             </h2>
             <p className="text-xs text-slate-500 mb-6">
               Our civic liaison team typically responds within 1 business day.
@@ -48,7 +48,7 @@ export default function ContactPage() {
                 </div>
                 <h3 className="text-base font-bold text-slate-900 mb-1">Inquiry Dispatched</h3>
                 <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                  Thank you, {name}. A member of the Ward 04 administrative desk will follow up at <strong>{email}</strong>.
+                  Thank you, {name}. A member of the community administrative desk will follow up at <strong>{email}</strong>.
                 </p>
                 <Button
                   size="sm"
@@ -97,7 +97,7 @@ export default function ContactPage() {
                   size="md"
                   className="w-full bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-md"
                 >
-                  Send Inquiry to Ward Desk →
+                  Send Inquiry to Community Desk →
                 </Button>
               </form>
             )}
@@ -135,7 +135,7 @@ export default function ContactPage() {
                 <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex justify-between items-center">
                   <div>
                     <strong className="text-emerald-900 block font-bold">Municipal Public Works Dispatch</strong>
-                    <span className="text-[11px] text-emerald-700">Ward 04 Drainage & Road Works</span>
+                    <span className="text-[11px] text-emerald-700">Community Drainage & Road Works</span>
                   </div>
                   <span className="font-mono font-black text-[#008751] text-sm bg-white px-2.5 py-1 rounded-lg border border-emerald-200">
                     +234 1 800 9273
@@ -146,8 +146,8 @@ export default function ContactPage() {
 
             <Card className="p-6 bg-slate-900 text-white rounded-2xl shadow-md border border-slate-800">
               <div className="flex items-center space-x-3 mb-2">
-                <img src="/logo-white.png" alt="WardSignal" className="h-7 w-auto object-contain" />
-                <span className="font-bold text-sm">Ward 04 Municipal Liaison Office</span>
+                <img src="/logo-white.png" alt="Fix9ja" className="h-7 w-auto object-contain" />
+                <span className="font-bold text-sm">Community Municipal Liaison Office</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed mb-4">
                 Open Monday through Friday, 8:00 AM – 4:00 PM for walk-in community consultations and civic grievance documentation.

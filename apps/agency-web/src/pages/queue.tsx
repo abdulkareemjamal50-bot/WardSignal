@@ -65,7 +65,7 @@ export default function AgencyQueuePage() {
   ];
 
   return (
-    <AgencyLayout title="Defect Operations Queue — WardSignal Agency">
+    <AgencyLayout title="Defect Operations Queue — Fix9ja Agency">
       <div className="space-y-6">
         {/* Header with Title and Metadata */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
@@ -77,7 +77,7 @@ export default function AgencyQueuePage() {
               </h1>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Active civic tickets awaiting triage, engineering inspection, or dispatch closure across Ward 04.
+              Active civic tickets awaiting triage, engineering inspection, or dispatch closure across all communities.
             </p>
           </div>
           <div className="flex items-center space-x-3">
@@ -195,7 +195,7 @@ export default function AgencyQueuePage() {
                                   #{r.id.slice(0, 6)}
                                 </span>
                                 <span>&bull;</span>
-                                <span className="truncate">{r.publicArea || 'Ward 04 Central'}</span>
+                                <span className="truncate">{r.publicArea || 'Lagos Central Community'}</span>
                               </div>
                             </div>
                           </div>

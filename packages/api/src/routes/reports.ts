@@ -1,22 +1,44 @@
 import { Router, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import {
   createReport,
   getReportById,
   listReports,
+  findSimilarAreaReports,
   updateReportStatus,
   assignReport,
   addInternalNote,
   getReportInternalNotes,
-  addPublicResponse
+  addPublicResponse,
+  addReportComment,
+  getReportComments,
+  toggleReportReaction,
+  getLiveBroadcastAlerts,
+  joinLiveRoom,
+  getLiveRoomState,
+  updateLiveRoomFrame,
+  updateReportLiveMedia,
+  findUserById
 } from '../db';
-import { authenticateJwt } from '../middleware/auth';
+import { authenticateJwt, AuthPayload } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
 import { UserRole } from '../constants/role';
 import { ReportSeverity, ReportStatus } from '../constants/report';
 
 const router = Router();
+const JWT_SECRET = process.env.JWT_SECRET || 'wardsignal-secret';
 
-// 1. Create a new report (Residents, Staff, Admin)
+function getOptionalAuthUser(req: Request): AuthPayload | null {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) return null;
+  try {
+    return jwt.verify(authHeader.split(' ')[1], JWT_SECRET) as AuthPayload;
+  } catch {
+    return null;
+  }
+}
+
+// 1. Create a new report (Residents, Staff, Admin) - supports photos, 5-min video, voice note, and live broadcast
 router.post('/', authenticateJwt, async (req: Request, res: Response) => {
   try {
     const authUser = (req as any).user;
@@ -28,7 +50,10 @@ router.post('/', authenticateJwt, async (req: Request, res: Response) => {
       latitude,
       longitude,
       publicArea,
-      images
+      images,
+      videoUrl,
+      audioUrl,
+      isLive
     } = req.body;
 
     if (!title || typeof title !== 'string' || title.trim().length === 0) {
@@ -47,7 +72,7 @@ router.post('/', authenticateJwt, async (req: Request, res: Response) => {
       ReportSeverity.HIGH,
       ReportSeverity.CRITICAL
     ];
-    const reportSeverity = validSeverities.includes(severity) ? severity : ReportSeverity.MEDIUM;
+    const reportSeverity = validSeverities.includes(severity) ? severity : (isLive ? ReportSeverity.CRITICAL : ReportSeverity.MEDIUM);
 
     let latNum: number | undefined = undefined;
     let lngNum: number | undefined = undefined;
@@ -68,7 +93,10 @@ router.post('/', authenticateJwt, async (req: Request, res: Response) => {
       latitude: latNum,
       longitude: lngNum,
       publicArea: publicArea?.trim() || undefined,
-      images: Array.isArray(images) ? images : []
+      images: Array.isArray(images) ? images : [],
+      videoUrl: typeof videoUrl === 'string' && videoUrl.trim() ? videoUrl.trim() : undefined,
+      audioUrl: typeof audioUrl === 'string' && audioUrl.trim() ? audioUrl.trim() : undefined,
+      isLive: Boolean(isLive)
     });
 
     const createdReport = await getReportById(reportId);
@@ -115,6 +143,131 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// 2b. Check if same incident / area was already reported before & whether field work has begun
+router.get('/check-area', async (req: Request, res: Response) => {
+  try {
+    const { categoryId, publicArea, title, latitude, longitude } = req.query;
+    const latNum = latitude ? parseFloat(latitude as string) : undefined;
+    const lngNum = longitude ? parseFloat(longitude as string) : undefined;
+
+    const matches = await findSimilarAreaReports({
+      categoryId: categoryId as string | undefined,
+      publicArea: publicArea as string | undefined,
+      title: title as string | undefined,
+      latitude: latNum && !isNaN(latNum) ? latNum : undefined,
+      longitude: lngNum && !isNaN(lngNum) ? lngNum : undefined
+    });
+
+    return res.json({
+      alreadyReported: matches.length > 0,
+      count: matches.length,
+      matches
+    });
+  } catch (err: any) {
+    console.error('Check area reports error:', err);
+    return res.status(500).json({ error: 'Internal server error while checking area incidents' });
+  }
+});
+
+// 2c. Get active live broadcast alerts (for Staff & Admin real-time notification banner & Resident Live Stories)
+router.get('/live-alerts', async (_req: Request, res: Response) => {
+  try {
+    const alerts = await getLiveBroadcastAlerts();
+    return res.json({ alerts, count: alerts.length });
+  } catch (err: any) {
+    console.error('Get live alerts error:', err);
+    return res.status(500).json({ error: 'Internal server error while fetching live alerts' });
+  }
+});
+
+// 2d. Join an active Instagram-style Live Broadcast Room (Residents & Staff)
+router.post('/:id/live-join', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { viewerName, viewerAvatar, guestId } = req.body;
+    const authUser = getOptionalAuthUser(req);
+
+    let resolvedViewerId = guestId || 'guest-' + Math.random().toString(36).slice(2, 8);
+    let resolvedViewerName = viewerName?.trim() || 'Community Neighbor';
+    let resolvedViewerAvatar = viewerAvatar || undefined;
+    let resolvedRole = 'RESIDENT';
+
+    if (authUser?.userId) {
+      resolvedViewerId = authUser.userId;
+      resolvedRole = authUser.role || 'RESIDENT';
+      const dbUser: any = await findUserById(authUser.userId);
+      if (dbUser) {
+        resolvedViewerName = dbUser.name || dbUser.email.split('@')[0];
+        resolvedViewerAvatar = dbUser.avatar || resolvedViewerAvatar;
+      }
+    }
+
+    const state = await joinLiveRoom({
+      reportId: id,
+      viewerId: resolvedViewerId,
+      viewerName: resolvedViewerName,
+      viewerAvatar: resolvedViewerAvatar,
+      viewerRole: resolvedRole
+    });
+
+    if (!state) {
+      return res.status(404).json({ error: 'Live broadcast not found' });
+    }
+
+    return res.json(state);
+  } catch (err: any) {
+    console.error('Join live room error:', err);
+    return res.status(500).json({ error: 'Internal server error while joining live broadcast' });
+  }
+});
+
+// 2e. Poll real-time Live Broadcast Room state (viewers, live comments, hearts, live frame)
+router.get('/:id/live-state', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const state = await getLiveRoomState(id);
+    if (!state) {
+      return res.status(404).json({ error: 'Live broadcast not found' });
+    }
+    return res.json(state);
+  } catch (err: any) {
+    console.error('Get live room state error:', err);
+    return res.status(500).json({ error: 'Internal server error while fetching live room state' });
+  }
+});
+
+// 2f. Push real-time camera frame / update live media during or at end of live broadcast
+router.post('/:id/live-frame', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { frameDataUrl } = req.body;
+    if (frameDataUrl && typeof frameDataUrl === 'string') {
+      await updateLiveRoomFrame(id, frameDataUrl);
+    }
+    return res.json({ ok: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: 'Failed to update live frame' });
+  }
+});
+
+router.patch('/:id/live-media', authenticateJwt, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { videoUrl, images, title, description } = req.body;
+    const updated = await updateReportLiveMedia({
+      reportId: id,
+      videoUrl,
+      images: Array.isArray(images) ? images : undefined,
+      title,
+      description
+    });
+    return res.json({ message: 'Live broadcast media updated', report: updated });
+  } catch (err: any) {
+    console.error('Update live media error:', err);
+    return res.status(500).json({ error: 'Failed to update live broadcast media' });
+  }
+});
+
 // 3. Get single report detail
 router.get('/:id', async (req: Request, res: Response) => {
   try {
@@ -127,6 +280,94 @@ router.get('/:id', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Get report error:', err);
     return res.status(500).json({ error: 'Internal server error while retrieving report' });
+  }
+});
+
+// 3b. Get comments on a report (Public)
+router.get('/:id/comments', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const comments = await getReportComments(id);
+    return res.json({ comments });
+  } catch (err: any) {
+    console.error('Get comments error:', err);
+    return res.status(500).json({ error: 'Internal server error while fetching comments' });
+  }
+});
+
+// 3c. Add a comment to a report (Authenticated users or Public community neighbors)
+router.post('/:id/comments', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { content, userName, guestId } = req.body;
+    if (!content || typeof content !== 'string' || !content.trim()) {
+      return res.status(400).json({ error: 'Comment text is required' });
+    }
+
+    const report = await getReportById(id);
+    if (!report) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+
+    const authUser = getOptionalAuthUser(req);
+    let resolvedUserId = guestId || 'neighbor-guest';
+    let resolvedUserName = userName?.trim() || 'Community Neighbor';
+    let resolvedAvatar: string | undefined = undefined;
+
+    if (authUser?.userId) {
+      resolvedUserId = authUser.userId;
+      const dbUser: any = await findUserById(authUser.userId);
+      if (dbUser) {
+        resolvedUserName = dbUser.name || dbUser.email.split('@')[0];
+        resolvedAvatar = dbUser.avatar || undefined;
+      }
+    }
+
+    const comment = await addReportComment({
+      reportId: id,
+      userId: resolvedUserId,
+      userName: resolvedUserName,
+      userAvatar: resolvedAvatar,
+      content: content.trim()
+    });
+
+    const comments = await getReportComments(id);
+    return res.status(201).json({
+      message: 'Comment posted',
+      comment,
+      comments,
+      commentsCount: comments.length
+    });
+  } catch (err: any) {
+    console.error('Post comment error:', err);
+    return res.status(500).json({ error: 'Internal server error while posting comment' });
+  }
+});
+
+// 3d. React / Like a report (❤️, 🙏, 🔥, 👏, 😢)
+router.post('/:id/react', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reactionType = '❤️', guestId } = req.body;
+
+    const report = await getReportById(id);
+    if (!report) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+
+    const authUser = getOptionalAuthUser(req);
+    const resolvedUserId = authUser?.userId || guestId || 'neighbor-guest';
+
+    const result = await toggleReportReaction({
+      reportId: id,
+      userId: resolvedUserId,
+      reactionType
+    });
+
+    return res.json(result);
+  } catch (err: any) {
+    console.error('React report error:', err);
+    return res.status(500).json({ error: 'Internal server error while reacting to report' });
   }
 });
 

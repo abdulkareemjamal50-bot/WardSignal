@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../components/Layout';
@@ -62,14 +62,14 @@ export default function NotificationsPage() {
 
   if (isLoading || !user) {
     return (
-      <Layout title="Notifications — WardSignal">
+      <Layout title="Notifications — Fix9ja">
         <div className="py-24 text-center text-xs text-slate-500 font-medium">Verifying credentials...</div>
       </Layout>
     );
   }
 
   return (
-    <Layout title="Civic Alerts & Notifications — WardSignal">
+    <Layout title="Civic Alerts & Notifications — Fix9ja">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-6 border-b border-slate-200 mb-8 gap-4">
           <div>

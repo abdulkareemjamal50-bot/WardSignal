@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { Button, Card, Badge } from '@design-system/react';
@@ -49,17 +49,17 @@ export default function CategoriesPage() {
   };
 
   return (
-    <Layout title="Civic Infrastructure Categories — WardSignal">
+    <Layout title="Civic Infrastructure Categories — Fix9ja">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="max-w-3xl mb-12">
           <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#008751]/10 text-[#008751] mb-3 border border-[#008751]/20">
-            Official Ward Taxonomy
+            Official Community Taxonomy
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-[#0F172A] tracking-tight">
             Civic Infrastructure Taxonomies
           </h1>
           <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-            WardSignal automatically classifies defect evidence and notifies the specialized municipal agency responsible for your ward district. Select a category below to report or monitor.
+            Fix9ja automatically classifies defect evidence and notifies the specialized municipal agency responsible for your local community. Select a category below to report or monitor.
           </p>
         </div>
 
@@ -69,7 +69,7 @@ export default function CategoriesPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {categories.map((c) => {
               const meta = categoryMetadata[c.name] || {
-                image: 'https://images.unsplash.com/photo-1541888946425-d0fbb18615f3?w=800&auto=format&fit=crop&q=80',
+                image: '/images/fixed-road.jpg',
                 icon: '🏛️',
                 dept: 'Public Works Department'
               };

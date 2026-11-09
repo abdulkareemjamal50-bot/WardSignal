@@ -22,7 +22,15 @@ apiClient.interceptors.request.use((config) => {
 
 export const api = {
   auth: {
-    register: async (data: { email: string; password: string; name?: string }) => {
+    register: async (data: {
+      email: string;
+      password: string;
+      name?: string;
+      avatar?: string;
+      phone?: string;
+      community?: string;
+      bio?: string;
+    }) => {
       const res = await apiClient.post('/auth/register', data);
       return res.data;
     },
@@ -32,6 +40,10 @@ export const api = {
     },
     getMe: async () => {
       const res = await apiClient.get('/auth/me');
+      return res.data;
+    },
+    updateProfile: async (data: { name?: string; avatar?: string; phone?: string; community?: string; bio?: string }) => {
+      const res = await apiClient.put('/auth/profile', data);
       return res.data;
     },
     forgotPassword: async (email: string) => {
@@ -59,6 +71,16 @@ export const api = {
       const res = await apiClient.get(`/reports/${id}`);
       return res.data;
     },
+    checkArea: async (params: {
+      categoryId?: string;
+      publicArea?: string;
+      title?: string;
+      latitude?: number;
+      longitude?: number;
+    }) => {
+      const res = await apiClient.get('/reports/check-area', { params });
+      return res.data;
+    },
     create: async (data: {
       title: string;
       description: string;
@@ -68,8 +90,23 @@ export const api = {
       longitude?: number;
       publicArea?: string;
       images?: string[];
+      videoUrl?: string;
+      audioUrl?: string;
+      isLive?: boolean;
     }) => {
       const res = await apiClient.post('/reports', data);
+      return res.data;
+    },
+    getComments: async (id: string) => {
+      const res = await apiClient.get(`/reports/${id}/comments`);
+      return res.data;
+    },
+    addComment: async (id: string, data: { content: string; userName?: string; guestId?: string }) => {
+      const res = await apiClient.post(`/reports/${id}/comments`, data);
+      return res.data;
+    },
+    react: async (id: string, data: { reactionType: string; guestId?: string }) => {
+      const res = await apiClient.post(`/reports/${id}/react`, data);
       return res.data;
     },
     support: async (id: string) => {
@@ -78,6 +115,29 @@ export const api = {
     },
     flag: async (id: string, reason?: string) => {
       const res = await apiClient.post(`/reports/${id}/flag`, { reason });
+      return res.data;
+    },
+    getLiveAlerts: async () => {
+      const res = await apiClient.get('/reports/live-alerts');
+      return res.data;
+    },
+    joinLive: async (id: string, data?: { viewerName?: string; viewerAvatar?: string; guestId?: string }) => {
+      const res = await apiClient.post(`/reports/${id}/live-join`, data || {});
+      return res.data;
+    },
+    getLiveState: async (id: string) => {
+      const res = await apiClient.get(`/reports/${id}/live-state`);
+      return res.data;
+    },
+    pushLiveFrame: async (id: string, frameDataUrl: string) => {
+      const res = await apiClient.post(`/reports/${id}/live-frame`, { frameDataUrl });
+      return res.data;
+    },
+    updateLiveMedia: async (
+      id: string,
+      data: { videoUrl?: string; images?: string[]; title?: string; description?: string }
+    ) => {
+      const res = await apiClient.patch(`/reports/${id}/live-media`, data);
       return res.data;
     }
   },

@@ -81,7 +81,7 @@ export default function AgencyTeamPage() {
   const isAdmin = user?.role === 'ADMIN';
 
   return (
-    <AgencyLayout title="Team & Access Governance — WardSignal Agency">
+    <AgencyLayout title="Team & Access Governance — Fix9ja Agency">
       <div className="space-y-6 max-w-6xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
@@ -93,7 +93,7 @@ export default function AgencyTeamPage() {
               </h1>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Authorized municipal officers, field inspectors, and agency supervisors for Ward 04 jurisdiction.
+              Authorized municipal officers, field inspectors, and agency supervisors for community jurisdiction.
             </p>
           </div>
 
@@ -103,11 +103,12 @@ export default function AgencyTeamPage() {
               className="bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-md"
               onClick={() => { setInviteError(''); setShowInviteModal(true); }}
             >
-              + Commission New Officer
+              + Commission New Officer (Admin Only)
             </Button>
           ) : (
-            <div className="text-xs text-slate-500 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 font-medium">
-              Administrator clearance required to add staff
+            <div className="text-xs text-amber-800 bg-amber-50 px-3.5 py-2 rounded-xl border border-amber-200 font-bold flex items-center space-x-2">
+              <span>🔒</span>
+              <span>Anti-Fraud Policy: Staff cannot create or remove Staff/User accounts (Admin Only)</span>
             </div>
           )}
         </div>
@@ -156,7 +157,7 @@ export default function AgencyTeamPage() {
                 <Input
                   label="Official Government Email"
                   type="email"
-                  placeholder="adeola.balogun@wardsignal.gov.ng"
+                  placeholder="adeola.balogun@fix9ja.gov.ng"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   required

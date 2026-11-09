@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { Button, Card } from '@design-system/react';
@@ -14,15 +14,15 @@ export default function HowItWorksPage() {
     },
     {
       step: '02',
-      title: 'Lodge with Ward Location',
-      desc: 'Specify the street landmark or allow GPS pin detection. WardSignal validates required fields and generates an immutable tracking code.',
+      title: 'Lodge with Community Location',
+      desc: 'Specify the street landmark or allow GPS pin detection. Fix9ja validates required fields and generates an immutable tracking code.',
       image: '/images/drainage.jpg',
       badge: 'Step 2: Geocoding'
     },
     {
       step: '03',
       title: 'Agency Triage & Dispatch',
-      desc: 'Municipal inspectors and ward desk officers review the ticket, verify jurisdiction, acknowledge receipt, and assign specialized crews.',
+      desc: 'Municipal inspectors and community desk officers review the ticket, verify jurisdiction, acknowledge receipt, and assign specialized crews.',
       image: '/images/streetlight.jpg',
       badge: 'Step 3: Verification'
     },
@@ -36,17 +36,17 @@ export default function HowItWorksPage() {
   ];
 
   return (
-    <Layout title="How WardSignal Works — Civic Accountability Loop">
+    <Layout title="How Fix9ja Works — Civic Accountability Loop">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="max-w-3xl mb-14">
           <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#008751]/10 text-[#008751] mb-3 border border-[#008751]/20">
             Accountability Architecture
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-[#0F172A] tracking-tight">
-            How WardSignal Solves the Civic Information Gap
+            How Fix9ja Solves the Civic Information Gap
           </h1>
           <p className="text-sm sm:text-base text-slate-600 mt-3 leading-relaxed">
-            By transforming scattered social media complaints and calls into structured, geocoded, auditable municipal tickets, WardSignal holds public works agencies accountable to local residents.
+            By transforming scattered social media complaints and calls into structured, geocoded, auditable municipal tickets, Fix9ja holds public works agencies accountable to local residents.
           </p>
         </div>
 
@@ -92,7 +92,7 @@ export default function HowItWorksPage() {
                 Transparency Standard: Verifiable Proof & Attribution
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed mb-4">
-                WardSignal ensures every status change, internal inspection note, and public response is signed by an authorized municipal officer and recorded in an immutable ledger.
+                Fix9ja ensures every status change, internal inspection note, and public response is signed by an authorized municipal officer and recorded in an immutable ledger.
               </p>
               <div className="flex flex-wrap gap-3 justify-center sm:justify-start">
                 <Link href="/report/new">

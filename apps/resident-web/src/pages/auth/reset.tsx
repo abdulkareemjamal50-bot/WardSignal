@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../../components/Layout';
@@ -43,16 +43,16 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <Layout title="Set New Password — WardSignal">
+    <Layout title="Set New Password — Fix9ja">
       <div className="py-16 sm:py-20 flex justify-center px-4 bg-[#F8FCF9]">
         <div className="w-full max-w-md">
           <div className="text-center mb-8">
             <div className="inline-block bg-white p-2 rounded-2xl shadow-md border border-slate-200 mb-4">
-              <img src="/logo.png" alt="WardSignal Logo" className="h-10 w-auto mx-auto" />
+              <img src="/logo.png" alt="Fix9ja Logo" className="h-10 w-auto mx-auto" />
             </div>
             <h1 className="text-2xl font-black text-[#0F172A] tracking-tight">Set New Password</h1>
             <p className="text-xs text-slate-500 mt-1">
-              Choose a secure password for your WardSignal citizen account.
+              Choose a secure password for your Fix9ja citizen account.
             </p>
           </div>
 

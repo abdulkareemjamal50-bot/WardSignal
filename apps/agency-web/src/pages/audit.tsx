@@ -20,7 +20,7 @@ export default function AgencyAuditPage() {
   }, []);
 
   return (
-    <AgencyLayout title="System Audit Trail & Compliance — WardSignal">
+    <AgencyLayout title="System Audit Trail & Compliance — Fix9ja">
       <div className="space-y-6 max-w-6xl mx-auto">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
           <div>

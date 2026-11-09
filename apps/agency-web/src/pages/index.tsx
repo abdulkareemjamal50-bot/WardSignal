@@ -3,43 +3,28 @@ import Link from 'next/link';
 import { AgencyLayout } from '../components/AgencyLayout';
 import { Button, Card, Badge } from '@design-system/react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { StaffPinpointMap } from '../components/StaffPinpointMap';
+import { Icon } from '../components/Icon';
+import {
+  AnimatedNumber,
+  AnimatedDonutChart,
+  AnimatedColumnChart
+} from '../components/AnimatedCharts';
 
 export default function AgencyDashboardPage() {
+  const { user } = useAuth();
   const [stats, setStats] = useState<any | null>(null);
-  const [recentReports, setRecentReports] = useState<any[]>([]);
+  const [reports, setReports] = useState<any[]>([]);
+  const [selectedPinReport, setSelectedPinReport] = useState<any | null>(null);
+  const [filterMode, setFilterMode] = useState<'all' | 'mine' | 'pending' | 'active' | 'resolved'>('all');
   const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState('');
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const [statsData, repData] = await Promise.all([
-          api.meta.getStats().catch(() => ({ stats: null })),
-          api.reports.list({ limit: 8 }).catch(() => ({ items: [] }))
-        ]);
-        setStats(statsData.stats);
-        setRecentReports(repData.items || []);
-      } catch (err) {
-        console.error('Failed to load agency stats', err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadData();
-  }, []);
+  const isAdmin = user?.role === 'ADMIN';
 
-  const getStatusCount = (st: string) => {
-    if (!stats?.byStatus) return 0;
-    const found = stats.byStatus.find((x: any) => x.status === st);
-    return found ? found.count : 0;
-  };
-
-  const pendingCount = getStatusCount('SUBMITTED');
-  const acknowledgedCount = getStatusCount('ACKNOWLEDGED');
-  const inProgressCount = getStatusCount('IN_PROGRESS') + getStatusCount('ASSIGNED');
-  const resolvedCount = getStatusCount('RESOLVED') + getStatusCount('CLOSED');
-
-  // Category fallback photos for Nigerian civic infrastructure
-  const getCategoryPhoto = (name: string) => {
+  const getCategoryPhoto = (name?: string) => {
     const n = (name || '').toLowerCase();
     if (n.includes('road') || n.includes('pothole') || n.includes('traffic')) {
       return '/images/awolowo-crater.jpg';
@@ -56,258 +41,541 @@ export default function AgencyDashboardPage() {
     return '/images/fixed-road.jpg';
   };
 
+  const loadData = async () => {
+    try {
+      const [statsData, repData] = await Promise.all([
+        api.meta.getStats().catch(() => ({ stats: null })),
+        api.reports.list({ limit: 80 }).catch(() => ({ items: [] }))
+      ]);
+      setStats(statsData.stats);
+      const items = repData.items || [];
+      setReports(items);
+      if (items.length > 0) {
+        setSelectedPinReport((prev: any) => {
+          if (prev) {
+            const refreshed = items.find((x: any) => x.id === prev.id);
+            if (refreshed) return refreshed;
+          }
+          return items[0];
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load staff operations data', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleQuickWorkUpdate = async (reportId: string, newStatus: string, note: string) => {
+    setUpdatingId(reportId);
+    try {
+      await api.reports.updateStatus(reportId, { status: newStatus, note });
+      setToastMsg(`Pinpoint location updated to ${newStatus}. Residents reporting in this area will now see this live work status.`);
+      setTimeout(() => setToastMsg(''), 5000);
+      await loadData();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to update report work status');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const filteredReports = reports.filter((r) => {
+    if (filterMode === 'mine') {
+      return r.assignedStaffUserId === user?.id || (r.assignedStaffName && user?.name && r.assignedStaffName === user.name);
+    }
+    if (filterMode === 'pending') {
+      return ['SUBMITTED', 'ACKNOWLEDGED', 'INFO_REQUESTED'].includes(r.status);
+    }
+    if (filterMode === 'active') {
+      return ['ASSIGNED', 'IN_PROGRESS'].includes(r.status);
+    }
+    if (filterMode === 'resolved') {
+      return ['RESOLVED', 'CLOSED'].includes(r.status);
+    }
+    return true;
+  });
+
+  const getStatusCount = (st: string) => {
+    if (!stats?.byStatus) return 0;
+    const found = stats.byStatus.find((x: any) => x.status === st);
+    return found ? found.count : 0;
+  };
+
+  const pendingCount = getStatusCount('SUBMITTED') + getStatusCount('ACKNOWLEDGED');
+  const inProgressCount = getStatusCount('IN_PROGRESS') + getStatusCount('ASSIGNED');
+  const resolvedCount = getStatusCount('RESOLVED') + getStatusCount('CLOSED');
+  const myAssignedCount = reports.filter(
+    (r) => r.assignedStaffUserId === user?.id || (r.assignedStaffName && user?.name && r.assignedStaffName === user.name)
+  ).length;
+
   return (
-    <AgencyLayout title="Operations Overview — WardSignal Agency Desk">
-      <div className="space-y-8">
-        {/* Top Hero / Header banner */}
-        <div className="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#008751] rounded-2xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-          <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm text-[11px] font-bold tracking-wider text-emerald-300 border border-white/20">
-                <span className="w-2 h-2 rounded-full bg-[#00C853] animate-ping"></span>
-                <span>LAGOS METROPOLITAN DISPATCH ACTIVE</span>
+    <AgencyLayout title="Field Staff Pinpoint GIS & Assigned Work — Fix9ja">
+      <div className="space-y-6 max-w-7xl mx-auto">
+        {/* Top Hero Banner — Fix9ja Forest Emerald Theme */}
+        <div className="hero-emerald-dark rounded-3xl p-6 sm:p-8 text-white relative overflow-hidden border border-emerald-500/30">
+          <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+            <div className="space-y-2.5 max-w-2xl">
+              <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-white/20 backdrop-blur-md text-[11px] font-extrabold tracking-wider text-white border border-white/35 shadow-xs">
+                <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                <span>FIELD STAFF OPERATIONS &bull; PINPOINT LOCATION GIS</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                Municipal Operations Command Center
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-xs">
+                Field Staff Work Assignments &amp; Pinpoint Incident Map
               </h1>
-              <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-                Real-time civic defect surveillance, inspector routing, contractor dispatch, and citizen resolution feedback loop across all designated wards.
+              <p className="text-emerald-50 text-xs sm:text-sm leading-relaxed font-medium">
+                Inspect every pinpoint location where residents reported defects on the live GIS map, view your assigned field work, and update on-site repair progress in real time.
               </p>
             </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap gap-3 shrink-0">
+            <div className="flex flex-wrap gap-3 shrink-0">
+              {isAdmin && (
+                <Link href="/admin">
+                  <Button
+                    size="md"
+                    className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold shadow-lg rounded-xl"
+                  >
+                    Admin Dashboard
+                  </Button>
+                </Link>
+              )}
               <Link href="/queue">
-                <Button size="md" className="bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-lg border border-emerald-400/30">
-                  ⚡ Open Triage Queue ({pendingCount})
-                </Button>
-              </Link>
-              <Link href="/analytics">
-                <Button size="md" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30 backdrop-blur-sm font-semibold">
-                  📈 SLA Report
+                <Button
+                  size="md"
+                  className="bg-white text-[#047857] hover:bg-emerald-50 font-extrabold shadow-lg rounded-xl border border-white/60"
+                >
+                  All Reports ({reports.length})
                 </Button>
               </Link>
             </div>
           </div>
         </div>
 
-        {/* High-level KPI Cards with Nigerian Flag Green accents */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <Card className="p-5 border-l-4 border-l-amber-500 bg-white hover:shadow-md transition-shadow">
+        {toastMsg && (
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-[#008751] font-bold flex items-center justify-between shadow-sm">
+            <div className="flex items-center space-x-2">
+              <Icon name="check-circle" className="w-4 h-4 text-[#008751]" />
+              <span>{toastMsg}</span>
+            </div>
+            <button onClick={() => setToastMsg('')} className="text-slate-400 hover:text-slate-600">✕</button>
+          </div>
+        )}
+
+        {/* Staff KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card
+            onClick={() => setFilterMode('all')}
+            className="p-5 border-l-4 border-l-[#008751] bg-white card-interactive cursor-pointer animate-slide-up stagger-1"
+          >
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  New / Pending Review
+                  Pinpoint Map Incidents
                 </div>
-                <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
-                  {pendingCount}
+                <div className="text-3xl font-black text-slate-900 mt-1.5 font-mono">
+                  <AnimatedNumber value={reports.length} />
                 </div>
               </div>
-              <span className="p-2.5 rounded-xl bg-amber-50 text-amber-600 text-lg">⚠️</span>
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-[#008751] animate-pulse-glow">
+                <Icon name="map-pin" className="w-5 h-5" />
+              </div>
             </div>
-            <div className="flex items-center justify-between text-[11px] mt-3 pt-3 border-t border-slate-100">
-              <span className="text-amber-600 font-semibold">Target SLA: &lt; 24h</span>
-              <span className="text-slate-400">Needs Triage</span>
+            <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
+              <span className="text-[#008751] font-semibold">All Geotagged Locations</span>
+              <span className="text-slate-400">Show All Pins</span>
             </div>
           </Card>
 
-          <Card className="p-5 border-l-4 border-l-blue-500 bg-white hover:shadow-md transition-shadow">
+          <Card
+            onClick={() => setFilterMode('mine')}
+            className="p-5 border-l-4 border-l-blue-600 bg-white card-interactive cursor-pointer animate-slide-up stagger-2"
+          >
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Acknowledged & Routing
+                  My Assigned Work
                 </div>
-                <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
-                  {acknowledgedCount}
+                <div className="text-3xl font-black text-blue-600 mt-1.5 font-mono">
+                  <AnimatedNumber value={myAssignedCount} />
                 </div>
               </div>
-              <span className="p-2.5 rounded-xl bg-blue-50 text-blue-600 text-lg">📋</span>
+              <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
+                <Icon name="user" className="w-5 h-5" />
+              </div>
             </div>
-            <div className="flex items-center justify-between text-[11px] mt-3 pt-3 border-t border-slate-100">
-              <span className="text-blue-600 font-semibold">LGA Engineering Alerted</span>
-              <span className="text-slate-400">Under Review</span>
+            <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
+              <span className="text-blue-600 font-semibold">Dispatched to Officer</span>
+              <span className="text-slate-400">Filter Mine →</span>
             </div>
           </Card>
 
-          <Card className="p-5 border-l-4 border-l-purple-500 bg-white hover:shadow-md transition-shadow">
+          <Card
+            onClick={() => setFilterMode('pending')}
+            className="p-5 border-l-4 border-l-amber-500 bg-white card-interactive cursor-pointer animate-slide-up stagger-3"
+          >
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Active Field Works
+                  Awaiting Field Work
                 </div>
-                <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
-                  {inProgressCount}
+                <div className="text-3xl font-black text-amber-600 mt-1.5 font-mono">
+                  <AnimatedNumber value={pendingCount} />
                 </div>
               </div>
-              <span className="p-2.5 rounded-xl bg-purple-50 text-purple-600 text-lg">🚜</span>
+              <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+                <Icon name="clock" className="w-5 h-5" />
+              </div>
             </div>
-            <div className="flex items-center justify-between text-[11px] mt-3 pt-3 border-t border-slate-100">
-              <span className="text-purple-600 font-semibold">Contractors on Site</span>
-              <span className="text-slate-400">In Progress</span>
+            <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
+              <span className="text-amber-600 font-semibold">Needs Crew on Site</span>
+              <span className="text-slate-400">Filter Pending →</span>
             </div>
           </Card>
 
-          <Card className="p-5 border-l-4 border-l-[#008751] bg-white hover:shadow-md transition-shadow">
+          <Card
+            onClick={() => setFilterMode('active')}
+            className="p-5 border-l-4 border-l-purple-600 bg-white card-interactive cursor-pointer animate-slide-up stagger-4"
+          >
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Resolved & Verified
+                  Work Started / Resolved
                 </div>
-                <div className="text-3xl font-black text-[#008751] mt-2 font-mono">
-                  {resolvedCount}
+                <div className="text-3xl font-black text-slate-900 mt-1.5 font-mono">
+                  <AnimatedNumber value={inProgressCount} />{' '}
+                  <span className="text-sm text-slate-400 font-normal">
+                    / <AnimatedNumber value={resolvedCount} /> fixed
+                  </span>
                 </div>
               </div>
-              <span className="p-2.5 rounded-xl bg-emerald-50 text-[#008751] text-lg">✅</span>
+              <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600">
+                <Icon name="check-circle" className="w-5 h-5" />
+              </div>
             </div>
-            <div className="flex items-center justify-between text-[11px] mt-3 pt-3 border-t border-slate-100">
-              <span className="text-[#008751] font-semibold">Community Verified</span>
-              <span className="text-slate-400">96.4% Satisfaction</span>
+            <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
+              <span className="text-purple-600 font-semibold">Live Citizen Progress</span>
+              <span className="text-slate-400">Filter Active →</span>
             </div>
           </Card>
         </div>
 
-        {/* Middle Section: Visual Category Cards & Quick Dispatch Bar */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Defect Categories with real photos */}
-          <Card className="p-6 bg-white">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Defects by Infrastructure Category
+        {/* Map Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="flex items-center space-x-2">
+            <Icon name="map" className="w-5 h-5 text-[#008751]" />
+            <div>
+              <h2 className="text-sm font-black text-slate-900">
+                Interactive Pinpoint Location Map of Reported Incidents
               </h2>
-              <span className="text-[10px] text-slate-400 font-mono">Ward 04</span>
+              <p className="text-[11px] text-slate-500">
+                Click any numbered pin on the map or select a report below to zoom into the exact street coordinates and update field work status.
+              </p>
             </div>
+          </div>
 
-            {stats?.byCategory && stats.byCategory.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'all', label: `All Locations (${reports.length})` },
+              { id: 'mine', label: `Assigned to Me (${myAssignedCount})` },
+              { id: 'pending', label: `Work Not Started (${pendingCount})` },
+              { id: 'active', label: `Work Begun (${inProgressCount})` },
+              { id: 'resolved', label: `Resolved (${resolvedCount})` }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setFilterMode(tab.id as any)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  filterMode === tab.id
+                    ? 'bg-[#008751] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Main Interactive Pinpoint Map + Selected Location Inspector */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            <StaffPinpointMap
+              reports={filteredReports}
+              selectedReport={selectedPinReport}
+              onSelectReport={(rep) => setSelectedPinReport(rep)}
+              getCategoryPhoto={getCategoryPhoto}
+            />
+          </div>
+
+          {/* Right Panel: Selected Pinpoint Location Details & Field Work Controls */}
+          <Card className="p-6 bg-white border border-slate-200 shadow-md rounded-2xl flex flex-col justify-between">
+            {selectedPinReport ? (
               <div className="space-y-4">
-                {stats.byCategory.map((cat: any, i: number) => {
-                  const pct = stats.total > 0 ? Math.round((cat.count / stats.total) * 100) : 0;
-                  const photo = getCategoryPhoto(cat.categoryName);
-                  return (
-                    <div key={i} className="flex items-center space-x-3 p-2 rounded-xl hover:bg-slate-50 transition-colors">
-                      <img
-                        src={photo}
-                        alt={cat.categoryName}
-                        className="w-12 h-12 rounded-lg object-cover shadow-sm shrink-0 border border-slate-200"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between text-xs font-bold text-slate-800 mb-1">
-                          <span className="truncate">{cat.categoryName}</span>
-                          <span className="font-mono text-[#008751]">{cat.count} ({pct}%)</span>
-                        </div>
-                        <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                          <div
-                            className="bg-[#008751] h-full rounded-full transition-all duration-500"
-                            style={{ width: `${pct}%` }}
-                          ></div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <span className="text-[10px] font-mono font-bold text-[#008751] bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                    PINPOINT LOCATION INSPECTOR
+                  </span>
+                  <div className="flex items-center space-x-1.5">
+                    <Badge status={selectedPinReport.severity} />
+                    <Badge status={selectedPinReport.status} />
+                  </div>
+                </div>
+
+                {/* Location Photo Preview */}
+                <div className="relative h-40 rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+                  <img
+                    src={selectedPinReport.coverImage || getCategoryPhoto(selectedPinReport.categoryName)}
+                    alt={selectedPinReport.title}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = '/images/fixed-road.jpg';
+                    }}
+                  />
+                  <div className="absolute bottom-2 left-2 right-2 bg-slate-900/85 backdrop-blur-xs text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-between">
+                    <span className="truncate">📍 {selectedPinReport.publicArea || 'Lagos Community Area'}</span>
+                    <span className="font-mono text-emerald-400 text-[10px] shrink-0 ml-2">
+                      {selectedPinReport.latitude
+                        ? `${Number(selectedPinReport.latitude).toFixed(4)}, ${Number(selectedPinReport.longitude).toFixed(4)}`
+                        : 'GIS Verified'}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#008751]">
+                    {selectedPinReport.categoryName || 'Infrastructure Defect'}
+                  </span>
+                  <h3 className="text-base font-black text-slate-900 leading-snug mt-0.5">
+                    {selectedPinReport.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1.5 line-clamp-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    {selectedPinReport.description}
+                  </p>
+                </div>
+
+                {/* Work Progress Indicator (Shown to Residents) */}
+                <div
+                  className={`p-3 rounded-xl border text-xs ${
+                    ['IN_PROGRESS', 'ASSIGNED'].includes(selectedPinReport.status)
+                      ? 'bg-blue-50 border-blue-200 text-blue-900'
+                      : ['RESOLVED', 'CLOSED'].includes(selectedPinReport.status)
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  <div className="font-bold flex items-center space-x-1.5">
+                    <span>
+                      {['IN_PROGRESS', 'ASSIGNED'].includes(selectedPinReport.status)
+                        ? '🚜 WORK HAS BEGUN ON THIS LOCATION'
+                        : ['RESOLVED', 'CLOSED'].includes(selectedPinReport.status)
+                        ? '✅ REPAIR WORK COMPLETED'
+                        : '⏳ WORK NOT YET STARTED'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] mt-1 opacity-90">
+                    {['IN_PROGRESS', 'ASSIGNED'].includes(selectedPinReport.status)
+                      ? 'Residents reporting in this area are automatically notified that engineering field work has begun.'
+                      : ['RESOLVED', 'CLOSED'].includes(selectedPinReport.status)
+                      ? 'Residents reporting in this area are notified that repairs have been completed.'
+                      : 'Residents reporting this same area will see it is logged and awaiting field work start.'}
+                  </p>
+                </div>
+
+                {/* 1-Click Field Staff Work Status Controls */}
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                    Update Location Work Status (Notifies Residents)
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={updatingId === selectedPinReport.id}
+                      onClick={() =>
+                        handleQuickWorkUpdate(
+                          selectedPinReport.id,
+                          'IN_PROGRESS',
+                          `Field work commenced at ${selectedPinReport.publicArea || 'location'} by ${user?.name || 'Field Staff'}`
+                        )
+                      }
+                      className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors"
+                    >
+                      🚜 Start Field Work
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updatingId === selectedPinReport.id}
+                      onClick={() =>
+                        handleQuickWorkUpdate(
+                          selectedPinReport.id,
+                          'RESOLVED',
+                          `Defect physically resolved and verified at ${selectedPinReport.publicArea || 'location'} by ${user?.name || 'Field Staff'}`
+                        )
+                      }
+                      className="px-3 py-2 rounded-xl bg-[#008751] hover:bg-[#00663C] text-white font-bold text-xs shadow-xs transition-colors"
+                    >
+                      ✅ Mark Work Completed
+                    </button>
+                  </div>
+                  <Link href={`/report/${selectedPinReport.id}`} className="block pt-1">
+                    <Button variant="outline" size="sm" className="w-full text-xs font-bold">
+                      Open Full Case Workspace & Notes →
+                    </Button>
+                  </Link>
+                </div>
               </div>
             ) : (
-              <div className="py-12 text-center text-xs text-slate-400">
-                No category breakdown recorded yet.
+              <div className="py-20 text-center text-xs text-slate-400">
+                Select any pinpoint marker on the map to inspect location details and update field work status.
               </div>
             )}
-
-            <div className="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center text-xs">
-              <span className="text-slate-500 font-medium">Total Registered Incidents:</span>
-              <span className="font-bold text-slate-900 text-sm font-mono">{stats?.total || 0}</span>
-            </div>
           </Card>
-
-          {/* Incoming Queue Preview */}
-          <div className="lg:col-span-2">
-            <Card className="overflow-hidden bg-white">
-              <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/70">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                  <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Recent Triage Queue ({recentReports.length})
-                  </h2>
-                </div>
-                <Link href="/queue" className="text-xs font-bold text-[#008751] hover:underline flex items-center space-x-1">
-                  <span>View All In Queue</span>
-                  <span>→</span>
-                </Link>
-              </div>
-
-              {loading ? (
-                <div className="py-16 text-center text-xs text-slate-400">Loading triage queue...</div>
-              ) : recentReports.length === 0 ? (
-                <div className="py-16 text-center text-xs text-slate-400">No incoming reports pending triage.</div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
-                    <thead className="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      <tr>
-                        <th className="px-5 py-3.5">Defect & Image</th>
-                        <th className="px-5 py-3.5">Location</th>
-                        <th className="px-5 py-3.5">Severity</th>
-                        <th className="px-5 py-3.5">Status</th>
-                        <th className="px-5 py-3.5 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {recentReports.map((r) => {
-                        const thumb = r.images && r.images.length > 0 ? r.images[0].url : getCategoryPhoto(r.categoryName);
-                        return (
-                          <tr key={r.id} className="hover:bg-emerald-50/30 transition-colors">
-                            <td className="px-5 py-3 max-w-xs">
-                              <div className="flex items-center space-x-3">
-                                <img
-                                  src={thumb}
-                                  alt=""
-                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 shadow-xs"
-                                />
-                                <div className="min-w-0">
-                                  <Link
-                                    href={`/report/${r.id}`}
-                                    className="font-bold text-slate-900 hover:text-[#008751] block truncate"
-                                  >
-                                    {r.title}
-                                  </Link>
-                                  <span className="text-[11px] text-slate-500 block truncate">
-                                    {r.categoryName || 'General Defect'}
-                                  </span>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-5 py-3 text-slate-600">
-                              <div className="font-medium text-slate-800 truncate max-w-[140px]">
-                                {r.publicArea || 'Ward 04'}
-                              </div>
-                              <span className="text-[10px] text-slate-400 font-mono">
-                                {new Date(r.createdAt).toLocaleDateString()}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3">
-                              <Badge status={r.severity} />
-                            </td>
-                            <td className="px-5 py-3">
-                              <Badge status={r.status} />
-                            </td>
-                            <td className="px-5 py-3 text-right whitespace-nowrap">
-                              <Link href={`/report/${r.id}`}>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="text-xs hover:border-[#008751] hover:text-[#008751] font-semibold"
-                                >
-                                  Case File →
-                                </Button>
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Card>
-          </div>
         </div>
+
+        {/* Animated Field Staff Analytics & Category Breakdown Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-fade-in">
+          <AnimatedDonutChart
+            pending={pendingCount}
+            inProgress={inProgressCount}
+            resolved={resolvedCount}
+            title="Field Work Progress & Status Ring"
+          />
+
+          <AnimatedColumnChart
+            title="Pinpoint Incidents by Infrastructure Category"
+            subtitle="Animated breakdown of active reports across community sectors"
+            items={
+              stats?.byCategory && stats.byCategory.length > 0
+                ? stats.byCategory.map((c: any, idx: number) => ({
+                    label: c.categoryName,
+                    value: c.count,
+                    sublabel: 'Active Reports',
+                    color:
+                      idx % 2 === 0
+                        ? 'bg-gradient-to-t from-[#008751] to-emerald-400'
+                        : 'bg-gradient-to-t from-blue-600 to-blue-400'
+                  }))
+                : [
+                    { label: 'Roads & Potholes', value: 4, sublabel: 'Arterial Corridors' },
+                    { label: 'Flooding & Drain', value: 3, sublabel: 'Culvert Channels' },
+                    { label: 'Streetlights', value: 2, sublabel: 'Solar Grid' },
+                    { label: 'Sanitation', value: 2, sublabel: 'Community Hubs' }
+                  ]
+            }
+          />
+        </div>
+
+        {/* Bottom Section: Pinpoint Location Reports Table */}
+        <Card className="bg-white border border-slate-200 shadow-sm overflow-hidden rounded-2xl">
+          <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div>
+              <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                Reported Pinpoint Locations & Field Work Ledger ({filteredReports.length})
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Click &ldquo;Focus on Map&rdquo; on any row to zoom directly to that pinpoint area on the interactive map above.
+              </p>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="py-12 text-center text-xs text-slate-400">Loading pinpoint reports...</div>
+          ) : filteredReports.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-400">
+              No reports match the current filter.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
+                <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="px-5 py-3.5">Pin # & Defect</th>
+                    <th className="px-5 py-3.5">Pinpoint Location / Area</th>
+                    <th className="px-5 py-3.5">Assigned Staff</th>
+                    <th className="px-5 py-3.5">Work Status</th>
+                    <th className="px-5 py-3.5">Severity</th>
+                    <th className="px-5 py-3.5 text-right">Field Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredReports.map((r, idx) => {
+                    const isSelected = selectedPinReport?.id === r.id;
+                    const thumb = r.coverImage || getCategoryPhoto(r.categoryName);
+                    return (
+                      <tr
+                        key={r.id}
+                        className={`transition-colors ${
+                          isSelected ? 'bg-emerald-50/60' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center space-x-3">
+                            <span className="w-6 h-6 rounded-full bg-[#008751] text-white text-[11px] font-black flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            <img
+                              src={thumb}
+                              alt=""
+                              className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                            <div>
+                              <Link
+                                href={`/report/${r.id}`}
+                                className="font-bold text-slate-900 hover:text-[#008751] block truncate max-w-[220px]"
+                              >
+                                {r.title}
+                              </Link>
+                              <span className="text-[10px] text-slate-400 font-semibold">
+                                {r.categoryName}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="font-bold text-slate-800">{r.publicArea || 'Lagos Community'}</div>
+                          <div className="text-[10px] font-mono text-slate-400">
+                            {r.latitude ? `${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}` : 'Community Pin'}
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className="font-semibold text-slate-700">
+                            {r.assignedStaffName || 'Open / Unassigned'}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <Badge status={r.status} />
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <Badge status={r.severity} />
+                        </td>
+                        <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedPinReport(r);
+                              window.scrollTo({ top: 220, behavior: 'smooth' });
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#008751] border border-emerald-200 font-bold text-[11px] transition-colors"
+                          >
+                            📍 Focus Pin on Map
+                          </button>
+                          <Link href={`/report/${r.id}`}>
+                            <Button size="sm" variant="outline" className="text-xs font-bold">
+                              Case File →
+                            </Button>
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       </div>
     </AgencyLayout>
   );

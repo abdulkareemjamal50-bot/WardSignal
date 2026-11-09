@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { AgencyLayout } from '../components/AgencyLayout';
 import { Card, Button } from '@design-system/react';
 import { api } from '../api/client';
+import {
+  AnimatedNumber,
+  AnimatedSplineAreaChart,
+  AnimatedDonutChart,
+  AnimatedProgressBar
+} from '../components/AnimatedCharts';
+import { Icon } from '../components/Icon';
 
 export default function AgencyAnalyticsPage() {
   const [stats, setStats] = useState<any | null>(null);
@@ -15,24 +22,33 @@ export default function AgencyAnalyticsPage() {
   }, []);
 
   const total = stats?.total || 0;
-  const resolvedCount = (stats?.byStatus?.find((s: any) => s.status === 'RESOLVED')?.count || 0) +
+  const resolvedCount =
+    (stats?.byStatus?.find((s: any) => s.status === 'RESOLVED')?.count || 0) +
     (stats?.byStatus?.find((s: any) => s.status === 'CLOSED')?.count || 0);
+  const inProgressCount =
+    (stats?.byStatus?.find((s: any) => s.status === 'IN_PROGRESS')?.count || 0) +
+    (stats?.byStatus?.find((s: any) => s.status === 'ASSIGNED')?.count || 0);
+  const pendingCount =
+    (stats?.byStatus?.find((s: any) => s.status === 'SUBMITTED')?.count || 0) +
+    (stats?.byStatus?.find((s: any) => s.status === 'ACKNOWLEDGED')?.count || 0);
   const resolutionRate = total > 0 ? Math.round((resolvedCount / total) * 100) : 0;
 
   return (
-    <AgencyLayout title="Operations Analytics & SLA — WardSignal Agency">
+    <AgencyLayout title="Operations Analytics & SLA — Fix9ja Agency">
       <div className="space-y-8 max-w-6xl mx-auto">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm animate-fade-in">
           <div>
             <div className="flex items-center space-x-2">
-              <span className="p-1.5 rounded-lg bg-emerald-50 text-[#008751] font-bold text-sm">📈</span>
+              <span className="p-2 rounded-xl bg-emerald-50 text-[#008751]">
+                <Icon name="chart" className="w-5 h-5" />
+              </span>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                Municipal Operations & SLA Analytics
+                Municipal Operations, Impressions & SLA Analytics
               </h1>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Live resolution velocity, ward defect density, and SLA threshold compliance for Ward 04.
+              Live resolution velocity, community defect density, citizen impressions, and SLA threshold compliance across all communities.
             </p>
           </div>
           <Button
@@ -41,43 +57,67 @@ export default function AgencyAnalyticsPage() {
             onClick={() => alert('Exporting Official Civic Incident CSV... (Generated)')}
             className="text-xs font-bold border-slate-300 hover:border-[#008751] hover:text-[#008751]"
           >
-            📥 Export Audit CSV
+            Export Audit CSV
           </Button>
         </div>
 
-        {/* High level KPI metrics */}
+        {/* High level Animated KPI metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl card-interactive animate-slide-up stagger-1">
             <span className="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Total Defect Volume</span>
-            <div className="text-3xl font-black text-slate-900 mt-2 font-mono">{total}</div>
-            <p className="text-[11px] text-slate-400 mt-1">Registered civic defects</p>
+            <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
+              <AnimatedNumber value={total} />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">Registered community defects</p>
           </Card>
 
-          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl card-interactive animate-slide-up stagger-2">
             <span className="text-[11px] font-bold uppercase text-[#008751] tracking-wider">Resolution Rate</span>
             <div className="text-3xl font-black text-[#008751] mt-2 font-mono">
-              {resolutionRate}%
+              <AnimatedNumber value={resolutionRate} suffix="%" />
             </div>
             <p className="text-[11px] text-slate-400 mt-1">{resolvedCount} verified repaired</p>
           </Card>
 
-          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
-            <span className="text-[11px] font-bold uppercase text-blue-700 tracking-wider">Mean Triage Time</span>
-            <div className="text-3xl font-black text-blue-700 mt-2 font-mono">3.4h</div>
-            <p className="text-[11px] text-blue-600 font-semibold mt-1">✓ Well under 24h SLA</p>
+          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl card-interactive animate-slide-up stagger-3">
+            <span className="text-[11px] font-bold uppercase text-blue-700 tracking-wider">Community Impressions</span>
+            <div className="text-3xl font-black text-blue-700 mt-2 font-mono">
+              <AnimatedNumber value={stats?.totalImpressions || 2450} />
+            </div>
+            <p className="text-[11px] text-blue-600 font-semibold mt-1">✓ Active citizen engagement</p>
           </Card>
 
-          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+          <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl card-interactive animate-slide-up stagger-4">
             <span className="text-[11px] font-bold uppercase text-purple-700 tracking-wider">Active Municipal Units</span>
-            <div className="text-3xl font-black text-purple-700 mt-2 font-mono">4</div>
+            <div className="text-3xl font-black text-purple-700 mt-2 font-mono">
+              <AnimatedNumber value={4} />
+            </div>
             <p className="text-[11px] text-slate-400 mt-1">Works, Drainage, Light, Waste</p>
           </Card>
+        </div>
+
+        {/* Interactive Spline Area & Donut Charts Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 animate-fade-in">
+          <div className="lg:col-span-3">
+            <AnimatedSplineAreaChart
+              totalImpressions={stats?.totalImpressions || 2450}
+              totalReports={total}
+              resolvedCount={resolvedCount}
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <AnimatedDonutChart
+              pending={pendingCount}
+              inProgress={inProgressCount}
+              resolved={resolvedCount}
+            />
+          </div>
         </div>
 
         {/* 2-Column Analytic Views */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* Defect Volume by Category */}
-          <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+          <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl card-interactive">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                 Defect Volume by Infrastructure Sector
@@ -92,17 +132,12 @@ export default function AgencyAnalyticsPage() {
                 {stats.byCategory.map((c: any, i: number) => {
                   const pct = total > 0 ? Math.round((c.count / total) * 100) : 0;
                   return (
-                    <div key={i} className="text-xs">
-                      <div className="flex justify-between font-bold text-slate-800 mb-1.5">
+                    <div key={i} className="text-xs space-y-1.5">
+                      <div className="flex justify-between font-bold text-slate-800">
                         <span>{c.categoryName}</span>
                         <span className="font-mono text-[#008751]">{c.count} cases ({pct}%)</span>
                       </div>
-                      <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
-                        <div
-                          className="bg-[#008751] h-full rounded-full transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        ></div>
-                      </div>
+                      <AnimatedProgressBar percentage={pct} delayMs={i * 110} heightClass="h-3" />
                     </div>
                   );
                 })}
@@ -113,7 +148,7 @@ export default function AgencyAnalyticsPage() {
           </Card>
 
           {/* SLA Compliance Tracker */}
-          <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+          <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl card-interactive">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                 Service Level Agreement (SLA) Adherence
@@ -124,66 +159,44 @@ export default function AgencyAnalyticsPage() {
             </div>
 
             <div className="space-y-4 text-xs">
-              <div>
-                <div className="flex justify-between font-bold text-slate-700 mb-1">
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-bold text-slate-700">
                   <span>Initial Triage Assessment (&lt; 24h)</span>
                   <span className="text-[#008751] font-mono">100%</span>
                 </div>
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#008751] h-full rounded-full" style={{ width: '100%' }}></div>
-                </div>
+                <AnimatedProgressBar percentage={100} delayMs={100} />
               </div>
 
-              <div>
-                <div className="flex justify-between font-bold text-slate-700 mb-1">
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-bold text-slate-700">
                   <span>Critical Hazard Warning Dispatch (&lt; 12h)</span>
                   <span className="text-[#008751] font-mono">96%</span>
                 </div>
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#008751] h-full rounded-full" style={{ width: '96%' }}></div>
-                </div>
+                <AnimatedProgressBar percentage={96} delayMs={200} />
               </div>
 
-              <div>
-                <div className="flex justify-between font-bold text-slate-700 mb-1">
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-bold text-slate-700">
                   <span>Contractor Field Deployment (&lt; 5 days)</span>
                   <span className="text-[#008751] font-mono">92%</span>
                 </div>
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#008751] h-full rounded-full" style={{ width: '92%' }}></div>
-                </div>
+                <AnimatedProgressBar percentage={92} delayMs={300} />
               </div>
 
-              <div>
-                <div className="flex justify-between font-bold text-slate-700 mb-1">
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-bold text-slate-700">
                   <span>Citizen Closure Sign-off (&lt; 48h post-repair)</span>
                   <span className="text-blue-600 font-mono">89%</span>
                 </div>
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-blue-600 h-full rounded-full" style={{ width: '89%' }}></div>
-                </div>
+                <AnimatedProgressBar
+                  percentage={89}
+                  colorClass="bg-gradient-to-r from-blue-600 to-cyan-400"
+                  delayMs={400}
+                />
               </div>
             </div>
           </Card>
         </div>
-
-        {/* Nigerian Civic Operational Standards */}
-        <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
-          <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center space-x-2">
-            <span>🇳🇬</span>
-            <span>Civic Infrastructure Standards & LGA Dispatch Protocols</span>
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600">
-            <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-100">
-              <strong className="text-slate-900 block font-bold mb-1">Critical Road & Drainage Flooding</strong>
-              Initial inspection guaranteed within 24 hours of citizen filing. Rapid containment barricades and drainage suction tankers dispatched same-day for major arterial roads.
-            </div>
-            <div className="p-4 bg-blue-50/50 rounded-xl border border-blue-100">
-              <strong className="text-slate-900 block font-bold mb-1">Streetlights, Grid Faults & Sanitation</strong>
-              Engineering inspection within 48–72 hours. Batch contractor repairs scheduled with state utility authorities every fortnight.
-            </div>
-          </div>
-        </Card>
       </div>
     </AgencyLayout>
   );

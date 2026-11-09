@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../components/Layout';
@@ -34,7 +34,7 @@ export default function ResidentDashboard() {
 
   if (isLoading || !user) {
     return (
-      <Layout title="Dashboard — WardSignal">
+      <Layout title="Dashboard — Fix9ja">
         <div className="py-24 text-center text-xs text-slate-500 font-medium">Verifying citizen credentials...</div>
       </Layout>
     );
@@ -46,33 +46,42 @@ export default function ResidentDashboard() {
     resolved: reports.filter((r) => r.status === 'RESOLVED' || r.status === 'CLOSED').length
   };
 
+  const getCategoryPhoto = (name: string) => {
+    const n = (name || '').toLowerCase();
+    if (n.includes('road') || n.includes('pothole') || n.includes('traffic')) return '/images/awolowo-crater.jpg';
+    if (n.includes('drain') || n.includes('flood') || n.includes('water')) return '/images/drainage.jpg';
+    if (n.includes('waste') || n.includes('refuse') || n.includes('sanitation')) return '/images/waste-sanitation.jpg';
+    if (n.includes('light') || n.includes('power') || n.includes('electric')) return '/images/streetlight.jpg';
+    return '/images/fixed-road.jpg';
+  };
+
   return (
-    <Layout title="Resident Civic Dashboard — WardSignal">
+    <Layout title="Resident Civic Dashboard — Fix9ja">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {/* Welcome bar with Nigerian flag accent */}
         <div className="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#008751] rounded-2xl p-6 sm:p-8 text-white shadow-xl mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-1.5">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm text-[11px] font-bold tracking-wider text-emerald-300 border border-white/20">
               <span className="w-2 h-2 rounded-full bg-[#00C853]"></span>
-              <span>VERIFIED RESIDENT &bull; WARD 04 CENTRAL</span>
+              <span>VERIFIED COMMUNITY CITIZEN &bull; LAGOS CENTRAL COMMUNITY</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              Resident Civic Command
+              Community Civic Command
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm">
-              Logged in as <strong className="text-white">{user.name || user.email}</strong>. Track your submitted infrastructure cases and agency dispatches.
+              Logged in as <strong className="text-white">{user.name || user.email}</strong>. Track your submitted community infrastructure cases and agency dispatches.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
             <Link href="/report/new">
               <Button size="md" className="bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-lg border border-emerald-400/30">
-                + Report New Issue 🚀
+                + Report New Issue
               </Button>
             </Link>
             <Link href="/explore">
               <Button size="md" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30 backdrop-blur-sm font-semibold">
-                Explore Ward Map 🗺️
+                Explore Community Map 🗺️
               </Button>
             </Link>
           </div>
@@ -181,12 +190,24 @@ export default function ResidentDashboard() {
                   {reports.map((r) => (
                     <tr key={r.id} className="hover:bg-emerald-50/30 transition-colors">
                       <td className="px-6 py-4 font-bold text-slate-900 max-w-xs">
-                        <Link href={`/report/${r.id}`} className="hover:text-[#008751] block truncate">
-                          {r.title}
-                        </Link>
-                        <span className="text-[11px] text-slate-400 block truncate font-normal">
-                          📍 {r.publicArea || 'Ward 04 Central'}
-                        </span>
+                        <div className="flex items-center space-x-3">
+                          <img
+                            src={r.coverImage || getCategoryPhoto(r.categoryName)}
+                            alt={r.title}
+                            className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = getCategoryPhoto(r.categoryName);
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <Link href={`/report/${r.id}`} className="hover:text-[#008751] block truncate">
+                              {r.title}
+                            </Link>
+                            <span className="text-[11px] text-slate-400 block truncate font-normal">
+                              📍 {r.publicArea || 'Lagos Central Community'}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-6 py-4 text-slate-600 font-semibold">{r.categoryName || 'General Defect'}</td>
                       <td className="px-6 py-4">

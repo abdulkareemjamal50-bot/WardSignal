@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../components/Layout';
@@ -13,6 +13,15 @@ export default function MyReportsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+
+  const getCategoryPhoto = (name: string) => {
+    const n = (name || '').toLowerCase();
+    if (n.includes('road') || n.includes('pothole') || n.includes('traffic')) return '/images/awolowo-crater.jpg';
+    if (n.includes('drain') || n.includes('flood') || n.includes('water')) return '/images/drainage.jpg';
+    if (n.includes('waste') || n.includes('refuse') || n.includes('sanitation')) return '/images/waste-sanitation.jpg';
+    if (n.includes('light') || n.includes('power') || n.includes('electric')) return '/images/streetlight.jpg';
+    return '/images/fixed-road.jpg';
+  };
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -36,14 +45,14 @@ export default function MyReportsPage() {
 
   if (isLoading || !user) {
     return (
-      <Layout title="My Reports — WardSignal">
+      <Layout title="My Reports — Fix9ja">
         <div className="py-24 text-center text-xs text-slate-500 font-medium">Verifying credentials...</div>
       </Layout>
     );
   }
 
   return (
-    <Layout title="My Infrastructure Reports — WardSignal">
+    <Layout title="My Infrastructure Reports — Fix9ja">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-6 border-b border-slate-200 mb-8 gap-4">
           <div>
@@ -111,7 +120,7 @@ export default function MyReportsPage() {
                   <tr>
                     <th className="px-6 py-4">Reference & Title</th>
                     <th className="px-6 py-4">Category</th>
-                    <th className="px-6 py-4">Ward Landmark</th>
+                    <th className="px-6 py-4">Community Landmark</th>
                     <th className="px-6 py-4">Status</th>
                     <th className="px-6 py-4">Date Filed</th>
                     <th className="px-6 py-4 text-right">Action</th>
@@ -121,13 +130,25 @@ export default function MyReportsPage() {
                   {reports.map((r) => (
                     <tr key={r.id} className="hover:bg-emerald-50/30 transition-colors">
                       <td className="px-6 py-4">
-                        <Link href={`/report/${r.id}`} className="font-bold text-slate-900 hover:text-[#008751] block truncate max-w-xs">
-                          {r.title}
-                        </Link>
-                        <span className="font-mono text-[10px] text-slate-400">#{r.id.slice(0, 8)}</span>
+                        <div className="flex items-center space-x-3">
+                          <img
+                            src={r.coverImage || getCategoryPhoto(r.categoryName)}
+                            alt={r.title}
+                            className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = getCategoryPhoto(r.categoryName);
+                            }}
+                          />
+                          <div className="min-w-0 max-w-xs">
+                            <Link href={`/report/${r.id}`} className="font-bold text-slate-900 hover:text-[#008751] block truncate">
+                              {r.title}
+                            </Link>
+                            <span className="font-mono text-[10px] text-slate-400">#{r.id.slice(0, 8)}</span>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-6 py-4 text-slate-600 font-semibold">{r.categoryName || 'General'}</td>
-                      <td className="px-6 py-4 text-slate-500">{r.publicArea || 'Ward 04 Central'}</td>
+                      <td className="px-6 py-4 text-slate-500">{r.publicArea || 'Lagos Central Community'}</td>
                       <td className="px-6 py-4">
                         <Badge status={r.status} />
                       </td>

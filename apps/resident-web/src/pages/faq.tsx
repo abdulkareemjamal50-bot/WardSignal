@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Layout } from '../components/Layout';
 import { Card, Input } from '@design-system/react';
 
@@ -10,7 +10,7 @@ export default function FAQPage() {
     {
       category: 'Reporting & Verification',
       q: 'Does filing a report guarantee that the government will fix it immediately?',
-      a: 'No digital platform can physically guarantee instant contractor deployment. However, WardSignal guarantees that your issue is recorded in an immutable ledger, assigned a tracking reference, routed to the verified LGA department (Works, Drainage, or Lighting), and tracked under public scrutiny.'
+      a: 'No digital platform can physically guarantee instant contractor deployment. However, Fix9ja guarantees that your issue is recorded in an immutable ledger, assigned a tracking reference, routed to the verified LGA department (Works, Drainage, or Lighting), and tracked under public scrutiny.'
     },
     {
       category: 'Citizen Account & Privacy',
@@ -20,22 +20,22 @@ export default function FAQPage() {
     {
       category: 'Privacy & Data Protection',
       q: 'Is my personal citizen information shared with the public?',
-      a: 'Never. WardSignal adheres to the Nigeria Data Protection Act (NDPA). Only the issue title, description, category, approximate public area (e.g. "Ward 04 Central"), photographs, and official status are visible. Your personal identity and residential location remain strictly confidential.'
+      a: 'Never. Fix9ja adheres to the Nigeria Data Protection Act (NDPA). Only the issue title, description, category, approximate public area (e.g. "Ward 04 Central"), photographs, and official status are visible. Your personal identity and residential location remain strictly confidential.'
     },
     {
       category: 'Emergency Protocols',
-      q: 'How does WardSignal handle urgent life-safety emergencies?',
-      a: 'WardSignal is designed for non-emergency civil infrastructure triage. For immediate life-safety crises—such as active fallen high-voltage power lines, vehicle entrapment, or gas line leaks—call the State Emergency Hotlines (LASG 112 / 767) immediately.'
+      q: 'How does Fix9ja handle urgent life-safety emergencies?',
+      a: 'Fix9ja is designed for non-emergency civil infrastructure triage. For immediate life-safety crises—such as active fallen high-voltage power lines, vehicle entrapment, or gas line leaks—call the State Emergency Hotlines (LASG 112 / 767) immediately.'
     },
     {
       category: 'Tracking & SLAs',
       q: 'What is the standard SLA for municipal inspection?',
-      a: 'WardSignal targets initial triage by municipal inspectors within 24 hours of filing. Emergency hazard markers are dispatched within 12 hours, while standard road repairs or drainage clearing are assigned to contractor work orders within 5 business days.'
+      a: 'Fix9ja targets initial triage by municipal inspectors within 24 hours of filing. Emergency hazard markers are dispatched within 12 hours, while standard road repairs or drainage clearing are assigned to contractor work orders within 5 business days.'
     },
     {
       category: 'Community Support',
       q: 'What does the "I Am Also Affected" button do?',
-      a: 'When other residents in your neighborhood click support on your report, it elevates the Community Impact Signal. Ward supervisors use this metric to prioritize roads and culverts that affect high volumes of daily commuters.'
+      a: 'When other residents in your neighborhood click support on your report, it elevates the Community Impact Signal. Community supervisors use this metric to prioritize roads and culverts that affect high volumes of daily commuters.'
     }
   ];
 
@@ -47,7 +47,7 @@ export default function FAQPage() {
   );
 
   return (
-    <Layout title="Help & FAQ — WardSignal Civic Registry">
+    <Layout title="Help & FAQ — Fix9ja Civic Registry">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-14">
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-10">
@@ -116,7 +116,7 @@ export default function FAQPage() {
         <div className="mt-12 p-6 bg-emerald-50/60 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4 text-xs">
           <div>
             <strong className="text-slate-900 block font-bold text-sm mb-1">Still have questions?</strong>
-            <span className="text-slate-600">Our municipal civic desk is available to assist Ward 04 residents.</span>
+            <span className="text-slate-600">Our municipal civic desk is available to assist community residents.</span>
           </div>
           <a
             href="/contact"

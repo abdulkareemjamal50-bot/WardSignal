@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '../context/AuthContext';
-import { Button } from '@design-system/react';
+import { Icon, IconName } from './Icon';
 
 export const Navbar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -11,223 +11,196 @@ export const Navbar: React.FC = () => {
 
   const isActive = (path: string) => router.pathname === path;
 
+  const navItems: { label: string; href: string; icon: IconName }[] = [
+    { label: 'Feed', href: '/', icon: 'home' },
+    { label: 'Community Map', href: '/explore', icon: 'map' },
+    { label: 'How It Works', href: '/how-it-works', icon: 'compass' },
+    ...(user ? [{ label: 'My Posts', href: '/my-reports', icon: 'inbox' as IconName }] : [])
+  ];
+
   return (
-    <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16 items-center">
-          {/* Brand with Official Logo */}
-          <div className="flex items-center space-x-3">
-            <Link href="/" className="flex items-center space-x-2 group py-1">
+    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+        <div className="flex items-center justify-between h-20 gap-6">
+          {/* 1. Left: Brand Logo with generous breathing room */}
+          <div className="flex items-center shrink-0">
+            <Link href="/" className="flex items-center py-1">
               <img
                 src="/logo.png"
-                alt="WardSignal Official Logo"
-                className="h-11 sm:h-12 w-auto object-contain transition-transform group-hover:scale-105"
+                alt="Fix9ja"
+                className="h-10 sm:h-11 w-auto object-contain"
               />
             </Link>
           </div>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex space-x-1 lg:space-x-2">
-            <Link
-              href="/"
-              className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                isActive('/') ? 'text-[#008751] bg-[#EAF8EF] font-bold' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              Home
-            </Link>
-            <Link
-              href="/explore"
-              className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                isActive('/explore') ? 'text-[#008751] bg-[#EAF8EF] font-bold' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              Explore Reports
-            </Link>
-            <Link
-              href="/how-it-works"
-              className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                isActive('/how-it-works') ? 'text-[#008751] bg-[#EAF8EF] font-bold' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              How It Works
-            </Link>
-            <Link
-              href="/categories"
-              className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                isActive('/categories') ? 'text-[#008751] bg-[#EAF8EF] font-bold' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              Categories
-            </Link>
-            {user && (
-              <>
+          {/* 2. Center: Spacious Social Navigation Tabs with Vector SVG Icons */}
+          <nav className="hidden md:flex items-center space-x-6 lg:space-x-9">
+            {navItems.map((item) => {
+              const active = isActive(item.href);
+              return (
                 <Link
-                  href="/my-reports"
-                  className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                    isActive('/my-reports') ? 'text-[#008751] bg-[#EAF8EF] font-bold' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                  key={item.href}
+                  href={item.href}
+                  className={`relative flex items-center space-x-2.5 px-3 py-2.5 text-sm transition-colors ${
+                    active
+                      ? 'text-[#008751] font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 font-medium'
                   }`}
                 >
-                  My Reports
+                  <Icon
+                    name={item.icon}
+                    className={`w-5 h-5 ${active ? 'text-[#008751]' : 'text-slate-500'}`}
+                    strokeWidth={active ? 2.2 : 1.8}
+                  />
+                  <span>{item.label}</span>
+                  {active && (
+                    <span className="absolute bottom-0 inset-x-2 h-0.5 bg-[#008751] rounded-full" />
+                  )}
                 </Link>
-                <Link
-                  href="/notifications"
-                  className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                    isActive('/notifications') ? 'text-[#008751] bg-[#EAF8EF] font-bold' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-                  }`}
-                >
-                  🔔 Alerts
-                </Link>
-              </>
-            )}
+              );
+            })}
           </nav>
 
-          {/* User actions */}
-          <div className="hidden md:flex items-center space-x-3">
-            <Link href="/report/new">
-              <Button size="sm" className="shadow-sm">
-                <span className="mr-1.5">+</span> Report an Issue
-              </Button>
+          {/* 3. Right: Spacious Action Controls */}
+          <div className="hidden md:flex items-center space-x-4 shrink-0">
+            <Link
+              href="/report/new?live=1"
+              className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-full bg-red-50 hover:bg-red-100 text-red-600 border border-red-200/80 text-xs font-semibold transition-colors"
+            >
+              <Icon name="radio" className="w-4 h-4 text-red-600" strokeWidth={2.1} />
+              <span>Go Live</span>
+            </Link>
+
+            <Link
+              href="/report/new"
+              className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-semibold shadow-xs transition-colors"
+            >
+              <Icon name="plusSquare" className="w-4 h-4 text-white" strokeWidth={2.1} />
+              <span>New Report</span>
             </Link>
 
             {user ? (
-              <div className="flex items-center space-x-3 border-l pl-3 border-gray-200">
-                <Link href="/profile" className="flex items-center space-x-2 group">
+              <div className="flex items-center space-x-3.5 pl-4 border-l border-slate-200">
+                <Link
+                  href="/profile"
+                  className="flex items-center space-x-2.5 py-1 px-2 rounded-full hover:bg-slate-50 transition-colors"
+                >
                   {(user as any).avatar ? (
                     <img
                       src={(user as any).avatar}
                       alt={user.name || user.email}
-                      className="w-8 h-8 rounded-full object-cover border-2 border-[#008751]/30 group-hover:ring-2 ring-[#008751] shadow-xs"
+                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#008751]/20"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-[#008751] text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#008751] to-emerald-500 text-white flex items-center justify-center font-semibold text-xs shadow-xs">
                       {(user.name || user.email).charAt(0).toUpperCase()}
                     </div>
                   )}
-                  <span className="text-sm font-bold text-gray-800 group-hover:text-[#008751] truncate max-w-[140px]">
+                  <span className="text-sm font-semibold text-slate-800 max-w-[120px] truncate">
                     {user.name || user.email.split('@')[0]}
                   </span>
                 </Link>
                 <button
                   onClick={logout}
-                  className="text-xs font-medium text-gray-500 hover:text-red-600 px-2 py-1 rounded hover:bg-gray-50 transition-colors"
+                  title="Sign Out"
+                  className="p-2 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
                 >
-                  Sign Out
+                  <Icon name="logout" className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <div className="flex items-center space-x-2">
-                <Link href="/auth/signin">
-                  <Button variant="ghost" size="sm">
-                    Sign In
-                  </Button>
-                </Link>
-                <Link href="/auth/signup">
-                  <Button variant="outline" size="sm">
-                    Register
-                  </Button>
+              <div className="flex items-center space-x-3 pl-2">
+                <Link
+                  href="/auth/signin"
+                  className="px-4 py-2.5 rounded-full text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                >
+                  Sign In
                 </Link>
               </div>
             )}
           </div>
 
-          {/* Mobile hamburger */}
-          <div className="md:hidden flex items-center">
+          {/* Mobile Actions & Menu Trigger */}
+          <div className="md:hidden flex items-center space-x-3">
+            <Link
+              href="/report/new"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-full bg-[#008751] text-white text-xs font-semibold"
+            >
+              <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.5} />
+              <span>Report</span>
+            </Link>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+              className="p-2.5 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              aria-label="Open menu"
             >
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                {mobileMenuOpen ? (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                ) : (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-                )}
-              </svg>
+              <Icon name={mobileMenuOpen ? 'x' : 'grid'} className="w-5 h-5" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-gray-200 bg-white px-4 pt-2 pb-4 space-y-1">
-          <Link
-            href="/"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md"
-          >
-            Home
-          </Link>
-          <Link
-            href="/explore"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md"
-          >
-            Explore Reports
-          </Link>
-          <Link
-            href="/how-it-works"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md"
-          >
-            How It Works
-          </Link>
-          <Link
-            href="/categories"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md"
-          >
-            Categories
-          </Link>
-          {user && (
-            <>
+        <div className="md:hidden border-t border-slate-200 bg-white px-5 pt-3 pb-6 space-y-2 shadow-lg">
+          {navItems.map((item) => {
+            const active = isActive(item.href);
+            return (
               <Link
-                href="/dashboard"
+                key={item.href}
+                href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md"
+                className={`flex items-center space-x-3 px-4 py-3 rounded-xl text-sm ${
+                  active
+                    ? 'bg-emerald-50 text-[#008751] font-semibold'
+                    : 'text-slate-700 hover:bg-slate-50 font-medium'
+                }`}
               >
-                Dashboard
+                <Icon name={item.icon} className="w-5 h-5" />
+                <span>{item.label}</span>
               </Link>
-              <Link
-                href="/my-reports"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md"
-              >
-                My Reports
-              </Link>
-              <Link
-                href="/notifications"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-md"
-              >
-                🔔 Alerts & Notifications
-              </Link>
-            </>
-          )}
-          <div className="pt-3 border-t border-gray-100 flex flex-col space-y-2">
-            <Link href="/report/new" onClick={() => setMobileMenuOpen(false)}>
-              <Button size="md" className="w-full">
-                + Report an Issue
-              </Button>
+            );
+          })}
+
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-3">
+            <Link
+              href="/report/new?live=1"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center justify-center space-x-2 py-2.5 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-semibold"
+            >
+              <Icon name="radio" className="w-4 h-4" />
+              <span>Go Live</span>
             </Link>
+            <Link
+              href="/report/new"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center justify-center space-x-2 py-2.5 rounded-xl bg-[#008751] text-white text-xs font-semibold"
+            >
+              <Icon name="plusSquare" className="w-4 h-4" />
+              <span>New Report</span>
+            </Link>
+          </div>
+
+          <div className="pt-2">
             {user ? (
-              <Button variant="outline" size="md" onClick={() => { logout(); setMobileMenuOpen(false); }}>
-                Sign Out ({user.email})
-              </Button>
+              <button
+                onClick={() => {
+                  logout();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                <Icon name="logout" className="w-4 h-4" />
+                <span>Sign Out ({user.name || user.email})</span>
+              </button>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <Link href="/auth/signin" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" size="md" className="w-full">
-                    Sign In
-                  </Button>
-                </Link>
-                <Link href="/auth/signup" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="secondary" size="md" className="w-full">
-                    Register
-                  </Button>
-                </Link>
-              </div>
+              <Link
+                href="/auth/signin"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block w-full text-center py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800"
+              >
+                Sign In
+              </Link>
             )}
           </div>
         </div>
