@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../components/Layout';
@@ -58,6 +58,40 @@ export default function ResidentDashboard() {
   return (
     <Layout title="Resident Civic Dashboard — Fix9ja">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        {router.query.error === 'unauthorized_staff_route' && (
+          <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center justify-between shadow-xs">
+            <div className="flex items-center space-x-3">
+              <span className="text-xl">🔒</span>
+              <div>
+                <strong className="block text-amber-950">Restricted Government Staff Area</strong>
+                Your account has resident clearance. Access to the Field Staff Operations console is restricted to commissioned officers.
+              </div>
+            </div>
+            <button
+              onClick={() => router.replace('/dashboard', undefined, { shallow: true })}
+              className="text-amber-700 hover:text-amber-950 font-bold px-2 py-1"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role) && (
+          <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-[#008751] text-xs font-bold flex items-center justify-between shadow-xs">
+            <div className="flex items-center space-x-3">
+              <span className="text-xl">🏛️</span>
+              <div>
+                <strong className="block text-emerald-950 font-black">Field Staff Clearance Detected ({user.role})</strong>
+                You are commissioned for field inspection and council operations.
+              </div>
+            </div>
+            <Link href="/staff/dashboard">
+              <Button size="sm" className="bg-[#008751] hover:bg-[#00663C] text-white font-bold">
+                Open Staff Workspace →
+              </Button>
+            </Link>
+          </div>
+        )}
         {/* Welcome bar with Nigerian flag accent */}
         <div className="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#008751] rounded-2xl p-6 sm:p-8 text-white shadow-xl mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-1.5">

@@ -228,6 +228,7 @@ export default function NewReportPage() {
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<BlobPart[]>([]);
   const liveTimerRef = useRef<any>(null);
+  const lastRealCameraFrameRef = useRef<string | null>(null);
 
   // Callback ref guarantees the <video> element immediately receives and plays the real hardware camera MediaStream
   const attachLiveVideoElement = useCallback((el: HTMLVideoElement | null) => {
@@ -539,9 +540,10 @@ export default function NewReportPage() {
     if (liveTimerRef.current) clearInterval(liveTimerRef.current);
     liveTimerRef.current = setInterval(() => {
       setLiveSeconds((sec) => {
-        if (sec === 1) {
-          const poster = captureVideoPosterFrame();
-          if (poster) setImages([poster]);
+        const frame = captureVideoPosterFrame();
+        if (frame) {
+          lastRealCameraFrameRef.current = frame;
+          setImages([frame]);
         }
         if (sec % 4 === 0) {
           setLiveViewerCount((v) => Math.max(8, v + Math.floor(Math.random() * 5) - 1));
@@ -653,9 +655,10 @@ export default function NewReportPage() {
 
   const stopCameraStreamAsync = (): Promise<{ finalVideoUrl: string; posterFrame: string | null }> => {
     return new Promise((resolve) => {
-      const posterFrame = captureVideoPosterFrame();
+      const posterFrame = captureVideoPosterFrame() || lastRealCameraFrameRef.current;
       if (posterFrame) {
-        setImages((prev) => (prev.length === 0 ? [posterFrame] : prev));
+        lastRealCameraFrameRef.current = posterFrame;
+        setImages([posterFrame]);
       }
 
       if (liveTimerRef.current) clearInterval(liveTimerRef.current);
@@ -673,7 +676,8 @@ export default function NewReportPage() {
       }
 
       recorder.onstop = () => {
-        const blob = new Blob(videoChunksRef.current, { type: 'video/webm' });
+        const mimeType = recorder.mimeType || 'video/webm';
+        const blob = new Blob(videoChunksRef.current, { type: mimeType });
         const reader = new FileReader();
         reader.onload = (ev) => {
           const dataUrl = (ev.target?.result as string) || '';
@@ -682,17 +686,21 @@ export default function NewReportPage() {
             cameraStreamRef.current.getTracks().forEach((t) => t.stop());
             cameraStreamRef.current = null;
           }
-          resolve({ finalVideoUrl: dataUrl, posterFrame });
+          resolve({ finalVideoUrl: dataUrl || videoUrl, posterFrame: posterFrame || lastRealCameraFrameRef.current });
         };
         reader.onerror = () => {
-          resolve({ finalVideoUrl: videoUrl, posterFrame });
+          resolve({ finalVideoUrl: videoUrl, posterFrame: posterFrame || lastRealCameraFrameRef.current });
         };
         reader.readAsDataURL(blob);
       };
+
       try {
+        if (recorder.state === 'recording') {
+          recorder.requestData();
+        }
         recorder.stop();
       } catch {
-        resolve({ finalVideoUrl: videoUrl, posterFrame });
+        resolve({ finalVideoUrl: videoUrl, posterFrame: posterFrame || lastRealCameraFrameRef.current });
       }
     });
   };
@@ -709,7 +717,8 @@ export default function NewReportPage() {
       const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
       const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
       const repVideo = finalVideoUrl || videoUrl || '';
-      const repImages = posterFrame ? [posterFrame] : [chosenCat.photo];
+      const realSnapshot = posterFrame || lastRealCameraFrameRef.current;
+      const repImages = realSnapshot ? [realSnapshot] : [chosenCat.photo];
       const finalTitle =
         title.trim() ||
         `Live Camera Report: ${chosenCat.label} in ${publicArea || 'Community'}`;

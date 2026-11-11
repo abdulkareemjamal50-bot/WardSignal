@@ -16,20 +16,19 @@ export default function SignInPage() {
   const [loading, setLoading] = useState(false);
 
   const handleRoleBasedRedirect = (user: any, token: string) => {
-    const ssoQuery = `sso_token=${encodeURIComponent(token)}&sso_user=${encodeURIComponent(JSON.stringify(user))}`;
-    if (user.role === 'ADMIN') {
-      setRoleDetectedMsg('Welcome back! Opening your Admin Dashboard...');
-      window.location.href = `http://localhost:3001/admin?${ssoQuery}`;
+    const redirectParam = (router.query.redirect as string);
+    if (['ADMIN', 'SUPERADMIN'].includes(user.role)) {
+      setRoleDetectedMsg('Welcome back! Opening Admin Command Center...');
+      router.push(redirectParam || '/admin');
       return;
     }
     if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role)) {
-      setRoleDetectedMsg('Welcome back! Opening your Staff Workspace...');
-      window.location.href = `http://localhost:3001/?${ssoQuery}`;
+      setRoleDetectedMsg('Welcome back! Opening Field Staff Workspace...');
+      router.push(redirectParam || '/staff/dashboard');
       return;
     }
-    setRoleDetectedMsg('Welcome back! Opening Community Feed...');
-    const redirect = (router.query.redirect as string) || '/';
-    router.push(redirect);
+    setRoleDetectedMsg('Welcome back! Opening Community Dashboard...');
+    router.push(redirectParam || '/dashboard');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

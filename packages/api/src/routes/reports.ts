@@ -18,6 +18,7 @@ import {
   getLiveRoomState,
   updateLiveRoomFrame,
   updateReportLiveMedia,
+  deleteReport,
   findUserById
 } from '../db';
 import { authenticateJwt, AuthPayload } from '../middleware/auth';
@@ -627,6 +628,38 @@ router.post(
     } catch (err: any) {
       console.error('Flag report error:', err);
       return res.status(500).json({ error: 'Internal server error while flagging report' });
+    }
+  }
+);
+
+// 12. Delete Report (Creator or Staff/Admin/Moderator)
+router.delete(
+  '/:id',
+  authenticateJwt,
+  async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const authUser = (req as any).user;
+
+      if (!authUser) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      const deleted = await deleteReport(id, authUser.userId, authUser.role);
+      if (!deleted) {
+        return res.status(404).json({ error: 'Report not found' });
+      }
+
+      return res.json({
+        message: 'Report deleted successfully',
+        reportId: id
+      });
+    } catch (err: any) {
+      if (err.message?.includes('Unauthorized')) {
+        return res.status(403).json({ error: 'You are not authorized to delete this report' });
+      }
+      console.error('Delete report error:', err);
+      return res.status(500).json({ error: 'Failed to delete report' });
     }
   }
 );

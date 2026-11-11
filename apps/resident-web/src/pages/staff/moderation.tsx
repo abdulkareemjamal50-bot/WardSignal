@@ -1,0 +1,326 @@
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { AgencyLayout } from '../../components/AgencyLayout';
+import { Button, Card, Badge } from '@design-system/react';
+import { api } from '../../api/client';
+import { Icon } from '../../components/Icon';
+
+export default function StaffModerationPage() {
+  const [reports, setReports] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedReport, setSelectedReport] = useState<any | null>(null);
+  const [sameAreaReports, setSameAreaReports] = useState<any[]>([]);
+  const [actionSuccess, setActionSuccess] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const loadReports = async () => {
+    try {
+      setLoading(true);
+      const data = await api.reports.list({ limit: 60 });
+      const items = data.items || [];
+      setReports(items);
+      if (items.length > 0) {
+        const current = selectedReport
+          ? items.find((i: any) => i.id === selectedReport.id) || items[0]
+          : items[0];
+        setSelectedReport(current);
+      }
+    } catch (err) {
+      console.error('Failed to load area incident reports', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadReports();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedReport) {
+      setSameAreaReports([]);
+      return;
+    }
+    api.reports
+      .checkArea({
+        categoryId: selectedReport.categoryId,
+        publicArea: selectedReport.publicArea,
+        title: selectedReport.title,
+        latitude: selectedReport.latitude,
+        longitude: selectedReport.longitude
+      })
+      .then((res) => {
+        const others = (res.matches || []).filter((m: any) => m.id !== selectedReport.id);
+        setSameAreaReports(others);
+      })
+      .catch(() => setSameAreaReports([]));
+  }, [selectedReport]);
+
+  const handleUpdateWorkStatus = async (status: string, note: string) => {
+    if (!selectedReport) return;
+    setUpdatingStatus(true);
+    try {
+      await api.reports.updateStatus(selectedReport.id, { status, note });
+      setActionSuccess(
+        `Area incident status updated to ${status}. Residents reporting in ${
+          selectedReport.publicArea || 'this area'
+        } will now see this live work status.`
+      );
+      await loadReports();
+      setTimeout(() => setActionSuccess(''), 5000);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to update status');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const isWorkBegun = selectedReport && ['ASSIGNED', 'IN_PROGRESS'].includes(selectedReport.status);
+  const isResolved = selectedReport && ['RESOLVED', 'CLOSED'].includes(selectedReport.status);
+
+  return (
+    <AgencyLayout title="Same-Area Incidents & Work Status — Fix9ja Staff">
+      <div className="space-y-6 max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div>
+            <div className="flex items-center space-x-2">
+              <div className="p-2 rounded-xl bg-emerald-50 text-[#008751]">
+                <Icon name="layers" className="w-5 h-5" />
+              </div>
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+                Same-Area Incident Detection &amp; Work Status Broadcast
+              </h1>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              When residents attempt to report an incident in the same area, Fix9ja automatically notifies them that it has already been reported and displays whether field work has begun.
+            </p>
+          </div>
+
+          {actionSuccess && (
+            <div className="text-xs bg-emerald-50 text-[#008751] border border-emerald-200 px-3.5 py-2 rounded-xl font-bold flex items-center space-x-1.5 shadow-sm">
+              <Icon name="checkCircle" className="w-4 h-4 shrink-0" />
+              <span>{actionSuccess}</span>
+            </div>
+          )}
+        </div>
+
+        {/* 2-Column Console */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left: Area Incident Queue */}
+          <Card className="lg:col-span-1 p-4 bg-white border border-slate-200 shadow-sm rounded-2xl flex flex-col h-[680px]">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                Reported Locations ({reports.length})
+              </span>
+              <span className="text-[10px] text-slate-400 font-mono">Select to inspect</span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-2 space-y-1">
+              {loading ? (
+                <div className="py-12 text-center text-xs text-slate-400">Loading area incidents...</div>
+              ) : (
+                reports.map((r) => {
+                  const isSelected = selectedReport?.id === r.id;
+                  const workStarted = ['ASSIGNED', 'IN_PROGRESS'].includes(r.status);
+                  return (
+                    <div
+                      key={r.id}
+                      onClick={() => setSelectedReport(r)}
+                      className={`p-3 rounded-xl cursor-pointer transition-all ${
+                        isSelected
+                          ? 'bg-[#008751]/10 border-l-4 border-[#008751] shadow-xs'
+                          : 'hover:bg-slate-50 border-l-4 border-transparent'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start mb-1">
+                        <span className="font-bold text-slate-900 text-xs truncate max-w-[165px]">
+                          {r.title}
+                        </span>
+                        <Badge status={r.status} />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-500">
+                        <span className="truncate max-w-[140px]">📍 {r.publicArea || 'Lagos Community'}</span>
+                        <span className={workStarted ? 'text-blue-600 font-bold' : 'text-slate-400'}>
+                          {workStarted ? '🚜 Work Begun' : 'Logged'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </Card>
+
+          {/* Right: Live Citizen Notification Preview & Work Status Control */}
+          <div className="lg:col-span-2 space-y-6">
+            {selectedReport ? (
+              <>
+                <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl">
+                  <div className="flex flex-wrap justify-between items-center gap-2 pb-4 border-b border-slate-100 mb-4">
+                    <div>
+                      <span className="text-[10px] font-mono text-slate-400 uppercase">INCIDENT ID:</span>
+                      <span className="font-mono font-bold text-xs text-slate-800 ml-1">
+                        #{selectedReport.id.slice(0, 8)}
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Badge status={selectedReport.severity} />
+                      <Badge status={selectedReport.status} />
+                    </div>
+                  </div>
+
+                  <h2 className="text-xl font-black text-slate-900 mb-2">
+                    {selectedReport.title}
+                  </h2>
+
+                  <p className="text-xs text-slate-700 bg-slate-50 p-3.5 rounded-xl border border-slate-100 leading-relaxed mb-4">
+                    {selectedReport.description}
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs mb-4">
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      <span className="text-slate-400 text-[10px] block">Category:</span>
+                      <strong className="text-slate-800">{selectedReport.categoryName}</strong>
+                    </div>
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      <span className="text-slate-400 text-[10px] block">Pinpoint Area:</span>
+                      <strong className="text-slate-800">{selectedReport.publicArea || 'Lagos Community'}</strong>
+                    </div>
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      <span className="text-slate-400 text-[10px] block">Assigned Officer:</span>
+                      <strong className="text-[#008751]">{selectedReport.assignedStaffName || 'Awaiting Assignment'}</strong>
+                    </div>
+                  </div>
+
+                  {/* Live Preview of What Residents See When Reporting Same Area */}
+                  <div className="p-4 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/50 space-y-2 mb-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#008751]">
+                        🔔 Live Resident Same-Area Alert Preview
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-slate-700">
+                        Automatic Duplicate Prevention
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700">
+                      When any resident selects <strong>{selectedReport.categoryName}</strong> in or near{' '}
+                      <strong>{selectedReport.publicArea || 'this area'}</strong>, Fix9ja automatically displays:
+                    </p>
+                    <div
+                      className={`p-3 rounded-xl border text-xs font-bold ${
+                        isWorkBegun
+                          ? 'bg-blue-600 text-white border-blue-700'
+                          : isResolved
+                          ? 'bg-[#008751] text-white border-emerald-700'
+                          : 'bg-amber-500 text-slate-950 border-amber-600'
+                      }`}
+                    >
+                      {isWorkBegun
+                        ? `🚜 Already Reported in ${selectedReport.publicArea || 'This Area'} — Engineering Field Work Has Begun!`
+                        : isResolved
+                        ? `✅ Already Reported in ${selectedReport.publicArea || 'This Area'} — Repair Work Completed & Verified!`
+                        : `⏳ Already Reported in ${selectedReport.publicArea || 'This Area'} — Logged in Triage Queue (Work Not Yet Started)`}
+                    </div>
+                  </div>
+
+                  {/* Work Progress Controls */}
+                  <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-2.5 items-center justify-between">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        loading={updatingStatus}
+                        onClick={() =>
+                          handleUpdateWorkStatus(
+                            'IN_PROGRESS',
+                            'Engineering crew dispatched to site; physical repair work has begun.'
+                          )
+                        }
+                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
+                      >
+                        🚜 Set &ldquo;Work Has Begun&rdquo; (IN_PROGRESS)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        loading={updatingStatus}
+                        onClick={() =>
+                          handleUpdateWorkStatus(
+                            'ACKNOWLEDGED',
+                            'Incident acknowledged; awaiting field team deployment.'
+                          )
+                        }
+                        className="text-xs font-bold"
+                      >
+                        ⏳ Set &ldquo;Work Not Yet Started&rdquo;
+                      </Button>
+                      <Button
+                        size="sm"
+                        loading={updatingStatus}
+                        onClick={() =>
+                          handleUpdateWorkStatus(
+                            'RESOLVED',
+                            'Field repair work completed and inspected.'
+                          )
+                        }
+                        className="bg-[#008751] hover:bg-[#00663C] text-white font-bold text-xs"
+                      >
+                        ✅ Mark Work Completed
+                      </Button>
+                    </div>
+
+                    <Link href={`/staff/reports/${selectedReport.id}`}>
+                      <Button size="sm" variant="outline" className="text-xs font-bold">
+                        Open Case File ↗
+                      </Button>
+                    </Link>
+                  </div>
+                </Card>
+
+                {/* Related Incidents in the Same Area */}
+                <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl">
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider mb-2">
+                    Other Reports Detected in Same Area / Vicinity ({sameAreaReports.length})
+                  </h3>
+                  {sameAreaReports.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      No other reports currently overlap with <strong>{selectedReport.publicArea || 'this location'}</strong>.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 mt-3">
+                      {sameAreaReports.map((sim) => (
+                        <div
+                          key={sim.id}
+                          className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs"
+                        >
+                          <div>
+                            <div className="font-bold text-slate-900">{sim.title}</div>
+                            <div className="text-[11px] text-slate-500">
+                              📍 {sim.publicArea} &bull; {sim.workStatusSummary}
+                            </div>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Badge status={sim.status} />
+                            <Link href={`/staff/reports/${sim.id}`}>
+                              <Button size="sm" variant="outline" className="text-xs font-bold">
+                                Inspect
+                              </Button>
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              </>
+            ) : (
+              <div className="py-24 text-center text-xs text-slate-400">
+                Select an area incident from the left panel to inspect and update its work progress status.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </AgencyLayout>
+  );
+}

@@ -17,11 +17,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Professional Micro-Animations */
+/* Professional Micro-Animations & Enterprise Chart Keyframes */
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -32,11 +32,58 @@ body {
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes drawStroke {
+  from {
+    stroke-dashoffset: 1400;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fadeFill {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes shimmerSlide {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
   }
 }
 
@@ -45,33 +92,101 @@ body {
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-5px);
   }
 }
 
 @keyframes pulseGlow {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(0, 135, 81, 0.4);
+    box-shadow: 0 0 0 0 rgba(0, 135, 81, 0.35);
   }
   50% {
-    box-shadow: 0 0 0 10px rgba(0, 135, 81, 0);
+    box-shadow: 0 0 0 8px rgba(0, 135, 81, 0);
   }
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.25s ease-out forwards;
+  animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-slide-up {
-  animation: fadeIn 0.3s ease-out forwards;
+  animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-draw-stroke {
+  stroke-dasharray: 1400;
+  stroke-dashoffset: 1400;
+  animation: drawStroke 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-fill {
+  opacity: 0;
+  animation: fadeFill 0.75s ease-out 0.2s forwards;
 }
 
 .animate-float-slow {
-  transform: none;
+  animation: floatSlow 4s ease-in-out infinite;
 }
 
 .animate-pulse-glow {
-  box-shadow: none;
+  animation: pulseGlow 2.4s infinite;
+}
+
+/* Animation Stagger Delays */
+.stagger-1 { animation-delay: 30ms; }
+.stagger-2 { animation-delay: 60ms; }
+.stagger-3 { animation-delay: 90ms; }
+.stagger-4 { animation-delay: 120ms; }
+.stagger-5 { animation-delay: 150ms; }
+
+/* Balanced, High-Contrast Enterprise Card Surfaces */
+.card-interactive,
+.card-shine {
+  position: relative;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow:
+    0 4px 16px -2px rgba(15, 23, 42, 0.05),
+    0 1px 3px 0 rgba(15, 23, 42, 0.03);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease;
+}
+
+.card-interactive:hover,
+.card-shine:hover {
+  transform: translateY(-2px);
+  border-color: #008751;
+  box-shadow:
+    0 12px 28px -6px rgba(0, 135, 81, 0.12),
+    0 4px 12px -2px rgba(15, 23, 42, 0.06);
+}
+
+/* Deep Forest & Emerald Hero Banner (Fix9ja Brand Theme) */
+.hero-emerald-light,
+.hero-emerald-dark {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #041F17 0%, #062E22 35%, #0A3D2E 70%, #008751 100%);
+  box-shadow:
+    0 16px 36px -10px rgba(4, 31, 23, 0.45),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.hero-emerald-light::after,
+.hero-emerald-dark::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -10%;
+  width: 420px;
+  height: 420px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
 }
 
 /* Custom Leaflet Pin Styling */

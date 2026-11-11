@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../components/Layout';
@@ -42,6 +42,18 @@ export default function MyReportsPage() {
         .finally(() => setLoading(false));
     }
   }, [user, isLoading, search, statusFilter, router]);
+
+  const handleDeleteReport = async (reportId: string, title: string) => {
+    if (!window.confirm(`Are you sure you want to delete "${title}"? This cannot be undone.`)) {
+      return;
+    }
+    try {
+      await api.reports.delete(reportId);
+      setReports((prev) => prev.filter((r) => r.id !== reportId));
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to delete report.');
+    }
+  };
 
   if (isLoading || !user) {
     return (
@@ -155,16 +167,23 @@ export default function MyReportsPage() {
                       <td className="px-6 py-4 text-slate-400 whitespace-nowrap font-mono text-[11px]">
                         {new Date(r.createdAt).toLocaleDateString()}
                       </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-6 py-4 text-right space-x-2">
                         <Link href={`/report/${r.id}`}>
                           <Button
                             variant="outline"
                             size="sm"
-                            className="text-xs hover:border-[#008751] hover:text-[#008751] font-semibold"
+                            className="text-xs hover:border-[#008751] hover:text-[#008751] font-semibold rounded-xl"
                           >
                             Live Tracking →
                           </Button>
                         </Link>
+                        <button
+                          onClick={() => handleDeleteReport(r.id, r.title)}
+                          className="px-2.5 py-1.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold transition-colors"
+                          title="Delete report"
+                        >
+                          Delete
+                        </button>
                       </td>
                     </tr>
                   ))}

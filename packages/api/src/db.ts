@@ -107,10 +107,8 @@ try {
         }
       };
 
-      ensureAccount('admin@wardsignal.org', 'Chief Operations Administrator', 'ADMIN', 'Municipal Operations Command', 'F9J-ADM-001');
-      ensureAccount('admin@fix9ja.org', 'Chief Operations Administrator', 'ADMIN', 'Municipal Operations Command', 'F9J-ADM-002');
-      ensureAccount('staff@wardsignal.org', 'Engr. Tunde Bakare (LASPWC)', 'STAFF', 'Senior Field Inspector', 'F9J-STF-101');
-      ensureAccount('staff@fix9ja.org', 'Engr. Tunde Bakare (LASPWC)', 'STAFF', 'Senior Field Inspector', 'F9J-STF-102');
+      ensureAccount('admin@fix9ja.org', 'Chief Operations Administrator', 'ADMIN', 'Municipal Operations Command', 'F9J-ADM-001');
+      ensureAccount('staff@fix9ja.org', 'Engr. Tunde Bakare (LASPWC)', 'STAFF', 'Senior Field Inspector', 'F9J-STF-101');
       ensureAccount('resident@fix9ja.org', 'Chidi Okafor', 'RESIDENT', '', '');
 
       // Ensure all 6 core infrastructure categories exist AND every category has reports so filtering never returns empty
@@ -156,7 +154,7 @@ try {
             lat: 6.6018,
             lng: 3.3515,
             img: '/images/waste-sanitation.jpg',
-            isLive: 1
+            isLive: 0
           },
           {
             catKeyword: 'Waste',
@@ -204,7 +202,7 @@ try {
             lat: 6.4474,
             lng: 3.4243,
             img: '/images/awolowo-crater.jpg',
-            isLive: 1
+            isLive: 0
           },
           {
             catKeyword: 'Drainage',
@@ -818,6 +816,29 @@ export async function toggleReportReaction(data: {
     reactionsCount: totalReactions,
     totalReactions
   };
+}
+
+export async function deleteReport(reportId: string, userId: string, userRole: string): Promise<boolean> {
+  const rep = await get<{ id: string; reporterId: string }>(`SELECT id, reporterId FROM "Report" WHERE id = ?`, [reportId]);
+  if (!rep) return false;
+
+  const isPrivileged = ['ADMIN', 'SUPERADMIN', 'MODERATOR'].includes(userRole);
+  if (!isPrivileged && rep.reporterId !== userId) {
+    throw new Error('Unauthorized to delete this report');
+  }
+
+  // Cleanly remove child associations and report record
+  await run(`DELETE FROM "ReportImage" WHERE reportId = ?`, [reportId]);
+  await run(`DELETE FROM "ReportComment" WHERE reportId = ?`, [reportId]);
+  await run(`DELETE FROM "ReportReaction" WHERE reportId = ?`, [reportId]);
+  await run(`DELETE FROM "GeoLocation" WHERE reportId = ?`, [reportId]);
+  await run(`DELETE FROM "InternalNote" WHERE reportId = ?`, [reportId]);
+  await run(`DELETE FROM "PublicResponse" WHERE reportId = ?`, [reportId]);
+  await run(`DELETE FROM "AuditLog" WHERE targetId = ?`, [reportId]);
+  await run(`DELETE FROM "Report" WHERE id = ?`, [reportId]);
+
+  await logAudit(userId, 'REPORT_DELETED', reportId, JSON.stringify({ deletedBy: userId, role: userRole }));
+  return true;
 }
 
 export async function getLiveBroadcastAlerts() {

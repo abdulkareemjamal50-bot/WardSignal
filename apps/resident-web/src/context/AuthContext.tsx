@@ -10,12 +10,21 @@ export interface User {
   phone?: string;
   community?: string;
   bio?: string;
+  departmentId?: string;
+  departmentName?: string;
+  position?: string;
+  employeeCode?: string;
+  createdAt?: string;
 }
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+  isStaff: boolean;
+  isAdmin: boolean;
+  isResident: boolean;
+  isStaffOrAdmin: boolean;
   login: (email: string, pass: string) => Promise<{ user: User; token: string }>;
   register: (
     email: string,
@@ -35,6 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    // Check if token was passed via URL SSO
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const ssoToken = params.get('sso_token');
@@ -46,7 +56,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('wardsignal_user', JSON.stringify(parsedUser));
           setToken(ssoToken);
           setUser(parsedUser);
-          // Clean URL
           const cleanUrl = window.location.pathname;
           window.history.replaceState({}, '', cleanUrl);
           setIsLoading(false);
@@ -57,16 +66,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    const savedToken = localStorage.getItem('wardsignal_token');
-    const savedUser = localStorage.getItem('wardsignal_user');
+    const savedToken =
+      localStorage.getItem('wardsignal_token') ||
+      localStorage.getItem('wardsignal_staff_token');
+    const savedUser =
+      localStorage.getItem('wardsignal_user') ||
+      localStorage.getItem('wardsignal_staff_user');
 
     if (savedToken && savedUser) {
       try {
         setToken(savedToken);
-        const parsed = JSON.parse(savedUser);
+        const parsed: User = JSON.parse(savedUser);
         setUser(parsed);
-        // Verify with server in background and preserve profile fields
-        api.auth.getMe()
+
+        // Verify with server in background to ensure role is fresh & verified from DB
+        api.auth
+          .getMe()
           .then((res) => {
             if (res.user) {
               const merged: User = {
@@ -78,6 +93,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 bio: res.user.bio || parsed.bio
               };
               setUser(merged);
+              localStorage.setItem('wardsignal_token', savedToken);
               localStorage.setItem('wardsignal_user', JSON.stringify(merged));
             }
           })
@@ -100,6 +116,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(data.user);
     localStorage.setItem('wardsignal_token', data.token);
     localStorage.setItem('wardsignal_user', JSON.stringify(data.user));
+    // Also keep staff key populated for backward compatibility with cached scripts
+    localStorage.setItem('wardsignal_staff_token', data.token);
+    localStorage.setItem('wardsignal_staff_user', JSON.stringify(data.user));
     return { user: data.user as User, token: data.token as string };
   };
 
@@ -157,10 +176,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     localStorage.removeItem('wardsignal_token');
     localStorage.removeItem('wardsignal_user');
+    localStorage.removeItem('wardsignal_staff_token');
+    localStorage.removeItem('wardsignal_staff_user');
   };
 
+  const isStaff = user ? ['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role) : false;
+  const isAdmin = user ? ['ADMIN', 'SUPERADMIN'].includes(user.role) : false;
+  const isResident = user ? user.role === 'RESIDENT' : false;
+  const isStaffOrAdmin = isStaff || isAdmin;
+
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, register, updateUser, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        isLoading,
+        isStaff,
+        isAdmin,
+        isResident,
+        isStaffOrAdmin,
+        login,
+        register,
+        updateUser,
+        logout
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

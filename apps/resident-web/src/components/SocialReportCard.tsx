@@ -104,12 +104,16 @@ function extractImageUrls(report: any): string[] {
 
 interface SocialReportCardProps {
   report: any;
+  onDelete?: (reportId: string) => void;
 }
 
-export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report }) => {
+export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDelete }) => {
   const { user } = useAuth();
   const commentInputRef = useRef<HTMLInputElement | null>(null);
   const voiceNoteAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [isDeleted, setIsDeleted] = useState<boolean>(false);
 
   // Likes & Reactions
   const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount ?? 1);
@@ -281,6 +285,31 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report }) =>
   const reporterInitial = reporterName.charAt(0).toUpperCase();
   const currentSpeechPreview = buildReportSpeechText(report, selectedLang);
 
+  const canDelete = Boolean(
+    user &&
+    (user.id === report.reporterId ||
+      ['ADMIN', 'SUPERADMIN', 'MODERATOR'].includes(user.role))
+  );
+
+  const handleDeletePost = async () => {
+    if (!window.confirm('Are you sure you want to delete this community post? This cannot be undone.')) {
+      return;
+    }
+    setIsDeleting(true);
+    try {
+      await api.reports.delete(report.id);
+      setIsDeleted(true);
+      if (onDelete) onDelete(report.id);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Could not delete post. Please try again.');
+      setIsDeleting(false);
+    }
+  };
+
+  if (isDeleted) {
+    return null;
+  }
+
   return (
     <article className="bg-white border border-slate-200/90 rounded-3xl shadow-xs overflow-hidden transition-all">
       {/* 1. Instagram-Style Post Header */}
@@ -328,13 +357,27 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report }) =>
           </div>
         </div>
 
-        {/* Clean Status Badge */}
-        <span
-          className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold border shrink-0 ${statusInfo.pill}`}
-        >
-          <span className={`w-2 h-2 rounded-full ${statusInfo.dot}`} />
-          <span>{statusInfo.text}</span>
-        </span>
+        {/* Clean Status Badge & Delete Control */}
+        <div className="flex items-center space-x-2 shrink-0">
+          <span
+            className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${statusInfo.pill}`}
+          >
+            <span className={`w-2 h-2 rounded-full ${statusInfo.dot}`} />
+            <span>{statusInfo.text}</span>
+          </span>
+
+          {canDelete && (
+            <button
+              type="button"
+              onClick={handleDeletePost}
+              disabled={isDeleting}
+              title="Delete this community post"
+              className="p-1.5 rounded-full hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors"
+            >
+              <Icon name="trash" className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Instagram Live Alert & Join Banner (When report is live) */}

@@ -116,26 +116,13 @@ export const Footer: React.FC = () => {
               Official portal for Local Government Area inspectors and municipal dispatch units.
             </p>
             <div className="space-y-2 pt-1 text-xs">
-              <a
-                href="http://localhost:3001/"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/staff/dashboard"
                 className="inline-flex items-center space-x-1.5 font-bold text-[#008751] hover:underline"
               >
                 <span>Staff &amp; Operations Portal</span>
-                <span>↗</span>
-              </a>
-              <div>
-                <a
-                  href="http://localhost:3001/admin"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center space-x-1.5 font-bold text-slate-800 hover:text-[#008751]"
-                >
-                  <span>Admin Command Console</span>
-                  <span>↗</span>
-                </a>
-              </div>
+                <span>→</span>
+              </Link>
               <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
                 <span>Emergency Life-Safety: Dial </span>
                 <span className="font-bold text-red-600">112 / 767</span>

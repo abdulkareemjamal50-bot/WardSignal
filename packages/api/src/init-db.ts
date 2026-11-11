@@ -171,9 +171,9 @@ export function runInit() {
 
       const defaultPassHash = hashPassword("password123");
 
-      insertUser.run(residentId, "resident@wardsignal.org", defaultPassHash, "RESIDENT", "Chidi Okafor");
-      insertUser.run(staffId, "staff@wardsignal.org", defaultPassHash, "STAFF", "Engr. Folake Balogun");
-      insertUser.run(adminId, "admin@wardsignal.org", defaultPassHash, "ADMIN", "Municipal Administrator");
+      insertUser.run(residentId, "resident@fix9ja.org", defaultPassHash, "RESIDENT", "Chidi Okafor");
+      insertUser.run(staffId, "staff@fix9ja.org", defaultPassHash, "STAFF", "Engr. Folake Balogun");
+      insertUser.run(adminId, "admin@fix9ja.org", defaultPassHash, "ADMIN", "Chief Operations Administrator");
 
       // Staff Profile
       const pwDept = db.prepare('SELECT id FROM "Department" WHERE name = ?').get("Public Works & Roads") as { id: string } | undefined;

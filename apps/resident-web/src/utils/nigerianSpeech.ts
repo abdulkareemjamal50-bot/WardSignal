@@ -141,15 +141,15 @@ export function buildReportSpeechText(report: any, lang: NigerianLanguageCode): 
 export function getPlatformGuideText(lang: NigerianLanguageCode): string {
   switch (lang) {
     case 'pidgin':
-      return 'How far my people! Welcome to WardSignal Nigeria. Dis app na for everybody for our community. If you see bad road, gutter wey block, light pole wey spoil, or plenty dirty for your street, just snap picture, upload five minute video, record your voice, or Go Live. Field workers go get alert for their phone come fix am sharp-sharp!';
+      return 'How far my people! Welcome to Fix9ja Nigeria. Dis app na for everybody for our community. If you see bad road, gutter wey block, light pole wey spoil, or plenty dirty for your street, just snap picture, upload five minute video, record your voice, or Go Live. Field workers go get alert for their phone come fix am sharp-sharp!';
     case 'yo':
-      return 'Ẹ káàbọ̀ sí WardSignal Nàìjíríà! Ètò yìí wà fún gbogbo olùgbé àdúgbò wa. Bí ẹ bá rí ọ̀nà tí ó bàjẹ́, gọ́tà tí ó dí, iná ojú pópó tí kò ṣiṣẹ́, tàbí ìdọ̀tí, ẹ ya àwòrán, ẹ fi fídíò ìṣẹ́jú márùn-ún ránṣẹ́, ẹ gba ohùn yín sílẹ̀, tàbí kí ẹ jáde ní Live. Àwọn òṣìṣẹ́ yóò rí ìfitónilétí lórí fóònù wọn láti wá tún un ṣe!';
+      return 'Ẹ káàbọ̀ sí Fix9ja Nàìjíríà! Ètò yìí wà fún gbogbo olùgbé àdúgbò wa. Bí ẹ bá rí ọ̀nà tí ó bàjẹ́, gọ́tà tí ó dí, iná ojú pópó tí kò ṣiṣẹ́, tàbí ìdọ̀tí, ẹ ya àwòrán, ẹ fi fídíò ìṣẹ́jú márùn-ún ránṣẹ́, ẹ gba ohùn yín sílẹ̀, tàbí kí ẹ jáde ní Live. Àwọn òṣìṣẹ́ yóò rí ìfitónilétí lórí fóònù wọn láti wá tún un ṣe!';
     case 'ha':
-      return 'Barka da zuwa WardSignal Najeriya! Wannan manhaja ta kowa ce a unguwa. Idan kun ga lalacewar hanya, toshewar magudanan ruwa, fitilar titi da ta lalace, ko tarin shara, ku ɗauki hoto, bidiyo na minti biyar, muryarku, ko ku fito kai tsaye a Live. Ma’aikata za su sami sanarwa a wayarsu don zuwa su gyara!';
+      return 'Barka da zuwa Fix9ja Najeriya! Wannan manhaja ta kowa ce a unguwa. Idan kun ga lalacewar hanya, toshewar magudanan ruwa, fitilar titi da ta lalace, ko tarin shara, ku ɗauki hoto, bidiyo na minti biyar, muryarku, ko ku fito kai tsaye a Live. Ma’aikata za su sami sanarwa a wayarsu don zuwa su gyara!';
     case 'ig':
-      return 'Nnọọ na WardSignal Nigeria! Ngwa a bụ maka onye ọ bụla n’ogbe anyị. Ọ bụrụ na ị hụ ụzọ mebiri emebi, ọwa mmiri kpọchiri akpọchi, ọkụ okporo ụzọ, ma ọ bụ ikpo ahịhịa, sere foto, tinye vidiyo nkeji ise, dekọọ olu gị, ma ọ bụ pụta na Live. Ndị ọrụ ga-anata ozi na ekwentị ha wee bịa dozie ya!';
+      return 'Nnọọ na Fix9ja Nigeria! Ngwa a bụ maka onye ọ bụla n’ogbe anyị. Ọ bụrụ na ị hụ ụzọ mebiri emebi, ọwa mmiri kpọchiri akpọchi, ọkụ okporo ụzọ, ma ọ bụ ikpo ahịhịa, sere foto, tinye vidiyo nkeji ise, dekọọ olu gị, ma ọ bụ pụta na Live. Ndị ọrụ ga-anata ozi na ekwentị ha wee bịa dozie ya!';
     default:
-      return 'Welcome to WardSignal Nigeria. If you see a bad road, blocked gutter, broken streetlight, or dirty refuse in your community, snap a photo, upload a five minute video, record your voice, or stream Live. Field officers get notified on their phone immediately to come and fix it.';
+      return 'Welcome to Fix9ja Nigeria. If you see a bad road, blocked gutter, broken streetlight, or dirty refuse in your community, snap a photo, upload a five minute video, record your voice, or stream Live. Field officers get notified on their phone immediately to come and fix it.';
   }
 }
 

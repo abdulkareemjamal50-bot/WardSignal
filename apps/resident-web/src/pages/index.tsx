@@ -2,7 +2,9 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { SocialReportCard } from '../components/SocialReportCard';
+import { StoriesBar } from '../components/StoriesBar';
 import { InstagramLiveModal } from '../components/InstagramLiveModal';
 import { Icon, IconName } from '../components/Icon';
 import {
@@ -65,6 +67,7 @@ const STORY_CATEGORIES: {
 ];
 
 export default function HomePage() {
+  const { user } = useAuth();
   const [reports, setReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -228,79 +231,15 @@ export default function HomePage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left/Center Column: Stories + Composer + Feed (7 cols) */}
             <div className="lg:col-span-7 xl:col-span-8 space-y-6">
-              {/* 1. Instagram-Style Story Rings with Real Photography & SVG Overlay */}
-              <div className="bg-white border border-slate-200/90 rounded-3xl p-4 shadow-2xs">
-                <div className="flex items-center space-x-4 sm:space-x-6 overflow-x-auto pb-1">
-                  {/* Active Instagram Live Stream Story Circle (Click to join live room) */}
-                  {liveReports.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveLiveModalReport(liveReports[0])}
-                      className="flex flex-col items-center space-y-1.5 shrink-0 group"
-                      title="Tap to join live incident room"
-                    >
-                      <div className="p-0.5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-600 to-red-600 ring-2 ring-red-500/40 animate-pulse transition-transform group-hover:scale-105">
-                        <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
-                          <img
-                            src={liveReports[0].coverImage || '/images/awolowo-crater.jpg'}
-                            alt="Live Incident Stream"
-                            className="w-full h-full object-cover"
-                          />
-                          <div className="absolute inset-0 bg-red-900/30 flex items-center justify-center">
-                            <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping absolute" />
-                            <Icon name="radio" className="w-5 h-5 text-white drop-shadow relative" />
-                          </div>
-                          <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
-                            LIVE
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-xs font-bold text-red-600 tracking-tight flex items-center space-x-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
-                        <span>Live Now</span>
-                      </span>
-                    </button>
-                  )}
-
-                  {STORY_CATEGORIES.map((cat) => {
-                    const active = selectedCategory === cat.id;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setSelectedCategory(cat.id)}
-                        className="flex flex-col items-center space-y-1.5 shrink-0 group"
-                      >
-                        <div
-                          className={`p-0.5 rounded-full transition-transform group-hover:scale-105 ${
-                            active
-                              ? 'bg-gradient-to-tr from-[#008751] via-emerald-500 to-teal-400 ring-2 ring-[#008751]/30'
-                              : 'bg-slate-200 group-hover:bg-slate-300'
-                          }`}
-                        >
-                          <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-white bg-slate-900">
-                            <img
-                              src={cat.image}
-                              alt={cat.label}
-                              className="w-full h-full object-cover opacity-80 group-hover:opacity-95 transition-opacity"
-                            />
-                            <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                              <Icon name={cat.icon} className="w-5 h-5 text-white drop-shadow" strokeWidth={2} />
-                            </div>
-                          </div>
-                        </div>
-                        <span
-                          className={`text-xs tracking-tight ${
-                            active ? 'font-bold text-[#008751]' : 'font-medium text-slate-600'
-                          }`}
-                        >
-                          {cat.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* 1. Instagram/Facebook Stories Bar: Add Status, Live Room & Clickable Civic Stories */}
+              <StoriesBar
+                currentUser={user}
+                liveReports={liveReports}
+                onOpenLiveModal={(rep) => setActiveLiveModalReport(rep)}
+                categories={STORY_CATEGORIES}
+                selectedCategory={selectedCategory}
+                onSelectCategory={(id) => setSelectedCategory(id)}
+              />
 
               {/* 2. Social Post Composer Card (Facebook / Instagram Style with Vector SVGs) */}
               <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-2xs">
@@ -415,7 +354,11 @@ export default function HomePage() {
               ) : (
                 <div className="space-y-6">
                   {filteredReports.map((report) => (
-                    <SocialReportCard key={report.id} report={report} />
+                    <SocialReportCard
+                      key={report.id}
+                      report={report}
+                      onDelete={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
+                    />
                   ))}
                 </div>
               )}

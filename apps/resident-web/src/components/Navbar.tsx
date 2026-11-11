@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { Icon, IconName } from './Icon';
 
 export const Navbar: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, isStaffOrAdmin, isAdmin } = useAuth();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
