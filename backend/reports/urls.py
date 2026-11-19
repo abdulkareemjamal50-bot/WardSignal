@@ -1,0 +1,42 @@
+from django.urls import re_path
+from .views import (
+    ReportListCreateView,
+    ReportDetailDeleteView,
+    CheckAreaReportsView,
+    LiveAlertsView,
+    LiveJoinView,
+    LiveStateView,
+    LiveFrameView,
+    LiveMediaPatchView,
+    ReportCommentsView,
+    ReportCommentDeleteView,
+    ReportReactView,
+    ReportStatusUpdateView,
+    ReportAssignView,
+    ReportNotesView,
+    ReportPublicResponseView,
+    ReportSupportView,
+    ReportMergeView,
+    ReportFlagView
+)
+
+urlpatterns = [
+    re_path(r'^check-area/?$', CheckAreaReportsView.as_view(), name='report-check-area'),
+    re_path(r'^live-alerts/?$', LiveAlertsView.as_view(), name='report-live-alerts'),
+    re_path(r'^(?P<id>[^/]+)/live-join/?$', LiveJoinView.as_view(), name='report-live-join'),
+    re_path(r'^(?P<id>[^/]+)/live-state/?$', LiveStateView.as_view(), name='report-live-state'),
+    re_path(r'^(?P<id>[^/]+)/live-frame/?$', LiveFrameView.as_view(), name='report-live-frame'),
+    re_path(r'^(?P<id>[^/]+)/live-media/?$', LiveMediaPatchView.as_view(), name='report-live-media'),
+    re_path(r'^(?P<id>[^/]+)/comments/(?P<comment_id>[^/]+)/?$', ReportCommentDeleteView.as_view(), name='report-comment-delete'),
+    re_path(r'^(?P<id>[^/]+)/comments/?$', ReportCommentsView.as_view(), name='report-comments'),
+    re_path(r'^(?P<id>[^/]+)/react/?$', ReportReactView.as_view(), name='report-react'),
+    re_path(r'^(?P<id>[^/]+)/status/?$', ReportStatusUpdateView.as_view(), name='report-status'),
+    re_path(r'^(?P<id>[^/]+)/assign/?$', ReportAssignView.as_view(), name='report-assign'),
+    re_path(r'^(?P<id>[^/]+)/notes/?$', ReportNotesView.as_view(), name='report-notes'),
+    re_path(r'^(?P<id>[^/]+)/response/?$', ReportPublicResponseView.as_view(), name='report-response'),
+    re_path(r'^(?P<id>[^/]+)/support/?$', ReportSupportView.as_view(), name='report-support'),
+    re_path(r'^(?P<id>[^/]+)/merge/?$', ReportMergeView.as_view(), name='report-merge'),
+    re_path(r'^(?P<id>[^/]+)/flag/?$', ReportFlagView.as_view(), name='report-flag'),
+    re_path(r'^(?P<id>[^/]+)/?$', ReportDetailDeleteView.as_view(), name='report-detail'),
+    re_path(r'^$', ReportListCreateView.as_view(), name='report-list-create'),
+]

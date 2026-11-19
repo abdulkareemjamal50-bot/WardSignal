@@ -34,23 +34,24 @@ export const RealCommunityMap: React.FC<RealCommunityMapProps> = ({
   const [mapType, setMapType] = useState<'satellite' | 'streets'>('satellite');
   const [isLeafletReady, setIsLeafletReady] = useState(false);
 
-  // Default coordinate cluster around Lagos Island / Ikoyi / Victoria Island
-  const defaultCenter = [6.4531, 3.4243];
+  // Default coordinate cluster: Center of Nigeria (Abuja FCT)
+  const defaultCenter = [9.0765, 7.3986];
 
   const getCoordinates = (rep: ReportPin, index: number): [number, number] => {
     if (rep.latitude && rep.longitude && !isNaN(rep.latitude) && !isNaN(rep.longitude)) {
       return [rep.latitude, rep.longitude];
     }
     const fallbackLocations: [number, number][] = [
-      [6.4474, 3.4243], // Awolowo Road, Ikoyi
+      [9.0765, 7.4893], // Wuse 2, Abuja FCT
+      [6.6018, 3.3515], // Ikeja, Lagos
+      [4.8156, 7.0498], // Trans-Amadi, Port Harcourt, Rivers
+      [12.0022, 8.5920], // Kano Municipal, Kano
+      [7.4333, 3.9000], // Bodija, Ibadan, Oyo
+      [6.4474, 7.5100], // Independence Layout, Enugu
+      [6.3350, 5.6037], // Ring Road, Benin City, Edo
+      [10.5105, 7.4165], // Kaduna Central, Kaduna
       [6.4531, 3.3958], // Marina, Lagos Island
-      [6.4520, 3.3910], // Broad Street, Lagos Island
-      [6.4490, 3.4180], // Bourdillon Road, Ikoyi
-      [6.4312, 3.4250], // Victoria Island (Ahmadu Bello Way)
-      [6.5050, 3.3780], // Yaba Commercial Strip
-      [6.5000, 3.3550], // Surulere Ojuelegba
-      [6.5950, 3.3440], // Ikeja Along
-      [6.4450, 3.4700]  // Lekki Phase 1 Expressway
+      [9.0579, 7.4951]  // Garki, Abuja FCT
     ];
     return fallbackLocations[index % fallbackLocations.length];
   };
@@ -318,7 +319,7 @@ export const RealCommunityMap: React.FC<RealCommunityMapProps> = ({
             className="text-[11px] font-bold text-slate-300 hover:text-white px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors flex items-center space-x-1.5"
           >
             <Icon name="pin" className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Reset to Lagos Center</span>
+            <span>Reset to Nigeria View</span>
           </button>
         </div>
       </div>

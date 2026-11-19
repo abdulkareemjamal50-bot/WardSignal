@@ -6,12 +6,6 @@ import { Button, Card } from '@design-system/react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
 import { Icon, IconName } from '../../components/Icon';
-import {
-  NIGERIAN_LANGUAGES,
-  NigerianLanguageCode,
-  speakNigerianText,
-  stopNigerianSpeech
-} from '../../utils/nigerianSpeech';
 
 const VISUAL_CATEGORIES: {
   id: string;
@@ -19,7 +13,7 @@ const VISUAL_CATEGORIES: {
   icon: IconName;
   photo: string;
   defaultTitle: string;
-  voiceTemplates: Record<NigerianLanguageCode, string>;
+  voiceTemplate: string;
 }[] = [
   {
     id: 'cat-roads',
@@ -27,13 +21,8 @@ const VISUAL_CATEGORIES: {
     icon: 'road',
     photo: '/images/awolowo-crater.jpg',
     defaultTitle: 'Deep road crater / pothole needing urgent repair',
-    voiceTemplates: {
-      pidgin: 'Abeg o, big pothole don spoil dis road finish, motor no fit pass well again. Make road workers come fix am sharp-sharp.',
-      yo: 'Kòtò ńlá kan ti ba ojú ọ̀nà wa jẹ́ ní àdúgbò yìí, ọkọ̀ kò sì lè kọjá dáadáa mọ́. Ẹ jọ̀wọ́ ẹ ran àwọn òṣìṣẹ́ ojú ọ̀nà sí wa.',
-      ha: 'Akwai babban rami a tsakiyar wannan titin da ke hana motoci wucewa. Don Allah a turo ma’aikatan gyaran hanya cikin gaggawa.',
-      ig: 'Enwere nnukwu olulu dị n’etiti ụzọ a na-egbochi ụgbọala ịgafe. Biko zipụtanụ ndị ọrụ ụzọ ka ha bịa dozie ya ngwa ngwa.',
-      en: 'There is a deep crater in the middle of the road causing heavy traffic and vehicle damage. Please send the road maintenance team urgently.'
-    }
+    voiceTemplate:
+      'There is a deep crater in the middle of the road causing heavy traffic and vehicle damage. Please send the road maintenance team urgently.'
   },
   {
     id: 'cat-drainage',
@@ -41,13 +30,8 @@ const VISUAL_CATEGORIES: {
     icon: 'water',
     photo: '/images/drainage.jpg',
     defaultTitle: 'Blocked drainage culvert causing road flooding',
-    voiceTemplates: {
-      pidgin: 'Dis gutter don block well-well, small rain wey fall now water don full everywhere for street. Make drainage people come clear am.',
-      yo: 'Gọ́tà àdúgbò yìí ti dí pátápátá, omi ìkún sì ti bo gbogbo ojú pópó. A bẹ̀bẹ̀ kí àwọn òṣìṣẹ́ wá ko gọ́tà náà.',
-      ha: 'Magudanar ruwan nan ta toshe gaba ɗaya, ruwa yana malala kan titi. A taimaka a turo ma’aikata su bude magudanar.',
-      ig: 'Ọwa mmiri a akpọchiela kpamkpam, mmiri ozuzo na-ejupụta n’okporo ụzọ. Biko zitenu ndị ọrụ ka ha bịa kpochaa ya.',
-      en: 'The drainage channel is completely blocked with silt and debris, causing floodwater to overflow onto the street whenever it rains.'
-    }
+    voiceTemplate:
+      'The drainage channel is completely blocked with silt and debris, causing floodwater to overflow onto the street whenever it rains.'
   },
   {
     id: 'cat-lighting',
@@ -55,13 +39,8 @@ const VISUAL_CATEGORIES: {
     icon: 'bulb',
     photo: '/images/streetlight.jpg',
     defaultTitle: 'Faulty streetlight / electrical pole hazard',
-    voiceTemplates: {
-      pidgin: 'All di streetlight for dis junction no dey shine again for night and wire dey hang for up. Make light workers come check am.',
-      yo: 'Iná ojú pópó àdúgbò wa kò ṣiṣẹ́ mọ́ lálẹ́, wáyà iná sì ń rọ̀. Ẹ jọ̀wọ́ ẹ ran àwọn òṣìṣẹ́ iná mànàmáná sí wa.',
-      ha: 'Fitilun kan titin nan ba sa aiki da daddare kuma wayar wuta ta sauko kasa. A turo ma’aikatan wuta su duba.',
-      ig: 'Ọkụ okporo ụzọ dị n’ebe a anaghịzi enwu n’abalị. Biko zitenu ndị ọrụ ọkụ ka ha bịa lebara ya anya.',
-      en: 'The streetlights along this junction have stopped working and a power cable is hanging low. Please dispatch electrical engineers.'
-    }
+    voiceTemplate:
+      'The streetlights along this junction have stopped working and a power cable is hanging low. Please dispatch electrical engineers.'
   },
   {
     id: 'cat-waste',
@@ -69,13 +48,8 @@ const VISUAL_CATEGORIES: {
     icon: 'trash',
     photo: '/images/waste-sanitation.jpg',
     defaultTitle: 'Uncollected refuse overflow requiring evacuation',
-    voiceTemplates: {
-      pidgin: 'Dirty and refuse don hip full road for here, breeze dey blow am enter house. Make sanitation truck come pack am abeg.',
-      yo: 'Ìdọ̀tí ti kóra jọ púpọ̀ sí ẹ̀gbẹ́ ọ̀nà yìí. Ẹ jọ̀wọ́ ẹ ran ọkọ̀ akó-ìdọ̀tí wá láti kó o kúrò.',
-      ha: 'Tarin shara ya cika bakin titin nan, yana bukatar motar kwashe shara ta zo ta kwashe cikin gaggawa.',
-      ig: 'Ikpo ahịhịa ejupụtala n’akụkụ ụzọ a. Biko zitenu ụgbọala na-ebu ahịhịa ka ha bịa kporo ya.',
-      en: 'Uncollected refuse has piled up along the walkway and needs urgent evacuation by the sanitation truck.'
-    }
+    voiceTemplate:
+      'Uncollected refuse has piled up along the walkway and needs urgent evacuation by the sanitation truck.'
   },
   {
     id: 'cat-water',
@@ -83,13 +57,8 @@ const VISUAL_CATEGORIES: {
     icon: 'water',
     photo: '/images/drainage.jpg',
     defaultTitle: 'Burst public water pipeline leaking onto street',
-    voiceTemplates: {
-      pidgin: 'Water pipe don burst for our street, clean water just dey waste full everywhere. Make water board workers come repair am.',
-      yo: 'Páìpù omi ti ya ní ojú ọ̀nà wa, omi mímọ́ sì ń dànu. Ẹ jọ̀wọ́ ẹ ran àwọn òṣìṣẹ́ omi wá tún un ṣe.',
-      ha: 'Bututun ruwa ya fashe a kan titin nan, ruwa yana zuba a kasa. A turo ma’aikatan ruwa su gyara.',
-      ig: 'Ọkpọkọ mmiri agbawala n’okporo ụzọ anyị, mmiri ọcha na-asọpụta n’efu. Biko zitenu ndị ọrụ mmiri.',
-      en: 'A public water pipe has burst along the street and clean water is gushing out onto the road.'
-    }
+    voiceTemplate:
+      'A public water pipe has burst along the street and clean water is gushing out onto the road.'
   },
   {
     id: 'cat-other',
@@ -97,13 +66,8 @@ const VISUAL_CATEGORIES: {
     icon: 'layers',
     photo: '/images/fixed-road.jpg',
     defaultTitle: 'Community infrastructure defect requiring inspection',
-    voiceTemplates: {
-      pidgin: 'We dey report urgent community matter for dis area make field workers come inspect and fix am.',
-      yo: 'A ń fi ìròyìn ìṣòro àdúgbò yìí ránṣẹ́ kí àwọn òṣìṣẹ́ lè wá yẹ̀ ẹ́ wò kíákíá.',
-      ha: 'Muna kawo rahoton matsalar unguwa a wannan wuri domin ma’aikata su zo su duba.',
-      ig: 'Anyị na-akọ akụkọ banyere nsogbu dị n’ogbe anyị ka ndị ọrụ bịa lelee ma dozie ya.',
-      en: 'We are reporting an urgent community infrastructure issue at this location that requires field inspection.'
-    }
+    voiceTemplate:
+      'We are reporting an urgent community infrastructure issue at this location that requires field inspection.'
   }
 ];
 
@@ -151,10 +115,23 @@ const SEVERITY_LEVELS: {
 
 function createSafeMediaRecorder(stream: MediaStream, kind: 'video' | 'audio'): MediaRecorder | null {
   if (typeof window === 'undefined' || typeof MediaRecorder === 'undefined') return null;
+  // Prioritize video/mp4 and audio/mp4 for iOS Safari / Mobile web compatibility
   const candidates =
     kind === 'video'
-      ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
-      : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4'];
+      ? [
+          'video/mp4;codecs=avc1,mp4a.40.2',
+          'video/mp4',
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+          'video/webm;codecs=h264'
+        ]
+      : [
+          'audio/mp4',
+          'audio/aac',
+          'audio/webm;codecs=opus',
+          'audio/webm',
+          'audio/ogg'
+        ];
 
   for (const mime of candidates) {
     try {
@@ -195,7 +172,6 @@ export default function NewReportPage() {
   const [isLiveReport, setIsLiveReport] = useState<boolean>(false);
 
   // Native Nigerian Voice Recording State
-  const [voiceLang, setVoiceLang] = useState<NigerianLanguageCode>('pidgin');
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
   const [voiceSeconds, setVoiceSeconds] = useState<number>(0);
   const [deviceStatusNote, setDeviceStatusNote] = useState<string>('');
@@ -214,13 +190,9 @@ export default function NewReportPage() {
   const [micMuted, setMicMuted] = useState<boolean>(false);
   const [cameraErrorReason, setCameraErrorReason] = useState<'none' | 'permission-denied' | 'in-use' | 'not-found'>('none');
   const [cameraErrorMessage, setCameraErrorMessage] = useState<string>('');
-  const [liveViewerCount, setLiveViewerCount] = useState<number>(18);
+  const [liveViewerCount, setLiveViewerCount] = useState<number>(0);
   const [liveFloatingHearts, setLiveFloatingHearts] = useState<{ id: number; right: number }[]>([]);
-  const [liveComments, setLiveComments] = useState<{ id: number; author: string; role?: string; text: string }[]>([
-    { id: 1, author: 'Fix9ja Dispatch', role: 'SYSTEM', text: 'Live GPS pin connected. Field officers in your LGA have been alerted.' },
-    { id: 2, author: 'Chinedu O.', text: 'Watching live from the street! Thanks for reporting this.' },
-    { id: 3, author: 'Engr. Musa (Field Staff)', role: 'STAFF', text: 'We can see your live stream clearly. Inspection team is being assigned.' }
-  ]);
+  const [liveComments, setLiveComments] = useState<{ id: number; author: string; role?: string; text: string }[]>([]);
   const [liveCommentDraft, setLiveCommentDraft] = useState<string>('');
 
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -314,7 +286,6 @@ export default function NewReportPage() {
 
   useEffect(() => {
     return () => {
-      stopNigerianSpeech();
       if (cameraStreamRef.current) {
         cameraStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -519,7 +490,8 @@ export default function NewReportPage() {
         if (ev.data.size > 0) videoChunksRef.current.push(ev.data);
       };
       recorder.onstop = () => {
-        const blob = new Blob(videoChunksRef.current, { type: 'video/webm' });
+        const mimeType = recorder.mimeType || 'video/mp4';
+        const blob = new Blob(videoChunksRef.current, { type: mimeType });
         const reader = new FileReader();
         reader.onload = (ev) => {
           const dataUrl = ev.target?.result as string;
@@ -535,7 +507,7 @@ export default function NewReportPage() {
 
     setIsRecordingLiveVideo(true);
     setLiveSeconds(0);
-    setLiveViewerCount(12 + Math.floor(Math.random() * 9));
+    setLiveViewerCount(0);
 
     if (liveTimerRef.current) clearInterval(liveTimerRef.current);
     liveTimerRef.current = setInterval(() => {
@@ -544,9 +516,6 @@ export default function NewReportPage() {
         if (frame) {
           lastRealCameraFrameRef.current = frame;
           setImages([frame]);
-        }
-        if (sec % 4 === 0) {
-          setLiveViewerCount((v) => Math.max(8, v + Math.floor(Math.random() * 5) - 1));
         }
         if (sec >= 300) {
           stopCameraStreamAsync();
@@ -613,43 +582,73 @@ export default function NewReportPage() {
     setIsRecordingLiveVideo(true);
     setCameraErrorReason('none');
     setLiveSeconds(0);
-    setLiveViewerCount(18 + Math.floor(Math.random() * 9));
+    setLiveViewerCount(0);
 
     const activeCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
     const poster = activeCat.photo;
     setImages([poster]);
+    lastRealCameraFrameRef.current = poster;
 
     const canvas = document.createElement('canvas');
-    canvas.width = 1280;
-    canvas.height = 720;
+    canvas.width = 960;
+    canvas.height = 540;
     const ctx = canvas.getContext('2d');
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.src = poster;
-    img.onload = () => {
-      if (ctx) ctx.drawImage(img, 0, 0, 1280, 720);
+    const startTs = performance.now();
+
+    const renderLoop = (now: number) => {
+      if (!cameraStreamRef.current) return;
+      const elapsed = (now - startTs) / 1000;
+      if (ctx && img.complete && img.naturalWidth > 0) {
+        const scale = 1.06 + Math.sin(elapsed * 0.8) * 0.03;
+        const ox = Math.sin(elapsed * 1.1) * 16;
+        const oy = Math.cos(elapsed * 0.9) * 10;
+        const dw = canvas.width * scale;
+        const dh = canvas.height * scale;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, (canvas.width - dw) / 2 + ox, (canvas.height - dh) / 2 + oy, dw, dh);
+      }
+      requestAnimationFrame(renderLoop);
     };
 
     if ((canvas as any).captureStream) {
       try {
-        const stream = (canvas as any).captureStream(25);
+        const stream = (canvas as any).captureStream(24);
         cameraStreamRef.current = stream;
+        requestAnimationFrame(renderLoop);
         if (liveVideoRef.current) {
           liveVideoRef.current.srcObject = stream;
           liveVideoRef.current.muted = true;
           liveVideoRef.current.play().catch(() => {});
+        }
+        const recorder = createSafeMediaRecorder(stream, 'video');
+        videoChunksRef.current = [];
+        if (recorder) {
+          recorder.ondataavailable = (ev) => {
+            if (ev.data.size > 0) videoChunksRef.current.push(ev.data);
+          };
+          recorder.onstop = () => {
+            const mimeType = recorder.mimeType || 'video/mp4';
+            const blob = new Blob(videoChunksRef.current, { type: mimeType });
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              const dataUrl = ev.target?.result as string;
+              if (dataUrl) setVideoUrl(dataUrl);
+            };
+            reader.readAsDataURL(blob);
+          };
+          recorder.start(250);
+          videoRecorderRef.current = recorder;
         }
       } catch {}
     }
 
     if (liveTimerRef.current) clearInterval(liveTimerRef.current);
     liveTimerRef.current = setInterval(() => {
-      setLiveSeconds((sec) => {
-        if (sec % 3 === 0) {
-          setLiveViewerCount((v) => Math.max(8, v + Math.floor(Math.random() * 5) - 1));
-          triggerFloatingHeart();
-        }
-        return sec + 1;
-      });
+      setLiveSeconds((sec) => sec + 1);
     }, 1000);
   };
 
@@ -676,7 +675,7 @@ export default function NewReportPage() {
       }
 
       recorder.onstop = () => {
-        const mimeType = recorder.mimeType || 'video/webm';
+        const mimeType = recorder.mimeType || 'video/mp4';
         const blob = new Blob(videoChunksRef.current, { type: mimeType });
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -731,13 +730,23 @@ export default function NewReportPage() {
         description: finalDescription,
         severity: severity || 'CRITICAL',
         categoryId: resolveBackendCategoryId(),
-        publicArea: publicArea.trim() || 'Lagos Community',
-        latitude: latitude ? parseFloat(latitude) : 6.5244,
-        longitude: longitude ? parseFloat(longitude) : 3.3792,
+        publicArea: publicArea.trim() || 'Nigeria Community',
+        latitude: latitude ? parseFloat(latitude) : 9.0765,
+        longitude: longitude ? parseFloat(longitude) : 7.3986,
         images: repImages,
         videoUrl: repVideo || undefined,
-        isLive: false // Saved directly as permanent post after ending live!
+        isLive: true
       });
+      if (res.report?.id && liveComments.length > 0) {
+        for (const lc of liveComments) {
+          try {
+            await api.reports.addComment(res.report.id, {
+              content: lc.text,
+              userName: lc.author
+            });
+          } catch {}
+        }
+      }
       setCreatedReport(res.report);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Could not save live video post. Please try again.');
@@ -863,32 +872,14 @@ export default function NewReportPage() {
     }
 
     const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
-    const templateText = chosenCat.voiceTemplates[voiceLang] || chosenCat.voiceTemplates.pidgin;
+    const templateText = chosenCat.voiceTemplate;
 
     if (!stream) {
-      setDeviceStatusNote(
-        `Speaking & recording in Native ${
-          NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang)?.nativeLabel || 'Nigerian'
-        } voice.`
-      );
-      speakNigerianText(templateText, voiceLang);
+      setDeviceStatusNote('Recording voice note description.');
       setDescription(templateText);
       if (!title.trim()) {
         setTitle(chosenCat.defaultTitle);
       }
-
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-      fetch(`${apiBase}/meta/tts?lang=${encodeURIComponent(voiceLang)}&text=${encodeURIComponent(templateText)}`)
-        .then((r) => r.blob())
-        .then((blob) => {
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const dataUrl = ev.target?.result as string;
-            if (dataUrl) setAudioUrl(dataUrl);
-          };
-          reader.readAsDataURL(blob);
-        })
-        .catch(() => {});
     } else {
       setDeviceStatusNote('Microphone connected — recording your real voice.');
       const recorder = createSafeMediaRecorder(stream, 'audio');
@@ -898,7 +889,8 @@ export default function NewReportPage() {
           if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
         };
         recorder.onstop = () => {
-          const blob = new Blob(voiceChunksRef.current, { type: 'audio/webm' });
+          const mimeType = recorder.mimeType || 'audio/mp4';
+          const blob = new Blob(voiceChunksRef.current, { type: mimeType });
           const reader = new FileReader();
           reader.onload = (ev) => {
             const base64Audio = ev.target?.result as string;
@@ -928,8 +920,7 @@ export default function NewReportPage() {
       if (SpeechRecognition) {
         try {
           const recognition = new SpeechRecognition();
-          const langObj = NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang);
-          recognition.lang = langObj?.voiceLang || 'en-NG';
+          recognition.lang = 'en-NG';
           recognition.continuous = true;
           recognition.interimResults = false;
           recognition.onresult = (event: any) => {
@@ -955,7 +946,6 @@ export default function NewReportPage() {
 
   const stopVoiceRecordingAsync = (): Promise<string> => {
     return new Promise((resolve) => {
-      stopNigerianSpeech();
       if (speechRecRef.current) {
         try {
           speechRecRef.current.stop();
@@ -971,7 +961,8 @@ export default function NewReportPage() {
       }
 
       recorder.onstop = () => {
-        const blob = new Blob(voiceChunksRef.current, { type: 'audio/webm' });
+        const mimeType = recorder.mimeType || 'audio/mp4';
+        const blob = new Blob(voiceChunksRef.current, { type: mimeType });
         const reader = new FileReader();
         reader.onload = (ev) => {
           const base64Audio = (ev.target?.result as string) || '';
@@ -992,9 +983,9 @@ export default function NewReportPage() {
 
   const handleUseMyLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setLatitude('6.5244');
-      setLongitude('3.3792');
-      if (!publicArea.trim()) setPublicArea('Lagos Mainland Community');
+      setLatitude('9.0765');
+      setLongitude('7.3986');
+      if (!publicArea.trim()) setPublicArea('Nigeria Community');
       return;
     }
     setLocatingGps(true);
@@ -1008,10 +999,10 @@ export default function NewReportPage() {
         setLocatingGps(false);
       },
       () => {
-        setLatitude('6.5244');
-        setLongitude('3.3792');
+        setLatitude('9.0765');
+        setLongitude('7.3986');
         if (!publicArea.trim()) {
-          setPublicArea('Lagos Mainland Community');
+          setPublicArea('Nigeria Community');
         }
         setLocatingGps(false);
       },
@@ -1072,7 +1063,7 @@ export default function NewReportPage() {
       const finalDescription =
         description.trim() ||
         (resolvedAudioUrl
-          ? chosenCat.voiceTemplates[voiceLang] || `Voice report submitted for ${chosenCat.label}.`
+          ? chosenCat.voiceTemplate || `Voice report submitted for ${chosenCat.label}.`
           : `Community report documented for ${chosenCat.label} in ${publicArea || 'our community'}.`);
 
       const res = await api.reports.create({
@@ -1080,13 +1071,13 @@ export default function NewReportPage() {
         description: finalDescription,
         severity: severity || 'HIGH',
         categoryId: resolveBackendCategoryId(),
-        publicArea: publicArea.trim() || 'Lagos Community',
-        latitude: latitude ? parseFloat(latitude) : 6.5244,
-        longitude: longitude ? parseFloat(longitude) : 3.3792,
+        publicArea: publicArea.trim() || 'Nigeria Community',
+        latitude: latitude ? parseFloat(latitude) : 9.0765,
+        longitude: longitude ? parseFloat(longitude) : 7.3986,
         images: resolvedImages,
         videoUrl: resolvedVideoUrl || undefined,
         audioUrl: resolvedAudioUrl || undefined,
-        isLive: isLiveReport && isStreamingCamera
+        isLive: isLiveReport
       });
       setCreatedReport(res.report);
     } catch (err: any) {
@@ -1242,7 +1233,7 @@ export default function NewReportPage() {
                   <Icon name="pin" className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="Street name, landmark, or area (e.g. Allen Avenue, Ikeja)"
+                    placeholder="State, LGA, street name, or landmark (e.g. Wuse 2 Abuja, Ikeja Lagos, Trans-Amadi Port Harcourt)"
                     value={publicArea}
                     onChange={(e) => setPublicArea(e.target.value)}
                     required
@@ -1532,7 +1523,13 @@ export default function NewReportPage() {
                         <Icon name="checkCircle" className="w-4 h-4" />
                         <span>Video Ready for Feed {videoDurationSec > 0 ? `(${formatTimer(videoDurationSec)})` : ''}</span>
                       </div>
-                      <video src={videoUrl} controls className="w-full max-h-72 rounded-2xl bg-black mx-auto" />
+                      <video
+                        src={videoUrl}
+                        controls
+                        playsInline
+                        preload="auto"
+                        className="w-full max-h-72 rounded-2xl bg-black mx-auto"
+                      />
                       <button
                         type="button"
                         onClick={() => setVideoUrl('')}
@@ -1545,36 +1542,18 @@ export default function NewReportPage() {
                 </div>
               )}
 
-              {/* TAB C: NATIVE NIGERIAN VOICE RECORDING (Pidgin, Yorùbá, Hausa, Igbo, English) */}
+              {/* TAB C: VOICE NOTE RECORDING */}
               {mediaTab === 'voice' && (
                 <div className="p-5 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-center space-y-3.5">
                   <div className="w-11 h-11 rounded-2xl bg-white border border-emerald-200 flex items-center justify-center mx-auto text-[#008751]">
                     <Icon name="mic" className="w-5 h-5" />
                   </div>
                   <div className="text-sm font-bold text-slate-900">
-                    Record Native Nigerian Voice Note
+                    Record Voice Note Evidence
                   </div>
                   <p className="text-xs text-slate-600 max-w-md mx-auto">
-                    Speak naturally in <strong>Naija Pidgin, Yorùbá, Hausa, Igbo, or Nigerian English</strong> so everyone in your community can listen and understand.
+                    Record a clear voice description of the infrastructure defect to attach to your civic report.
                   </p>
-
-                  {/* Language Picker */}
-                  <div className="flex items-center justify-center space-x-1.5 flex-wrap gap-y-1">
-                    {NIGERIAN_LANGUAGES.map((l) => (
-                      <button
-                        key={l.code}
-                        type="button"
-                        onClick={() => setVoiceLang(l.code)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
-                          voiceLang === l.code
-                            ? 'bg-[#008751] text-white shadow-xs'
-                            : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {l.label}
-                      </button>
-                    ))}
-                  </div>
 
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     {!isRecordingVoice ? (
@@ -1584,7 +1563,7 @@ export default function NewReportPage() {
                         className="inline-flex items-center space-x-2 px-6 py-3 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-bold shadow-xs transition-colors"
                       >
                         <Icon name="mic" className="w-4 h-4" />
-                        <span>Record Native Voice ({NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang)?.label})</span>
+                        <span>Record Voice Note</span>
                       </button>
                     ) : (
                       <button
@@ -1611,7 +1590,7 @@ export default function NewReportPage() {
 
                   {audioUrl && (
                     <div className="pt-3 flex flex-col items-center space-y-2">
-                      <span className="text-xs font-bold text-[#008751]">Attached Native Voice Note:</span>
+                      <span className="text-xs font-bold text-[#008751]">Attached Voice Note:</span>
                       <audio src={audioUrl} controls className="h-9 w-full max-w-xs" />
                       <button
                         type="button"
@@ -2001,7 +1980,7 @@ export default function NewReportPage() {
                       className="text-xs font-semibold text-[#008751] hover:underline flex items-center space-x-1"
                     >
                       <Icon name="mic" className="w-3.5 h-3.5" />
-                      <span>Speak in {NIGERIAN_LANGUAGES.find((l) => l.code === voiceLang)?.label}</span>
+                      <span>Record Voice Note</span>
                     </button>
                   )}
                 </div>

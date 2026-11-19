@@ -202,7 +202,7 @@ export default function StaffDashboardPage() {
                   Every complaint sent by a resident has an exact GPS street pin. You don't need to ask for directions — just tap any pin on the map to see the street name and photo.
                 </p>
                 <div className="text-[10px] text-emerald-700 font-medium bg-emerald-50 px-2 py-1 rounded-lg">
-                  💡 Pidgin: Exact spot where bad road or gutter dey.
+                  💡 Tip: Exact GPS coordinates and street landmark of the reported defect.
                 </div>
               </div>
 
@@ -232,7 +232,7 @@ export default function StaffDashboardPage() {
                   Technicians or repair trucks are on ground right now. The resident gets a live SMS/notification saying "Maintenance crew is on site!"
                 </p>
                 <div className="text-[10px] text-blue-700 font-medium bg-blue-50 px-2 py-1 rounded-lg">
-                  💡 Status: Workers dey ground dey repair am.
+                  💡 Status: Field maintenance crew is actively working on site.
                 </div>
               </div>
 
@@ -247,7 +247,7 @@ export default function StaffDashboardPage() {
                   The pothole is patched or the gutter is cleared. The case is completed and shown publicly as a civic success story.
                 </p>
                 <div className="text-[10px] text-[#008751] font-medium bg-emerald-50 px-2 py-1 rounded-lg">
-                  💡 Status: Job don finish sharp-sharp.
+                  💡 Status: Repair work completed, verified, and closed.
                 </div>
               </div>
             </div>
@@ -435,7 +435,7 @@ export default function StaffDashboardPage() {
                     }}
                   />
                   <div className="absolute bottom-2 left-2 right-2 bg-slate-900/85 backdrop-blur-xs text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-between">
-                    <span className="truncate">📍 {selectedPinReport.publicArea || 'Lagos Community Area'}</span>
+                    <span className="truncate">📍 {selectedPinReport.publicArea || 'Nigerian Community Area'}</span>
                     <span className="font-mono text-emerald-400 text-[10px] shrink-0 ml-2">
                       {selectedPinReport.latitude
                         ? `${Number(selectedPinReport.latitude).toFixed(4)}, ${Number(selectedPinReport.longitude).toFixed(4)}`
@@ -634,7 +634,7 @@ export default function StaffDashboardPage() {
                           </div>
                         </td>
                         <td className="px-5 py-3.5">
-                          <div className="font-bold text-slate-800">{r.publicArea || 'Lagos Community'}</div>
+                          <div className="font-bold text-slate-800">{r.publicArea || 'Nigerian Community'}</div>
                           <div className="text-[10px] font-mono text-slate-400">
                             {r.latitude ? `${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}` : 'Community Pin'}
                           </div>

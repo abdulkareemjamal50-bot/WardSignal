@@ -202,7 +202,7 @@ export default function StaffReportsQueuePage() {
                                   #{r.id.slice(0, 6)}
                                 </span>
                                 <span>&bull;</span>
-                                <span className="truncate">{r.publicArea || 'Lagos Central Community'}</span>
+                                <span className="truncate">{r.publicArea || 'Nigerian Community'}</span>
                               </div>
                             </div>
                           </div>

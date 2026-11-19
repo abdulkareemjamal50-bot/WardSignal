@@ -136,7 +136,7 @@ export default function AgencyModerationPage() {
                         <Badge status={r.status} />
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-slate-500">
-                        <span className="truncate max-w-[140px]">📍 {r.publicArea || 'Lagos Community'}</span>
+                        <span className="truncate max-w-[140px]">📍 {r.publicArea || 'Nigerian Community'}</span>
                         <span className={workStarted ? 'text-blue-600 font-bold' : 'text-slate-400'}>
                           {workStarted ? '🚜 Work Begun' : 'Logged'}
                         </span>
@@ -181,7 +181,7 @@ export default function AgencyModerationPage() {
                     </div>
                     <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
                       <span className="text-slate-400 text-[10px] block">Pinpoint Area:</span>
-                      <strong className="text-slate-800">{selectedReport.publicArea || 'Lagos Community'}</strong>
+                      <strong className="text-slate-800">{selectedReport.publicArea || 'Nigerian Community'}</strong>
                     </div>
                     <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
                       <span className="text-slate-400 text-[10px] block">Assigned Officer:</span>

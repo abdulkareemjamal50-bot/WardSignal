@@ -105,7 +105,7 @@ const createAccountHandler = async (req: Request, res: Response) => {
       name: name?.trim() || undefined,
       avatar: avatar || undefined,
       phone: phone?.trim() || undefined,
-      community: community?.trim() || 'Lagos Central Community',
+      community: community?.trim() || 'Fix9ja Nigerian Civic Network',
       bio: bio?.trim() || undefined
     });
 

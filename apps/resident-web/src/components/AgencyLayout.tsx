@@ -37,11 +37,11 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
       }
       if (!isStaffOrAdmin) {
         // Residents are strictly not authorized on staff/admin pages
-        router.push('/dashboard?error=unauthorized_staff_route');
+        router.push('/resident/dashboard?error=unauthorized_agency_route');
         return;
       }
       if (adminOnly && !isAdmin) {
-        router.push('/staff/dashboard?error=admin_required');
+        router.push('/agency/dashboard?error=admin_required');
         return;
       }
     }
@@ -95,40 +95,59 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   }, [user, isStaffOrAdmin]);
 
   const adminNavItems: { label: string; path: string; icon: IconName }[] = [
-    { label: 'Admin Console', path: '/admin', icon: 'shield' },
-    { label: 'Area Map & Pins', path: '/staff/dashboard', icon: 'map' },
-    { label: 'All Reports Queue', path: '/staff/reports', icon: 'inbox' },
-    { label: 'Same-Area Reports', path: '/staff/moderation', icon: 'layers' },
-    { label: 'SLA & Charts', path: '/staff/analytics', icon: 'chart' },
-    { label: 'Staff & Users', path: '/staff/users', icon: 'users' },
-    { label: 'Activity Audit Log', path: '/staff/audit', icon: 'document' },
-    { label: 'Agency Settings', path: '/staff/settings', icon: 'cog' }
+    { label: 'Admin Console', path: '/agency/admin', icon: 'shield' },
+    { label: 'Area Map & Pins', path: '/agency/dashboard', icon: 'map' },
+    { label: 'All Reports Queue', path: '/agency/reports', icon: 'inbox' },
+    { label: 'Same-Area Reports', path: '/agency/moderation', icon: 'layers' },
+    { label: 'SLA & Charts', path: '/agency/analytics', icon: 'chart' },
+    { label: 'Staff & Users', path: '/agency/team', icon: 'users' },
+    { label: 'Activity Audit Log', path: '/agency/audit', icon: 'document' },
+    { label: 'Agency Settings', path: '/agency/settings', icon: 'cog' }
   ];
 
   const staffNavItems: { label: string; path: string; icon: IconName }[] = [
-    { label: 'Map & My Reports', path: '/staff/dashboard', icon: 'map' },
-    { label: 'All Reports Queue', path: '/staff/reports', icon: 'inbox' },
-    { label: 'Same-Area Reports', path: '/staff/moderation', icon: 'layers' },
-    { label: 'Work Progress Charts', path: '/staff/analytics', icon: 'chart' },
-    { label: 'Staff Directory', path: '/staff/users', icon: 'users' },
-    { label: 'My Profile & Alerts', path: '/staff/settings', icon: 'cog' }
+    { label: 'Map & My Reports', path: '/agency/dashboard', icon: 'map' },
+    { label: 'All Reports Queue', path: '/agency/reports', icon: 'inbox' },
+    { label: 'Same-Area Reports', path: '/agency/moderation', icon: 'layers' },
+    { label: 'Work Progress Charts', path: '/agency/analytics', icon: 'chart' },
+    { label: 'Staff Directory', path: '/agency/team', icon: 'users' },
+    { label: 'My Profile & Alerts', path: '/agency/settings', icon: 'cog' }
   ];
 
   const navItems = isAdmin ? adminNavItems : staffNavItems;
 
   const isActive = (path: string) => {
-    if (path === '/staff/dashboard') {
-      return router.pathname === '/staff/dashboard' || router.pathname === '/staff';
-    }
-    if (path === '/staff/reports') {
+    if (path === '/agency/dashboard') {
       return (
-        router.pathname === '/staff/reports' ||
-        router.pathname.startsWith('/staff/reports/') ||
-        router.pathname === '/staff/queue'
+        router.pathname === '/agency/dashboard' ||
+        router.pathname === '/staff/dashboard' ||
+        router.pathname === '/staff'
       );
     }
-    if (path === '/admin') {
-      return router.pathname === '/admin' || router.pathname === '/staff/admin';
+    if (path === '/agency/reports') {
+      return (
+        router.pathname === '/agency/reports' ||
+        router.pathname === '/agency/queue' ||
+        router.pathname.startsWith('/agency/reports/') ||
+        router.pathname === '/staff/reports' ||
+        router.pathname === '/staff/queue' ||
+        router.pathname.startsWith('/staff/reports/')
+      );
+    }
+    if (path === '/agency/admin') {
+      return (
+        router.pathname === '/agency/admin' ||
+        router.pathname === '/admin' ||
+        router.pathname === '/staff/admin'
+      );
+    }
+    if (path === '/agency/team') {
+      return (
+        router.pathname === '/agency/team' ||
+        router.pathname === '/agency/users' ||
+        router.pathname === '/staff/team' ||
+        router.pathname === '/staff/users'
+      );
     }
     return router.pathname === path || router.pathname.startsWith(`${path}/`);
   };
@@ -167,7 +186,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
         {/* Brand Header */}
         <div className="h-20 flex items-center px-5 border-b border-[#0D4D3A] bg-[#062E22]/90 backdrop-blur-md">
           <Link
-            href={isAdmin ? '/admin' : '/staff/dashboard'}
+            href={isAdmin ? '/agency/admin' : '/agency/dashboard'}
             className="flex items-center space-x-3 w-full"
           >
             <div className="bg-white px-3 py-1.5 rounded-xl shadow-md flex items-center justify-center shrink-0">
@@ -291,7 +310,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
       {/* Mobile Top Header */}
       <div className="md:hidden bg-[#062E22] text-white px-4 py-3 flex justify-between items-center border-b border-[#0D4D3A] shadow-xs">
         <Link
-          href={isAdmin ? '/admin' : '/staff/dashboard'}
+          href={isAdmin ? '/agency/admin' : '/agency/dashboard'}
           className="flex items-center space-x-2.5"
         >
           <div className="bg-white px-2.5 py-1 rounded-xl shadow-xs flex items-center justify-center">

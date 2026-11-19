@@ -199,7 +199,7 @@ export default function StaffReportWorkspacePage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 text-xs">
             <div className="bg-white p-3 rounded-xl border border-slate-100">
               <span className="text-slate-400 block text-[11px]">Jurisdiction & Community:</span>
-              <strong className="text-slate-800 font-bold">{report.location?.publicArea || report.publicArea || 'Lagos Central Community'}</strong>
+              <strong className="text-slate-800 font-bold">{report.location?.publicArea || report.publicArea || 'Nigerian Community'}</strong>
             </div>
             <div className="bg-white p-3 rounded-xl border border-slate-100">
               <span className="text-slate-400 block text-[11px]">Reporting Resident:</span>

@@ -1,0 +1,41 @@
+import '../../data/models/category_model.dart';
+import '../../data/models/department_model.dart';
+import '../../data/models/report_model.dart';
+
+abstract class IReportsRepository {
+  Future<List<ReportModel>> getFeedReports({
+    String? search,
+    String? status,
+    String? categoryId,
+    bool forceRefresh = false,
+  });
+  Future<List<ReportModel>> getMyReports({required String reporterId, bool forceRefresh = false});
+  Future<List<ReportModel>> getStaffReports({String? status, String? departmentId, bool forceRefresh = false});
+  Future<ReportModel> getReportDetails(String id);
+  Future<ReportModel> createReport({
+    required String title,
+    required String description,
+    required String categoryId,
+    String severity = 'MEDIUM',
+    String? publicArea,
+    double? latitude,
+    double? longitude,
+    List<String>? images,
+    String? videoUrl,
+    String? audioUrl,
+    bool isLive = false,
+  });
+  Future<List<ReportCommentModel>> addComment(String reportId, String content);
+  Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId);
+  Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType);
+  Future<int> supportReport(String reportId);
+  Future<ReportModel> updateStatus(String reportId, String status, {String? note});
+  Future<ReportModel> assignReport(String reportId, {String? assignedStaffId, String? departmentId});
+  Future<List<InternalNoteModel>> getInternalNotes(String reportId);
+  Future<List<InternalNoteModel>> addInternalNote(String reportId, String content);
+  Future<List<PublicResponseModel>> addPublicResponse(String reportId, String content);
+  Future<List<CategoryModel>> getCategories({bool forceRefresh = false});
+  Future<List<DepartmentModel>> getDepartments({bool forceRefresh = false});
+  Future<Map<String, dynamic>> getStats();
+  Future<void> syncOfflineReports();
+}

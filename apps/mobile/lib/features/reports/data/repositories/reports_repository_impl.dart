@@ -1,0 +1,263 @@
+import '../../../../core/storage/cache_storage_service.dart';
+import '../../../../core/storage/offline_report_queue.dart';
+import '../../domain/repositories/reports_repository.dart';
+import '../datasources/reports_remote_datasource.dart';
+import '../models/category_model.dart';
+import '../models/department_model.dart';
+import '../models/report_model.dart';
+
+class ReportsRepositoryImpl implements IReportsRepository {
+  final IReportsRemoteDataSource _remoteDataSource;
+  final ICacheStorageService _cacheService;
+  final OfflineReportQueue _offlineQueue;
+
+  ReportsRepositoryImpl({
+    required IReportsRemoteDataSource remoteDataSource,
+    required ICacheStorageService cacheService,
+    required OfflineReportQueue offlineQueue,
+  })  : _remoteDataSource = remoteDataSource,
+        _cacheService = cacheService,
+        _offlineQueue = offlineQueue;
+
+  @override
+  Future<List<ReportModel>> getFeedReports({
+    String? search,
+    String? status,
+    String? categoryId,
+    bool forceRefresh = false,
+  }) async {
+    const cacheKey = 'feed_reports_all';
+
+    // If not forcing refresh, return cached reports first if available
+    if (!forceRefresh) {
+      final cached = _cacheService.get(CacheStorageService.boxFeeds, cacheKey);
+      if (cached is List && cached.isNotEmpty) {
+        try {
+          return cached
+              .map((item) => ReportModel.fromJson(Map<String, dynamic>.from(item as Map)))
+              .toList();
+        } catch (_) {}
+      }
+    }
+
+    try {
+      final reports = await _remoteDataSource.getReports(
+        search: search,
+        status: status,
+        categoryId: categoryId,
+      );
+
+      // Save to cache
+      await _cacheService.put(
+        CacheStorageService.boxFeeds,
+        cacheKey,
+        reports.map((r) => r.toJson()).toList(),
+      );
+
+      return reports;
+    } catch (e) {
+      // If network fails, fallback to cache
+      final cached = _cacheService.get(CacheStorageService.boxFeeds, cacheKey);
+      if (cached is List && cached.isNotEmpty) {
+        return cached
+            .map((item) => ReportModel.fromJson(Map<String, dynamic>.from(item as Map)))
+            .toList();
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<ReportModel>> getMyReports({
+    required String reporterId,
+    bool forceRefresh = false,
+  }) async {
+    return await _remoteDataSource.getReports(reporterId: reporterId);
+  }
+
+  @override
+  Future<List<ReportModel>> getStaffReports({
+    String? status,
+    String? departmentId,
+    bool forceRefresh = false,
+  }) async {
+    return await _remoteDataSource.getReports(
+      status: status,
+      departmentId: departmentId,
+    );
+  }
+
+  @override
+  Future<ReportModel> getReportDetails(String id) async {
+    return await _remoteDataSource.getReportDetails(id);
+  }
+
+  @override
+  Future<ReportModel> createReport({
+    required String title,
+    required String description,
+    required String categoryId,
+    String severity = 'MEDIUM',
+    String? publicArea,
+    double? latitude,
+    double? longitude,
+    List<String>? images,
+    String? videoUrl,
+    String? audioUrl,
+    bool isLive = false,
+  }) async {
+    try {
+      final report = await _remoteDataSource.createReport(
+        title: title,
+        description: description,
+        categoryId: categoryId,
+        severity: severity,
+        publicArea: publicArea,
+        latitude: latitude,
+        longitude: longitude,
+        images: images,
+        videoUrl: videoUrl,
+        audioUrl: audioUrl,
+        isLive: isLive,
+      );
+      return report;
+    } catch (e) {
+      // If network failure, enqueue in offline queue
+      await _offlineQueue.enqueueReport({
+        'title': title,
+        'description': description,
+        'categoryId': categoryId,
+        'severity': severity,
+        'publicArea': publicArea,
+        'latitude': latitude,
+        'longitude': longitude,
+        'images': images,
+        'videoUrl': videoUrl,
+        'audioUrl': audioUrl,
+        'isLive': isLive,
+      });
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<ReportCommentModel>> addComment(String reportId, String content) async {
+    return await _remoteDataSource.addComment(reportId, content);
+  }
+
+  @override
+  Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId) async {
+    return await _remoteDataSource.deleteComment(reportId, commentId);
+  }
+
+  @override
+  Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType) async {
+    return await _remoteDataSource.reactToReport(reportId, reactionType);
+  }
+
+  @override
+  Future<int> supportReport(String reportId) async {
+    return await _remoteDataSource.supportReport(reportId);
+  }
+
+  @override
+  Future<ReportModel> updateStatus(String reportId, String status, {String? note}) async {
+    return await _remoteDataSource.updateStatus(reportId, status, note: note);
+  }
+
+  @override
+  Future<ReportModel> assignReport(String reportId, {String? assignedStaffId, String? departmentId}) async {
+    return await _remoteDataSource.assignReport(
+      reportId,
+      assignedStaffId: assignedStaffId,
+      departmentId: departmentId,
+    );
+  }
+
+  @override
+  Future<List<InternalNoteModel>> getInternalNotes(String reportId) async {
+    return await _remoteDataSource.getInternalNotes(reportId);
+  }
+
+  @override
+  Future<List<InternalNoteModel>> addInternalNote(String reportId, String content) async {
+    return await _remoteDataSource.addInternalNote(reportId, content);
+  }
+
+  @override
+  Future<List<PublicResponseModel>> addPublicResponse(String reportId, String content) async {
+    return await _remoteDataSource.addPublicResponse(reportId, content);
+  }
+
+  @override
+  Future<List<CategoryModel>> getCategories({bool forceRefresh = false}) async {
+    const cacheKey = 'meta_categories';
+    if (!forceRefresh) {
+      final cached = _cacheService.get(CacheStorageService.boxMetadata, cacheKey);
+      if (cached is List && cached.isNotEmpty) {
+        try {
+          return cached
+              .map((c) => CategoryModel.fromJson(Map<String, dynamic>.from(c as Map)))
+              .toList();
+        } catch (_) {}
+      }
+    }
+
+    try {
+      final categories = await _remoteDataSource.getCategories();
+      await _cacheService.put(
+        CacheStorageService.boxMetadata,
+        cacheKey,
+        categories.map((c) => c.toJson()).toList(),
+      );
+      return categories;
+    } catch (_) {
+      final cached = _cacheService.get(CacheStorageService.boxMetadata, cacheKey);
+      if (cached is List && cached.isNotEmpty) {
+        return cached
+            .map((c) => CategoryModel.fromJson(Map<String, dynamic>.from(c as Map)))
+            .toList();
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<DepartmentModel>> getDepartments({bool forceRefresh = false}) async {
+    return await _remoteDataSource.getDepartments();
+  }
+
+  @override
+  Future<Map<String, dynamic>> getStats() async {
+    return await _remoteDataSource.getStats();
+  }
+
+  @override
+  Future<void> syncOfflineReports() async {
+    await _offlineQueue.loadQueue();
+    final items = _offlineQueue.items.where((i) => i.status == QueueSyncStatus.pendingSync || i.status == QueueSyncStatus.failed).toList();
+
+    for (final item in items) {
+      await _offlineQueue.updateStatus(item.id, QueueSyncStatus.syncing);
+      try {
+        final payload = item.payload;
+        await _remoteDataSource.createReport(
+          title: payload['title'] as String,
+          description: payload['description'] as String,
+          categoryId: payload['categoryId'] as String,
+          severity: payload['severity'] as String? ?? 'MEDIUM',
+          publicArea: payload['publicArea'] as String?,
+          latitude: payload['latitude'] as double?,
+          longitude: payload['longitude'] as double?,
+          images: (payload['images'] as List?)?.map((e) => e.toString()).toList(),
+          videoUrl: payload['videoUrl'] as String?,
+          audioUrl: payload['audioUrl'] as String?,
+          isLive: payload['isLive'] == true,
+        );
+        await _offlineQueue.updateStatus(item.id, QueueSyncStatus.synced);
+      } catch (e) {
+        await _offlineQueue.updateStatus(item.id, QueueSyncStatus.failed, error: e.toString());
+      }
+    }
+  }
+}

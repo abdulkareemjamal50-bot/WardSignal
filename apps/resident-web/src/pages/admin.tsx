@@ -666,7 +666,7 @@ export default function AgencyAdminPage() {
                         </div>
                       </td>
                       <td className="px-4 py-4 text-slate-700 font-medium">
-                        {resUser.community || 'Lagos Metropolitan Community'}
+                        {resUser.community || 'Nigerian Civic Community'}
                       </td>
                       <td className="px-4 py-4">
                         <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#008751] font-bold text-[11px]">
@@ -737,7 +737,7 @@ export default function AgencyAdminPage() {
                     <div className="text-xs space-y-1.5">
                       <div className="flex justify-between">
                         <span className="text-slate-400">Pinpoint Area:</span>
-                        <strong className="text-slate-800">{selectedMapReport.publicArea || 'Lagos Community'}</strong>
+                        <strong className="text-slate-800">{selectedMapReport.publicArea || 'Nigerian Community'}</strong>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">Category:</span>
@@ -814,7 +814,7 @@ export default function AgencyAdminPage() {
                             <span className="truncate max-w-xs">{r.title}</span>
                           </button>
                         </td>
-                        <td className="px-4 py-3.5 text-slate-600">{r.publicArea || 'Lagos Community'}</td>
+                        <td className="px-4 py-3.5 text-slate-600">{r.publicArea || 'Nigerian Community'}</td>
                         <td className="px-4 py-3.5">
                           <Badge status={r.status} />
                         </td>

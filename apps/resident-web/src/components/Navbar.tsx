@@ -81,6 +81,15 @@ export const Navbar: React.FC = () => {
 
             {user ? (
               <div className="flex items-center space-x-3.5 pl-4 border-l border-slate-200">
+                {isStaffOrAdmin && (
+                  <Link
+                    href={isAdmin ? '/agency/admin' : '/agency/dashboard'}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-slate-900 text-emerald-300 hover:bg-slate-800 text-xs font-bold transition-all shadow-xs"
+                  >
+                    <Icon name="shield" className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{isAdmin ? 'Admin Console' : 'Agency Portal'}</span>
+                  </Link>
+                )}
                 <Link
                   href="/profile"
                   className="flex items-center space-x-2.5 py-1 px-2 rounded-full hover:bg-slate-50 transition-colors"

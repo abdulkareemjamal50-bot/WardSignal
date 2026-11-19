@@ -58,13 +58,13 @@ export default function ResidentDashboard() {
   return (
     <Layout title="Resident Civic Dashboard — Fix9ja">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        {router.query.error === 'unauthorized_staff_route' && (
+        {(router.query.error === 'unauthorized_agency_route' || router.query.error === 'unauthorized_staff_route') && (
           <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center justify-between shadow-xs">
             <div className="flex items-center space-x-3">
               <span className="text-xl">🔒</span>
               <div>
-                <strong className="block text-amber-950">Restricted Government Staff Area</strong>
-                Your account has resident clearance. Access to the Field Staff Operations console is restricted to commissioned officers.
+                <strong className="block text-amber-950">Restricted Government Agency Area</strong>
+                Your account has citizen clearance. Access to the Municipal Agency Operations &amp; Command Console is restricted to commissioned officers and administrators.
               </div>
             </div>
             <button
@@ -97,7 +97,7 @@ export default function ResidentDashboard() {
           <div className="space-y-1.5">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm text-[11px] font-bold tracking-wider text-emerald-300 border border-white/20">
               <span className="w-2 h-2 rounded-full bg-[#00C853]"></span>
-              <span>VERIFIED COMMUNITY CITIZEN &bull; LAGOS CENTRAL COMMUNITY</span>
+              <span>VERIFIED NIGERIAN CITIZEN &bull; FIX9JA CIVIC NETWORK</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               Community Civic Command
@@ -238,7 +238,7 @@ export default function ResidentDashboard() {
                               {r.title}
                             </Link>
                             <span className="text-[11px] text-slate-400 block truncate font-normal">
-                              📍 {r.publicArea || 'Lagos Central Community'}
+                              📍 {r.publicArea || 'Nigerian Community'}
                             </span>
                           </div>
                         </div>

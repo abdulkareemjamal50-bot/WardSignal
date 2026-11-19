@@ -97,7 +97,7 @@ try {
         if (!existing) {
           const uid = crypto.randomUUID();
           db.prepare('INSERT INTO "User" (id, email, name, passwordHash, role, community, phone) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-            uid, email, name, pwHash, role, 'Lagos Central Community', '+234 803 400 1200'
+            uid, email, name, pwHash, role, 'Fix9ja Nigerian Civic Network', '+234 803 400 1200'
           );
           if (role !== 'RESIDENT') {
             db.prepare('INSERT OR IGNORE INTO "StaffProfile" (id, userId, position, employeeCode, isActive) VALUES (?, ?, ?, ?, 1)').run(
@@ -107,8 +107,8 @@ try {
         }
       };
 
-      ensureAccount('admin@fix9ja.org', 'Chief Operations Administrator', 'ADMIN', 'Municipal Operations Command', 'F9J-ADM-001');
-      ensureAccount('staff@fix9ja.org', 'Engr. Tunde Bakare (LASPWC)', 'STAFF', 'Senior Field Inspector', 'F9J-STF-101');
+      ensureAccount('admin@fix9ja.org', 'Chief Operations Administrator', 'ADMIN', 'National Operations Command', 'F9J-ADM-001');
+      ensureAccount('staff@fix9ja.org', 'Engr. Tunde Bakare (FERMA & State PW)', 'STAFF', 'Senior Field Inspector', 'F9J-STF-101');
       ensureAccount('resident@fix9ja.org', 'Chidi Okafor', 'RESIDENT', '', '');
 
       // Ensure all 6 core infrastructure categories exist AND every category has reports so filtering never returns empty
@@ -145,86 +145,98 @@ try {
           isLive?: number;
         }[] = [
           {
+            catKeyword: 'Road',
+            title: 'Deep crater on Wuse 2 Expressway near Aminu Kano Crescent causing severe gridlock',
+            description: 'Large asphalt depression measuring 2 meters wide causing wheel damage and bottlenecks in the federal capital.',
+            severity: 'CRITICAL',
+            status: 'IN_PROGRESS',
+            area: 'Wuse 2, Abuja (FCT)',
+            lat: 9.0765,
+            lng: 7.4893,
+            img: '/images/awolowo-crater.jpg',
+            isLive: 0
+          },
+          {
+            catKeyword: 'Drainage',
+            title: 'Blocked storm culvert causing flash flooding across Trans-Amadi Industrial corridor',
+            description: 'Heavy silt and debris have clogged the primary drainage line, submerging the access road and halting commercial freight vehicles.',
+            severity: 'CRITICAL',
+            status: 'ACKNOWLEDGED',
+            area: 'Trans-Amadi, Port Harcourt, Rivers State',
+            lat: 4.8156,
+            lng: 7.0498,
+            img: '/images/drainage.jpg',
+            isLive: 0
+          },
+          {
             catKeyword: 'Waste',
-            title: 'Overflowing refuse dump blocking pedestrian walkway at Allen Roundabout',
-            description: 'Uncollected sanitation waste bags and market refuse have spilled onto the main service lane for over 4 days, creating health hazards and obstructing traffic.',
+            title: 'Overflowing commercial refuse dump obstructing pedestrian walkway at Allen Roundabout',
+            description: 'Uncollected sanitation waste bags and market refuse have spilled onto the service lane, requiring swift compactor evacuation.',
             severity: 'HIGH',
             status: 'IN_PROGRESS',
-            area: 'Allen Avenue, Ikeja, Lagos',
+            area: 'Allen Avenue, Ikeja, Lagos State',
             lat: 6.6018,
             lng: 3.3515,
             img: '/images/waste-sanitation.jpg',
             isLive: 0
           },
           {
-            catKeyword: 'Waste',
-            title: 'Illegal roadside refuse heap near Tejuosho Market entrance',
-            description: 'Commercial waste and plastic debris piled beside the drainage channel need urgent LAWMA compactor truck evacuation before rainfall washes it into the canal.',
-            severity: 'CRITICAL',
-            status: 'ACKNOWLEDGED',
-            area: 'Tejuosho Road, Surulere, Lagos',
-            lat: 6.5084,
-            lng: 3.3685,
-            img: '/images/waste-sanitation.jpg',
+            catKeyword: 'Water',
+            title: 'Burst public water pipeline gushing clean drinking water onto Bodija Market Road',
+            description: 'High-pressure distribution main ruptured near the market entrance, flooding the road shoulder and lowering water supply pressure.',
+            severity: 'HIGH',
+            status: 'SUBMITTED',
+            area: 'Bodija, Ibadan, Oyo State',
+            lat: 7.4333,
+            lng: 3.9000,
+            img: '/images/drainage.jpg',
             isLive: 0
           },
           {
             catKeyword: 'Streetlight',
-            title: 'Fallen solar streetlight pole & dark corridor on Admiralty Way',
-            description: 'Six consecutive streetlights along Admiralty Way are out and one pole is leaning dangerously over the walkway.',
+            title: 'Dark corridor & fallen solar streetlight pole on Sabon Gari Commercial Road',
+            description: 'Solar panels and pole knocked down after heavy storm, creating dark hazardous blind spots for nighttime commuters.',
             severity: 'HIGH',
             status: 'ASSIGNED',
-            area: 'Admiralty Way, Lekki Phase 1, Lagos',
-            lat: 6.4478,
-            lng: 3.4723,
+            area: 'Kano Municipal, Kano State',
+            lat: 12.0022,
+            lng: 8.5920,
             img: '/images/streetlight.jpg',
             isLive: 0
           },
           {
-            catKeyword: 'Water',
-            title: 'Burst underground water main gushing clean water onto Bourdillon Road',
-            description: 'High-pressure municipal water pipe ruptured near the junction, flooding the road shoulder and lowering water pressure for nearby homes.',
+            catKeyword: 'Public',
+            title: 'Restored and asphalted pedestrian crossing slabs on Independence Layout',
+            description: 'Culvert slab reconstructed and pedestrian pavement resurfaced with fresh reflective zebra markings by maintenance crew.',
+            severity: 'MEDIUM',
+            status: 'RESOLVED',
+            area: 'Independence Layout, Enugu, Enugu State',
+            lat: 6.4474,
+            lng: 7.5100,
+            img: '/images/fixed-road.jpg',
+            isLive: 0
+          },
+          {
+            catKeyword: 'Drainage',
+            title: 'Desilting needed for Ring Road flood channel before peak rainy season',
+            description: 'Canal requires heavy mechanized excavator dredging to prevent recurrent overflow near the city center.',
             severity: 'HIGH',
             status: 'SUBMITTED',
-            area: 'Bourdillon Road, Ikoyi, Lagos',
-            lat: 6.4490,
-            lng: 3.4180,
+            area: 'Ring Road, Benin City, Edo State',
+            lat: 6.3350,
+            lng: 5.6037,
             img: '/images/drainage.jpg',
             isLive: 0
           },
           {
             catKeyword: 'Road',
-            title: 'Deep crater on Awolowo Road near Falomo Roundabout causing traffic gridlock',
-            description: 'Large asphalt depression measuring 1.5 meters wide causing suspension damage and severe morning rush-hour bottlenecks.',
-            severity: 'CRITICAL',
-            status: 'IN_PROGRESS',
-            area: 'Awolowo Road, Ikoyi, Lagos',
-            lat: 6.4474,
-            lng: 3.4243,
-            img: '/images/awolowo-crater.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Drainage',
-            title: 'Blocked storm culvert causing flash flooding at Marina Bus Stop',
-            description: 'Silt and plastic bottles have clogged the primary discharge channel, causing floodwater to submerge the road after rainfall.',
-            severity: 'CRITICAL',
-            status: 'ACKNOWLEDGED',
-            area: 'Marina, Lagos Island',
-            lat: 6.4531,
-            lng: 3.3958,
-            img: '/images/drainage.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Public',
-            title: 'Damaged pedestrian walkway slabs along Herbert Macaulay Way',
-            description: 'Broken concrete slabs over the side canal pose a safety risk to students and commuters walking along the corridor.',
-            severity: 'MEDIUM',
+            title: 'Pothole cluster smoothed and resurfaced along Ahmadu Bello Way',
+            description: 'State public works crew completed hot asphalt patching and leveled the surface for smooth vehicular traffic.',
+            severity: 'LOW',
             status: 'RESOLVED',
-            area: 'Sabo, Yaba, Lagos',
-            lat: 6.5095,
-            lng: 3.3711,
+            area: 'Ahmadu Bello Way, Kaduna, Kaduna State',
+            lat: 10.5105,
+            lng: 7.4165,
             img: '/images/fixed-road.jpg',
             isLive: 0
           }
@@ -368,7 +380,7 @@ export async function createUser(data: {
       data.name || null,
       data.avatar || null,
       data.phone || null,
-      data.community || 'Lagos Central Community',
+      data.community || 'Fix9ja Nigerian Civic Network',
       data.bio || null
     ]
   );
@@ -779,6 +791,24 @@ export async function getReportComments(reportId: string) {
   return all(`SELECT * FROM "ReportComment" WHERE reportId = ? ORDER BY createdAt ASC`, [reportId]);
 }
 
+export async function deleteReportComment(commentId: string, userId?: string, userRole?: string): Promise<boolean> {
+  const comment = await get<{ id: string; userId: string; reportId: string }>(
+    `SELECT * FROM "ReportComment" WHERE id = ?`,
+    [commentId]
+  );
+  if (!comment) return false;
+
+  const isPrivileged = userRole && ['ADMIN', 'SUPERADMIN', 'MODERATOR', 'STAFF'].includes(userRole);
+  const isOwner = userId && comment.userId && comment.userId === userId;
+
+  if (!isPrivileged && !isOwner) {
+    throw new Error('Unauthorized to delete this comment');
+  }
+
+  await run(`DELETE FROM "ReportComment" WHERE id = ?`, [commentId]);
+  return true;
+}
+
 export async function toggleReportReaction(data: {
   reportId: string;
   userId: string;
@@ -872,19 +902,6 @@ export async function joinLiveRoom(data: {
 }) {
   if (!liveRoomViewers[data.reportId]) {
     liveRoomViewers[data.reportId] = new Map();
-    // Seed initial community neighbors watching
-    liveRoomViewers[data.reportId].set('neighbor-1', {
-      id: 'neighbor-1',
-      name: 'Chinedu Okafor',
-      role: 'RESIDENT',
-      joinedAt: new Date().toISOString()
-    });
-    liveRoomViewers[data.reportId].set('staff-1', {
-      id: 'staff-1',
-      name: 'Engr. Tunde Bakare (LASPWC)',
-      role: 'STAFF',
-      joinedAt: new Date().toISOString()
-    });
   }
 
   const room = liveRoomViewers[data.reportId];
@@ -961,17 +978,13 @@ export async function getLiveRoomState(reportId: string) {
   if (!report) return null;
 
   const room = liveRoomViewers[reportId];
-  const viewersList = room ? Array.from(room.values()) : [
-    { id: 'neighbor-1', name: 'Chinedu Okafor', role: 'RESIDENT', joinedAt: new Date().toISOString() },
-    { id: 'staff-1', name: 'Engr. Tunde Bakare (LASPWC)', role: 'STAFF', joinedAt: new Date().toISOString() }
-  ];
-  const baseViewers = Math.max(14, viewersList.length + 11);
+  const viewersList = room ? Array.from(room.values()) : [];
   const liveFrame = liveRoomFrames[reportId];
 
   return {
     report,
     isLive: Boolean((report as any).isLive),
-    viewersCount: baseViewers,
+    viewersCount: viewersList.length || 1,
     viewers: viewersList,
     comments: report.comments || [],
     reactions: report.reactions || {},
@@ -1011,7 +1024,7 @@ export async function findSimilarAreaReports(params: {
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
-    .filter((w) => w.length >= 3 && !['the', 'and', 'near', 'opposite', 'street', 'road', 'lagos', 'community', 'area', 'ward'].includes(w));
+    .filter((w) => w.length >= 3 && !['the', 'and', 'near', 'opposite', 'street', 'road', 'nigeria', 'community', 'area', 'ward'].includes(w));
 
   const titleWords = (params.title || '')
     .toLowerCase()

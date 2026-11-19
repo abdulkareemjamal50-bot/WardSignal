@@ -1,0 +1,726 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_radius.dart';
+import '../../../../core/widgets/category_pill.dart';
+import '../../../../core/widgets/empty_state_view.dart';
+import '../../../../core/widgets/fix9ja_status_badge.dart';
+import '../../../../core/widgets/staff_composer_sheet.dart';
+import '../../../reports/data/models/report_model.dart';
+import '../controllers/staff_controller.dart';
+
+class StaffDashboardScreen extends ConsumerStatefulWidget {
+  const StaffDashboardScreen({super.key});
+
+  @override
+  ConsumerState<StaffDashboardScreen> createState() => _StaffDashboardScreenState();
+}
+
+class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _openStatusSheet(BuildContext context, ReportModel report) {
+    showStaffStatusSheet(
+      context: context,
+      currentStatus: report.status,
+      history: report.history
+          .map(
+            (h) => StaffSheetEntry(
+              author: h.changedByName ?? 'Fix9ja System',
+              role: h.changedByRole,
+              content: h.note ?? 'Operational status transitioned to ${h.status.replaceAll("_", " ")}.',
+              createdAt: h.timestamp,
+              statusBadge: h.status,
+            ),
+          )
+          .toList(),
+      onSubmit: (newStatus, note) async {
+        final ok = await ref
+            .read(staffQueueProvider.notifier)
+            .updateStatus(report.id, newStatus, note: note);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ok
+                  ? 'Ticket #${_shortId(report.id)} updated to ${newStatus.replaceAll("_", " ")}'
+                  : 'Unable to update ticket status',
+            ),
+            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
+          ),
+        );
+      },
+    );
+  }
+
+  void _openPublicResponseSheet(BuildContext context, ReportModel report) {
+    showStaffComposerSheet(
+      context: context,
+      icon: Icons.campaign_rounded,
+      accent: AppColors.primary,
+      title: 'Official Public Response',
+      subtitle: 'Ticket #${_shortId(report.id)} • ${report.title}',
+      badgeLabel: '🌐 Official Public Broadcast',
+      hint: 'Write an official update for the citizen and community...',
+      buttonLabel: 'Publish Public Response',
+      historyLabel: 'Published Official Responses',
+      quickTemplates: const [
+        'Field engineering crew has been dispatched to inspect and resolve this issue.',
+        'Site inspection completed. Materials have been scheduled for repair works.',
+        'Repair work is actively underway on site. Thank you for alerting the community.',
+        'Issue has been resolved and verified by our municipal field team.',
+      ],
+      history: report.publicResponses
+          .map(
+            (pr) => StaffSheetEntry(
+              author: pr.authorName ?? 'Fix9ja Municipal Desk',
+              role: pr.authorRole ?? 'OFFICIAL',
+              content: pr.content,
+              createdAt: pr.createdAt,
+            ),
+          )
+          .toList(),
+      onSubmit: (text) async {
+        final ok = await ref
+            .read(staffQueueProvider.notifier)
+            .addPublicResponse(report.id, text);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ok ? 'Official public response published' : 'Could not publish response'),
+            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
+          ),
+        );
+      },
+    );
+  }
+
+  void _openInternalNoteSheet(BuildContext context, ReportModel report) {
+    showStaffComposerSheet(
+      context: context,
+      icon: Icons.lock_outline_rounded,
+      accent: const Color(0xFFD97706),
+      title: 'Internal Staff Notes',
+      subtitle: 'Ticket #${_shortId(report.id)} • ${report.title}',
+      badgeLabel: '🔒 Restricted • Staff & Agency Only',
+      hint: 'Write an internal note (e.g. site measurements, equipment needed, contractor updates)...',
+      buttonLabel: 'Save Internal Note',
+      historyLabel: 'Internal Staff Note Log',
+      quickTemplates: const [
+        'Verified defect on site; measurements logged for field crew.',
+        'Escalated to Works Supervisor for priority equipment dispatch.',
+        'Awaiting utility clearance before physical repair begins.',
+        'Follow-up inspection scheduled for tomorrow morning.',
+      ],
+      history: report.internalNotes
+          .map(
+            (n) => StaffSheetEntry(
+              author: n.authorName ?? 'Staff Officer',
+              role: n.authorRole ?? 'STAFF',
+              content: n.content,
+              createdAt: n.createdAt,
+            ),
+          )
+          .toList(),
+      onSubmit: (text) async {
+        final ok = await ref
+            .read(staffQueueProvider.notifier)
+            .addInternalNote(report.id, text);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ok ? 'Internal staff note saved' : 'Could not save internal note'),
+            backgroundColor: ok ? const Color(0xFFD97706) : AppColors.accentRed,
+          ),
+        );
+      },
+    );
+  }
+
+  String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
+
+  @override
+  Widget build(BuildContext context) {
+    final queueState = ref.watch(staffQueueProvider);
+    final queueNotifier = ref.read(staffQueueProvider.notifier);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        titleSpacing: 4,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.shield_outlined, color: AppColors.primary, size: 19),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Staff Operations Queue',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryLight,
+                    ),
+                  ),
+                  Text(
+                    'Municipal Triage & Field Response Desk',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondaryLight,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh Queue',
+            icon: const Icon(Icons.refresh_rounded, size: 21),
+            onPressed: () => queueNotifier.loadQueue(forceRefresh: true),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => queueNotifier.loadQueue(forceRefresh: true),
+        color: AppColors.primary,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          children: [
+            // KPI Summary Row
+            Row(
+              children: [
+                _buildKpiCard(
+                  'Submitted',
+                  queueState.submittedCount.toString(),
+                  const Color(0xFFD97706),
+                  const Color(0xFFFFFBEB),
+                  Icons.inbox_rounded,
+                ),
+                const SizedBox(width: 10),
+                _buildKpiCard(
+                  'Underway',
+                  queueState.inProgressCount.toString(),
+                  AppColors.primary,
+                  const Color(0xFFECFDF5),
+                  Icons.engineering_rounded,
+                ),
+                const SizedBox(width: 10),
+                _buildKpiCard(
+                  'Resolved',
+                  queueState.resolvedCount.toString(),
+                  const Color(0xFF0284C7),
+                  const Color(0xFFF0F9FF),
+                  Icons.verified_rounded,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Search Bar
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (val) => queueNotifier.setSearchQuery(val),
+                style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimaryLight),
+                decoration: InputDecoration(
+                  hintText: 'Search ticket #ID, defect, community, or reporter...',
+                  hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMutedLight),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppColors.textMutedLight),
+                  suffixIcon: queueState.searchQuery.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            queueNotifier.setSearchQuery('');
+                          },
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Status Filter Tabs
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  CategoryPill(
+                    label: 'All Tickets',
+                    count: queueState.reports.length,
+                    isSelected: queueState.selectedStatusFilter == 'ALL',
+                    onTap: () => queueNotifier.setStatusFilter('ALL'),
+                  ),
+                  const SizedBox(width: 8),
+                  CategoryPill(
+                    label: 'Submitted',
+                    count: queueState.submittedCount,
+                    isSelected: queueState.selectedStatusFilter == 'SUBMITTED',
+                    onTap: () => queueNotifier.setStatusFilter('SUBMITTED'),
+                  ),
+                  const SizedBox(width: 8),
+                  CategoryPill(
+                    label: 'In Progress',
+                    count: queueState.inProgressCount,
+                    isSelected: queueState.selectedStatusFilter == 'IN_PROGRESS',
+                    onTap: () => queueNotifier.setStatusFilter('IN_PROGRESS'),
+                  ),
+                  const SizedBox(width: 8),
+                  CategoryPill(
+                    label: 'Resolved',
+                    count: queueState.resolvedCount,
+                    isSelected: queueState.selectedStatusFilter == 'RESOLVED',
+                    onTap: () => queueNotifier.setStatusFilter('RESOLVED'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Queue List
+            if (queueState.isLoading && queueState.reports.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: CircularProgressIndicator(color: AppColors.primary),
+                ),
+              )
+            else if (queueState.filteredReports.isEmpty)
+              const EmptyStateView(
+                title: 'Queue is Clear',
+                message: 'No reports matching this filter require operational triage right now.',
+                icon: Icons.done_all_rounded,
+              )
+            else
+              ...queueState.filteredReports.map((rep) => _buildQueueCard(context, rep)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQueueCard(BuildContext context, ReportModel rep) {
+    final latestResponse = rep.publicResponses.isNotEmpty ? rep.publicResponses.last : null;
+    final latestNote = rep.internalNotes.isNotEmpty ? rep.internalNotes.last : null;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Tappable main body -> opens full ReportDetailScreen
+          InkWell(
+            onTap: () async {
+              await context.push('/app/report/${rep.id}');
+              if (mounted) {
+                ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+              }
+            },
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top metadata bar: Reference ID + Category + Status Badge
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '#${_shortId(rep.id)}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                          decoration: const BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: AppRadius.radiusFull,
+                          ),
+                          child: Text(
+                            rep.categoryName ?? 'Civic Defect',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Fix9jaStatusBadge(status: rep.status),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Title
+                  Text(
+                    rep.title,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryLight,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+
+                  // Description
+                  Text(
+                    rep.description,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: AppColors.textSecondaryLight,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Location + Reporter + Timestamp row
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.primary),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          rep.publicArea ?? 'Nigeria',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondaryLight,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        rep.createdAt != null
+                            ? DateFormat('dd MMM • hh:mm a').format(rep.createdAt!.toLocal())
+                            : '',
+                        style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                      ),
+                    ],
+                  ),
+
+                  // Latest Public Response preview (if any)
+                  if (latestResponse != null) ...[
+                    const SizedBox(height: 10),
+                    GestureDetector(
+                      onTap: () => _openPublicResponseSheet(context, rep),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFA7F3D0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.verified_rounded, size: 14, color: AppColors.primary),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    'Official Response • ${latestResponse.authorName ?? "Municipal Desk"}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF065F46),
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  'View all (${rep.publicResponses.length})',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              latestResponse.content,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                height: 1.4,
+                                color: Color(0xFF064E3B),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  // Latest Internal Staff Note preview (if any)
+                  if (latestNote != null) ...[
+                    const SizedBox(height: 8),
+                    GestureDetector(
+                      onTap: () => _openInternalNoteSheet(context, rep),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.lock_rounded, size: 14, color: Color(0xFFB45309)),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    'Internal Note • ${latestNote.authorName ?? "Staff Officer"}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF92400E),
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  'View all (${rep.internalNotes.length})',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFFB45309),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              latestNote.content,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                height: 1.4,
+                                color: Color(0xFF78350F),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          // Divider
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+
+          // Quick Staff Action Buttons Bar (Zero overflow, equal-flex chips)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                _buildQuickActionChip(
+                  icon: Icons.tune_rounded,
+                  label: 'Status',
+                  color: AppColors.primary,
+                  filled: true,
+                  onTap: () => _openStatusSheet(context, rep),
+                ),
+                const SizedBox(width: 6),
+                _buildQuickActionChip(
+                  icon: Icons.campaign_rounded,
+                  label: 'Public Response',
+                  count: rep.publicResponses.length,
+                  color: AppColors.primary,
+                  onTap: () => _openPublicResponseSheet(context, rep),
+                ),
+                const SizedBox(width: 6),
+                _buildQuickActionChip(
+                  icon: Icons.lock_outline_rounded,
+                  label: 'Staff Note',
+                  count: rep.internalNotes.length,
+                  color: const Color(0xFFD97706),
+                  onTap: () => _openInternalNoteSheet(context, rep),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickActionChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+    bool filled = false,
+    int count = 0,
+  }) {
+    return Expanded(
+      child: Material(
+        color: filled ? color : color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: filled ? color : color.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 14, color: filled ? Colors.white : color),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    count > 0 ? '$label ($count)' : label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: filled ? Colors.white : color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKpiCard(String label, String value, Color color, Color bg, IconData icon) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 15, color: color),
+                ),
+                const Spacer(),
+                Flexible(
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondaryLight,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

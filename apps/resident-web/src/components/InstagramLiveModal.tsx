@@ -12,16 +12,16 @@ interface InstagramLiveModalProps {
 export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, onClose }) => {
   const { user } = useAuth();
   const [liveState, setLiveState] = useState<any | null>(null);
-  const [viewersCount, setViewersCount] = useState<number>(18);
+  const [viewersCount, setViewersCount] = useState<number>(0);
   const [viewers, setViewers] = useState<any[]>([]);
   const [comments, setComments] = useState<any[]>(report.comments || []);
   const [commentInput, setCommentInput] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
   const [floatingHearts, setFloatingHearts] = useState<{ id: number; right: number; emoji: string }[]>([]);
-  const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount || 12);
+  const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount || 0);
   const [joinedBanner, setJoinedBanner] = useState<string>('');
   const [muted, setMuted] = useState<boolean>(false);
-  const [elapsedSec, setElapsedSec] = useState<number>(42);
+  const [elapsedSec, setElapsedSec] = useState<number>(0);
 
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -62,7 +62,6 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
         if (Array.isArray(state.viewers)) setViewers(state.viewers);
         if (Array.isArray(state.comments)) setComments(state.comments);
         if (typeof state.reactionsCount === 'number') setReactionsCount(state.reactionsCount);
-        spawnFloatingHeart('❤️');
       })
       .catch(() => {});
 
@@ -202,7 +201,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
   };
 
   const reporterName = report.reporterName || 'Community Broadcaster';
-  const areaName = report.publicArea || report.location?.publicArea || 'Lagos Community';
+  const areaName = report.publicArea || report.location?.publicArea || 'Nigerian Community';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 animate-fade-in">

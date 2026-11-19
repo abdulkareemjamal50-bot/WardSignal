@@ -11,7 +11,7 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (isBrowser && !isLocalhost
     ? 'https://fix9ja.onrender.com'
-    : 'http://localhost:4000');
+    : 'http://localhost:8000');
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -127,6 +127,10 @@ export const api = {
       data: { content: string; userName?: string; guestId?: string }
     ) => {
       const res = await apiClient.post(`/reports/${id}/comments`, data);
+      return res.data;
+    },
+    deleteComment: async (reportId: string, commentId: string) => {
+      const res = await apiClient.delete(`/reports/${reportId}/comments/${commentId}`);
       return res.data;
     },
     react: async (id: string, data: { reactionType: string; guestId?: string }) => {

@@ -114,8 +114,8 @@ export default function ContactPage() {
               <div className="space-y-3 text-xs">
                 <div className="p-3 bg-red-50/70 border border-red-200 rounded-xl flex justify-between items-center">
                   <div>
-                    <strong className="text-red-900 block font-bold">Lagos State Emergency Services</strong>
-                    <span className="text-[11px] text-red-700">Fire, Police & Medical Rescue</span>
+                    <strong className="text-red-900 block font-bold">Nigeria National Emergency Services (Nationwide)</strong>
+                    <span className="text-[11px] text-red-700">Fire, Police, Ambulance & Medical Rescue (All 36 States & FCT)</span>
                   </div>
                   <span className="font-mono font-black text-red-800 text-sm bg-white px-2.5 py-1 rounded-lg border border-red-200">
                     112 / 767
@@ -153,7 +153,7 @@ export default function ContactPage() {
                 Open Monday through Friday, 8:00 AM – 4:00 PM for walk-in community consultations and civic grievance documentation.
               </p>
               <div className="text-[11px] text-emerald-400 font-mono">
-                📍 LGA Secretariat Road, Marina District, Lagos
+                📍 Civic Liaison & Municipal Secretariats Nationwide (Federal Capital & 36 States)
               </div>
             </Card>
           </div>

@@ -1,0 +1,120 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/services/audio_service_provider.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../data/datasources/notifications_remote_datasource.dart';
+import '../../data/models/notification_model.dart';
+import '../../data/repositories/notifications_repository_impl.dart';
+import '../../domain/repositories/notifications_repository.dart';
+
+final notificationsRemoteDataSourceProvider = Provider<INotificationsRemoteDataSource>((ref) {
+  final dioClient = ref.watch(dioClientProvider);
+  return NotificationsRemoteDataSource(dioClient);
+});
+
+final notificationsRepositoryProvider = Provider<INotificationsRepository>((ref) {
+  final remote = ref.watch(notificationsRemoteDataSourceProvider);
+  return NotificationsRepositoryImpl(remote);
+});
+
+class NotificationsState {
+  final List<NotificationModel> notifications;
+  final int unreadCount;
+  final bool isLoading;
+  final String? errorMessage;
+
+  const NotificationsState({
+    this.notifications = const [],
+    this.unreadCount = 0,
+    this.isLoading = false,
+    this.errorMessage,
+  });
+
+  NotificationsState copyWith({
+    List<NotificationModel>? notifications,
+    int? unreadCount,
+    bool? isLoading,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return NotificationsState(
+      notifications: notifications ?? this.notifications,
+      unreadCount: unreadCount ?? this.unreadCount,
+      isLoading: isLoading ?? this.isLoading,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+}
+
+class NotificationsNotifier extends StateNotifier<NotificationsState> {
+  final INotificationsRepository _repository;
+  final Ref _ref;
+
+  NotificationsNotifier(this._repository, this._ref) : super(const NotificationsState()) {
+    loadNotifications();
+  }
+
+  Future<void> loadNotifications() async {
+    final user = _ref.read(authNotifierProvider).user;
+    if (user == null) {
+      state = const NotificationsState();
+      return;
+    }
+
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final result = await _repository.getNotifications();
+      final list = result['notifications'] as List<NotificationModel>;
+      final unread = result['unreadCount'] as int;
+
+      // If new unread arrived, play subtle notification chime
+      if (unread > state.unreadCount && state.notifications.isNotEmpty) {
+        _ref.read(audioServiceProvider).playNotificationSound();
+      }
+
+      state = state.copyWith(
+        notifications: list,
+        unreadCount: unread,
+        isLoading: false,
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
+  }
+
+  Future<void> markAsRead(String id) async {
+    final target = state.notifications.firstWhere((n) => n.id == id, orElse: () => state.notifications.first);
+    if (target.isRead) return;
+
+    try {
+      await _repository.markAsRead(id);
+      final updatedList = state.notifications.map((n) {
+        if (n.id == id) return n.copyWith(isRead: true);
+        return n;
+      }).toList();
+
+      state = state.copyWith(
+        notifications: updatedList,
+        unreadCount: (state.unreadCount - 1).clamp(0, 999),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> markAllAsRead() async {
+    try {
+      await _repository.markAllAsRead();
+      final updatedList = state.notifications.map((n) => n.copyWith(isRead: true)).toList();
+      state = state.copyWith(
+        notifications: updatedList,
+        unreadCount: 0,
+      );
+    } catch (_) {}
+  }
+}
+
+final notificationsProvider = StateNotifierProvider<NotificationsNotifier, NotificationsState>((ref) {
+  final repo = ref.watch(notificationsRepositoryProvider);
+  return NotificationsNotifier(repo, ref);
+});

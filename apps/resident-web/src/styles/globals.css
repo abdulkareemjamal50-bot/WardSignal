@@ -202,6 +202,89 @@ body {
   padding: 6px !important;
 }
 
+/* Custom & Modern Scrollbar Rules */
+.scrollbar-none {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none; /* Chrome, Safari and Opera */
+}
+
+/* Subtle modern thin scrollbar when needed */
+.scrollbar-thin::-webkit-scrollbar {
+  height: 4px;
+  width: 4px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Modern Social Micro-Animations (Reactions, Hearts, Emojis) */
+@keyframes reactionPop {
+  0% {
+    transform: scale(0.6) translateY(6px);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.22) translateY(-3px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes heartBurstFloat {
+  0% {
+    transform: scale(0.3) rotate(-10deg);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1.3) rotate(0deg);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.15) translateY(-14px);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(0.95) translateY(-36px);
+    opacity: 0;
+  }
+}
+
+@keyframes emojiTraySlide {
+  0% {
+    transform: translateY(10px) scale(0.94);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-reaction-pop {
+  animation: reactionPop 0.24s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+.animate-heart-burst {
+  animation: heartBurstFloat 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-emoji-tray {
+  animation: emojiTraySlide 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .leaflet-popup-tip {
   background: white !important;
 }

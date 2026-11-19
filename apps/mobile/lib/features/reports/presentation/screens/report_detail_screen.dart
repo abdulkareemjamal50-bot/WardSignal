@@ -1,0 +1,1501 @@
+import 'dart:convert';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_radius.dart';
+import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/services/tts_service_provider.dart';
+import '../../../../core/widgets/fix9ja_avatar.dart';
+import '../../../../core/widgets/fix9ja_card.dart';
+import '../../../../core/widgets/fix9ja_status_badge.dart';
+import '../../../../core/widgets/fix9ja_video_player.dart';
+import '../../../../core/widgets/staff_composer_sheet.dart';
+import '../../../staff/presentation/controllers/staff_controller.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../controllers/report_detail_controller.dart';
+import '../../data/models/report_model.dart';
+
+class ReportDetailScreen extends ConsumerStatefulWidget {
+  final String reportId;
+
+  const ReportDetailScreen({super.key, required this.reportId});
+
+  @override
+  ConsumerState<ReportDetailScreen> createState() => _ReportDetailScreenState();
+}
+
+class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
+  final _commentController = TextEditingController();
+  final FocusNode _commentFocusNode = FocusNode();
+  bool _isSpeaking = false;
+  ReportCommentModel? _replyingTo;
+  final Set<String> _likedComments = {};
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    _commentFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _submitComment() {
+    final rawText = _commentController.text.trim();
+    if (rawText.isEmpty) return;
+
+    final text = _replyingTo != null ? '@${_replyingTo!.userName} $rawText' : rawText;
+
+    ref.read(reportDetailProvider(widget.reportId).notifier).postComment(text);
+    ref.read(audioServiceProvider).playClickSound();
+
+    _commentController.clear();
+    setState(() => _replyingTo = null);
+    _commentFocusNode.unfocus();
+  }
+
+  void _deleteComment(String commentId) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Comment?'),
+        content: const Text('Are you sure you want to remove this comment from this civic report?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              ref.read(reportDetailProvider(widget.reportId).notifier).deleteComment(commentId);
+              ref.read(audioServiceProvider).playClickSound();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Comment deleted.')),
+              );
+            },
+            child: const Text('Delete', style: TextStyle(color: AppColors.accentRed, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _shareComment(ReportCommentModel comment) {
+    Clipboard.setData(ClipboardData(text: '${comment.userName ?? "Citizen"}: ${comment.content}'));
+    ref.read(audioServiceProvider).playClickSound();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Comment copied to clipboard!')),
+    );
+  }
+
+  Future<void> _handleListenAloud(ReportModel report) async {
+    final tts = ref.read(ttsServiceProvider);
+
+    if (_isSpeaking) {
+      await tts.stop();
+      setState(() => _isSpeaking = false);
+      return;
+    }
+
+    setState(() => _isSpeaking = true);
+
+    await tts.speakReport(
+      reportId: report.id,
+      title: report.title,
+      description: report.description,
+      status: report.status,
+      publicArea: report.publicArea ?? 'Nigeria',
+    );
+
+    if (mounted) {
+      setState(() => _isSpeaking = false);
+    }
+  }
+
+  void _openShareSheet(BuildContext context, ReportModel report) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.share_rounded, color: AppColors.primary, size: 24),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Share "${report.title}"',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFF25D366),
+                child: Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 20),
+              ),
+              title: const Text('Share to WhatsApp Community', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Alert neighborhood group & community executives'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Sharing civic report to WhatsApp...')),
+                );
+              },
+            ),
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Colors.black,
+                child: Icon(Icons.alternate_email_rounded, color: Colors.white, size: 20),
+              ),
+              title: const Text('Share to X (Twitter)', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Tag LGA Chairman, Ministry & Fix9ja Desk'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Composing civic alert for X...')),
+                );
+              },
+            ),
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFF1877F2),
+                child: Icon(Icons.facebook_rounded, color: Colors.white, size: 20),
+              ),
+              title: const Text('Share to Facebook', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Post to LGA Community Voice & Youth Groups'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Sharing to Facebook...')),
+                );
+              },
+            ),
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: AppColors.primarySoft,
+                child: Icon(Icons.link_rounded, color: AppColors.primary, size: 20),
+              ),
+              title: const Text('Copy Fix9ja Report Link', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('https://fix9ja.ng/report/...'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Report link copied to clipboard!')),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openStatusModal(BuildContext context, ReportModel report) {
+    showStaffStatusSheet(
+      context: context,
+      currentStatus: report.status,
+      history: report.history
+          .map(
+            (h) => StaffSheetEntry(
+              author: h.changedByName ?? 'Fix9ja System',
+              role: h.changedByRole,
+              content: h.note ?? 'Operational status transitioned to ${h.status.replaceAll("_", " ")}.',
+              createdAt: h.timestamp,
+              statusBadge: h.status,
+            ),
+          )
+          .toList(),
+      onSubmit: (selectedStatus, note) async {
+        final ok = await ref
+            .read(reportDetailProvider(widget.reportId).notifier)
+            .updateStatus(selectedStatus, note: note);
+        ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ok
+                  ? 'Ticket status updated to ${selectedStatus.replaceAll("_", " ")}'
+                  : 'Unable to update ticket status',
+            ),
+            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
+          ),
+        );
+      },
+    );
+  }
+
+  void _openNoteModal(BuildContext context, ReportModel report) {
+    showStaffComposerSheet(
+      context: context,
+      icon: Icons.lock_outline_rounded,
+      accent: const Color(0xFFD97706),
+      title: 'Internal Staff Notes',
+      subtitle: 'Confidential operational log for municipal staff and supervisors only.',
+      badgeLabel: '🔒 Restricted • Staff & Agency Only',
+      hint: 'Write an internal note (e.g. site measurements, equipment needed, contractor updates)...',
+      buttonLabel: 'Save Internal Note',
+      historyLabel: 'Internal Staff Note Log',
+      quickTemplates: const [
+        'Verified defect on site; measurements logged for field crew.',
+        'Escalated to Works Supervisor for priority equipment dispatch.',
+        'Awaiting utility clearance before physical repair begins.',
+        'Follow-up inspection scheduled for tomorrow morning.',
+      ],
+      history: report.internalNotes
+          .map(
+            (n) => StaffSheetEntry(
+              author: n.authorName ?? 'Staff Officer',
+              role: n.authorRole ?? 'STAFF',
+              content: n.content,
+              createdAt: n.createdAt,
+            ),
+          )
+          .toList(),
+      onSubmit: (text) async {
+        final ok = await ref
+            .read(reportDetailProvider(widget.reportId).notifier)
+            .addInternalNote(text);
+        ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ok ? 'Internal staff note saved' : 'Could not save internal note'),
+            backgroundColor: ok ? const Color(0xFFD97706) : AppColors.accentRed,
+          ),
+        );
+      },
+    );
+  }
+
+  void _openResponseModal(BuildContext context, ReportModel report) {
+    showStaffComposerSheet(
+      context: context,
+      icon: Icons.campaign_rounded,
+      accent: AppColors.primary,
+      title: 'Official Public Response',
+      subtitle: 'Published openly to the reporting resident and community feed.',
+      badgeLabel: '🌐 Official Public Broadcast',
+      hint: 'Write an official update for the citizen and community...',
+      buttonLabel: 'Publish Public Response',
+      historyLabel: 'Published Official Responses',
+      quickTemplates: const [
+        'Field engineering crew has been dispatched to inspect and resolve this issue.',
+        'Site inspection completed. Materials have been scheduled for repair works.',
+        'Repair work is actively underway on site. Thank you for alerting the community.',
+        'Issue has been resolved and verified by our municipal field team.',
+      ],
+      history: report.publicResponses
+          .map(
+            (pr) => StaffSheetEntry(
+              author: pr.authorName ?? 'Fix9ja Municipal Desk',
+              role: pr.authorRole ?? 'OFFICIAL',
+              content: pr.content,
+              createdAt: pr.createdAt,
+            ),
+          )
+          .toList(),
+      onSubmit: (text) async {
+        final ok = await ref
+            .read(reportDetailProvider(widget.reportId).notifier)
+            .addPublicResponse(text);
+        ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ok ? 'Official public response published' : 'Could not publish response'),
+            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(reportDetailProvider(widget.reportId));
+    final notifier = ref.read(reportDetailProvider(widget.reportId).notifier);
+    final authState = ref.watch(authNotifierProvider);
+    final isStaff = authState.isStaff;
+    final currentUser = authState.user;
+
+    final report = state.report;
+
+    return Scaffold(
+      backgroundColor: AppColors.backgroundLight,
+      appBar: AppBar(
+        title: Text(
+          report != null ? '#${report.id.substring(0, report.id.length > 8 ? 8 : report.id.length)}' : 'Report Details',
+        ),
+        actions: [
+          if (report != null)
+            IconButton(
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () => _openShareSheet(context, report),
+            ),
+        ],
+      ),
+      body: state.isLoading && report == null
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          : report == null
+              ? Center(
+                  child: Text(
+                    state.errorMessage ?? 'Report not found.',
+                    style: const TextStyle(color: AppColors.accentRed),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: () => notifier.loadReportDetails(widget.reportId),
+                  color: AppColors.primary,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      // Status & Category Header (Zero Overflow)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: const BoxDecoration(
+                                color: AppColors.primarySoft,
+                                borderRadius: AppRadius.radiusFull,
+                              ),
+                              child: Text(
+                                report.categoryName ?? 'Civic Infrastructure',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Fix9jaStatusBadge(status: report.status),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Title
+                      Text(
+                        report.title,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimaryLight,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      // Location & Date
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined, size: 16, color: AppColors.textMutedLight),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              report.publicArea ?? 'Nigeria',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textSecondaryLight,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            report.createdAt != null
+                                ? DateFormat('dd MMM yyyy').format(report.createdAt!.toLocal())
+                                : '',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textMutedLight),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Live Broadcast / Video Evidence Player
+                      if (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty) ...[
+                        Fix9jaVideoPlayer(
+                          videoUrl: report.videoUrl!,
+                          coverImageUrl: report.coverImage,
+                          isLive: report.isLive,
+                          height: 235,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      // Media Images Gallery
+                      if (report.imageUrls.isNotEmpty)
+                        SizedBox(
+                          height: 210,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: report.imageUrls.length,
+                            separatorBuilder: (_, __) => const SizedBox(width: 8),
+                            itemBuilder: (context, index) {
+                              final imgUrl = report.imageUrls[index];
+                              return ClipRRect(
+                                borderRadius: AppRadius.radiusMd,
+                                child: _buildImage(imgUrl),
+                              );
+                            },
+                          ),
+                        ),
+                      if (report.imageUrls.isNotEmpty) const SizedBox(height: 14),
+
+                      // Citizen Report Narrative Card (with English Accessibility Read-Aloud)
+                      Fix9jaCard(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Citizen Report Narrative',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimaryLight,
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () => _handleListenAloud(report),
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: _isSpeaking ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: _isSpeaking ? const Color(0xFF3B82F6) : AppColors.borderLight,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          _isSpeaking ? Icons.stop_circle_outlined : Icons.volume_up_outlined,
+                                          size: 15,
+                                          color: _isSpeaking ? const Color(0xFF2563EB) : AppColors.textSecondaryLight,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          _isSpeaking ? 'Stop Audio' : 'Read Aloud',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: _isSpeaking ? const Color(0xFF2563EB) : AppColors.textSecondaryLight,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              report.description,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: AppColors.textSecondaryLight,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Interactive Nigerian Emoji Reactions Bar (Web Parity)
+                      Fix9jaCard(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Civic Endorsements & Reactions',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimaryLight),
+                            ),
+                            const SizedBox(height: 10),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _buildDetailReactionBtn(
+                                    emoji: '❤️',
+                                    label: 'Support',
+                                    count: report.supportCount,
+                                    onTap: () {
+                                      ref.read(audioServiceProvider).playSuccessSound();
+                                      notifier.supportReport();
+                                    },
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildDetailReactionBtn(
+                                    emoji: '👍',
+                                    label: 'Endorse',
+                                    count: report.reactions['endorse'] ?? 0,
+                                    onTap: () {
+                                      ref.read(audioServiceProvider).playClickSound();
+                                      notifier.reactToReport('endorse');
+                                    },
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildDetailReactionBtn(
+                                    emoji: '🔥',
+                                    label: 'Urgent',
+                                    count: report.reactions['urgent'] ?? 0,
+                                    onTap: () {
+                                      ref.read(audioServiceProvider).playClickSound();
+                                      notifier.reactToReport('urgent');
+                                    },
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildDetailReactionBtn(
+                                    emoji: '👏',
+                                    label: 'Commend',
+                                    count: report.reactions['commend'] ?? 0,
+                                    onTap: () {
+                                      ref.read(audioServiceProvider).playClickSound();
+                                      notifier.reactToReport('commend');
+                                    },
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildDetailReactionBtn(
+                                    emoji: '💡',
+                                    label: 'Insight',
+                                    count: report.reactions['insight'] ?? 0,
+                                    onTap: () {
+                                      ref.read(audioServiceProvider).playClickSound();
+                                      notifier.reactToReport('insight');
+                                    },
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildDetailReactionBtn(
+                                    emoji: '🚨',
+                                    label: 'Critical',
+                                    count: report.reactions['critical'] ?? 0,
+                                    onTap: () {
+                                      ref.read(audioServiceProvider).playClickSound();
+                                      notifier.reactToReport('critical');
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Staff Action Panel (Only visible to authenticated Staff)
+                      if (isStaff) ...[
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.03),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(7),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primarySoft,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Icon(
+                                      Icons.admin_panel_settings_rounded,
+                                      size: 18,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Municipal Staff Dispatch Controls',
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppColors.textPrimaryLight,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Tap an action to update status, publish a response, or log a note',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.textSecondaryLight,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  StaffActionTile(
+                                    icon: Icons.tune_rounded,
+                                    label: 'Update Status',
+                                    color: AppColors.primary,
+                                    filled: true,
+                                    onTap: () => _openStatusModal(context, report),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  StaffActionTile(
+                                    icon: Icons.campaign_rounded,
+                                    label: 'Public Response',
+                                    color: AppColors.primary,
+                                    badgeCount: report.publicResponses.length,
+                                    onTap: () => _openResponseModal(context, report),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  StaffActionTile(
+                                    icon: Icons.lock_outline_rounded,
+                                    label: 'Staff Note',
+                                    color: const Color(0xFFD97706),
+                                    badgeCount: report.internalNotes.length,
+                                    onTap: () => _openNoteModal(context, report),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Internal Notes Section (Staff Only — Always visible with full details)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.lock_rounded, size: 16, color: Color(0xFFB45309)),
+                                  const SizedBox(width: 6),
+                                  const Expanded(
+                                    child: Text(
+                                      'Internal Staff Notes (Confidential)',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
+                                  ),
+                                  InkWell(
+                                    onTap: () => _openNoteModal(context, report),
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+                                      ),
+                                      child: const Text(
+                                        '+ Add Note',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              if (report.internalNotes.isEmpty)
+                                const Text(
+                                  'No internal staff notes recorded yet. Tap "+ Add Note" to log confidential field observations.',
+                                  style: TextStyle(fontSize: 12.5, color: Color(0xFF92400E), height: 1.4),
+                                )
+                              else
+                                ...report.internalNotes.map(
+                                  (n) => StaffEntryCard(
+                                    entry: StaffSheetEntry(
+                                      author: n.authorName ?? 'Staff Officer',
+                                      role: n.authorRole ?? 'STAFF',
+                                      content: n.content,
+                                      createdAt: n.createdAt,
+                                    ),
+                                    accent: const Color(0xFFD97706),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+
+                      // Official Public Responses (Visible to all when present, or always for Staff)
+                      if (report.publicResponses.isNotEmpty || isStaff) ...[
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFA7F3D0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.verified_rounded, size: 17, color: AppColors.primary),
+                                  const SizedBox(width: 6),
+                                  const Expanded(
+                                    child: Text(
+                                      'Official Public Responses',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF065F46),
+                                      ),
+                                    ),
+                                  ),
+                                  if (isStaff)
+                                    InkWell(
+                                      onTap: () => _openResponseModal(context, report),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFD1FAE5),
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+                                        ),
+                                        child: const Text(
+                                          '+ Respond',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF065F46),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              if (report.publicResponses.isEmpty)
+                                const Text(
+                                  'No official public response has been published yet. Tap "+ Respond" to post an official update to the community.',
+                                  style: TextStyle(fontSize: 12.5, color: Color(0xFF047857), height: 1.4),
+                                )
+                              else
+                                ...report.publicResponses.map(
+                                  (pr) => StaffEntryCard(
+                                    entry: StaffSheetEntry(
+                                      author: pr.authorName ?? 'Fix9ja Municipal Desk',
+                                      role: pr.authorRole ?? 'OFFICIAL',
+                                      content: pr.content,
+                                      createdAt: pr.createdAt,
+                                    ),
+                                    accent: AppColors.primary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+
+                      // Strengthened Status Progression & Audit Timeline Card
+                      _buildStatusProgressionCard(report),
+                      const SizedBox(height: 16),
+
+                      // Instagram-Style Community Discussion Section
+                      Row(
+                        children: [
+                          const Icon(Icons.forum_outlined, size: 18, color: AppColors.primary),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Community Discussion',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${report.comments.length}',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primary),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Comments List
+                      if (report.comments.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: AppRadius.radiusMd,
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(Icons.chat_bubble_outline_rounded, size: 36, color: Colors.grey.shade400),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'No comments yet',
+                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Start the civic conversation! Share status, updates, or reply below.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        ...report.comments.map(
+                          (c) {
+                            final isMyComment = currentUser != null && (currentUser.id == c.userId || isStaff);
+                            final isLiked = _likedComments.contains(c.id);
+
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: AppRadius.radiusMd,
+                                border: Border.all(color: AppColors.borderLight),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.02),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Builder(
+                                        builder: (ctx) {
+                                          final isAuthorMe = currentUser != null && 
+                                              (currentUser.id == c.userId || (currentUser.name != null && currentUser.name == c.userName));
+                                          return Fix9jaAvatar(
+                                            avatar: isAuthorMe ? (currentUser.avatar ?? c.userAvatar) : c.userAvatar,
+                                            name: isAuthorMe ? (currentUser.name ?? c.userName) : c.userName,
+                                            radius: 17,
+                                            showVerifiedBadge: true,
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    c.userName ?? 'Citizen Resident',
+                                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  c.createdAt != null
+                                                      ? DateFormat('dd MMM, hh:mm a').format(c.createdAt!.toLocal())
+                                                      : '',
+                                                  style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              c.content,
+                                              style: const TextStyle(fontSize: 13, height: 1.35, color: AppColors.textPrimaryLight),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            // Instagram-style action row
+                                            Row(
+                                              children: [
+                                                InkWell(
+                                                  onTap: () {
+                                                    ref.read(audioServiceProvider).playClickSound();
+                                                    setState(() => _replyingTo = c);
+                                                    _commentFocusNode.requestFocus();
+                                                  },
+                                                  child: const Padding(
+                                                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                                    child: Row(
+                                                      children: [
+                                                        Icon(Icons.reply_rounded, size: 14, color: AppColors.primary),
+                                                        SizedBox(width: 4),
+                                                        Text(
+                                                          'Reply',
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight: FontWeight.w700,
+                                                            color: AppColors.primary,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                InkWell(
+                                                  onTap: () => _shareComment(c),
+                                                  child: const Padding(
+                                                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                                    child: Row(
+                                                      children: [
+                                                        Icon(Icons.copy_rounded, size: 13, color: AppColors.textSecondaryLight),
+                                                        SizedBox(width: 4),
+                                                        Text(
+                                                          'Share',
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight: FontWeight.w600,
+                                                            color: AppColors.textSecondaryLight,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (isMyComment) ...[
+                                                  const SizedBox(width: 12),
+                                                  InkWell(
+                                                    onTap: () => _deleteComment(c.id),
+                                                    child: const Padding(
+                                                      padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                                      child: Row(
+                                                        children: [
+                                                          Icon(Icons.delete_outline_rounded, size: 14, color: AppColors.accentRed),
+                                                          SizedBox(width: 4),
+                                                          Text(
+                                                            'Delete',
+                                                            style: TextStyle(
+                                                              fontSize: 11.5,
+                                                              fontWeight: FontWeight.w600,
+                                                              color: AppColors.accentRed,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      // Like reaction toggle
+                                      IconButton(
+                                        icon: Icon(
+                                          isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                          size: 18,
+                                          color: isLiked ? AppColors.accentRed : AppColors.textMutedLight,
+                                        ),
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        onPressed: () {
+                                          ref.read(audioServiceProvider).playClickSound();
+                                          setState(() {
+                                            if (isLiked) {
+                                              _likedComments.remove(c.id);
+                                            } else {
+                                              _likedComments.add(c.id);
+                                            }
+                                          });
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      const SizedBox(height: 48),
+                    ],
+                  ),
+                ),
+      bottomNavigationBar: report == null
+          ? null
+          : Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 8,
+                    offset: const Offset(0, -2),
+                  ),
+                ],
+              ),
+              padding: EdgeInsets.only(
+                left: 12,
+                right: 12,
+                top: 8,
+                bottom: MediaQuery.of(context).viewInsets.bottom > 0
+                    ? MediaQuery.of(context).viewInsets.bottom + 8
+                    : MediaQuery.of(context).padding.bottom + 8,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Replying To Banner
+                  if (_replyingTo != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.reply_rounded, size: 14, color: AppColors.primary),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Replying to @${_replyingTo!.userName ?? "Citizen"}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () => setState(() => _replyingTo = null),
+                            child: const Icon(Icons.close_rounded, size: 16, color: AppColors.textSecondaryLight),
+                          ),
+                        ],
+                      ),
+                    ),
+                  // Quick Emoji Bar
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: ['❤️', '🙌', '👏', '🔥', '🚨', '🙏', '🇳🇬'].map((emoji) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: InkWell(
+                            onTap: () {
+                              ref.read(audioServiceProvider).playClickSound();
+                              _commentController.text = '${_commentController.text}$emoji ';
+                              _commentController.selection = TextSelection.fromPosition(
+                                TextPosition(offset: _commentController.text.length),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade100,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  // Input Row
+                  Row(
+                    children: [
+                      Fix9jaAvatar(
+                        avatar: currentUser?.avatar,
+                        name: currentUser?.name,
+                        radius: 17,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _commentController,
+                          focusNode: _commentFocusNode,
+                          decoration: InputDecoration(
+                            hintText: _replyingTo != null
+                                ? 'Reply to @${_replyingTo!.userName}...'
+                                : 'Add a civic comment...',
+                            hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMutedLight),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            isDense: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            filled: true,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: const BorderSide(color: AppColors.borderLight),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: const BorderSide(color: AppColors.borderLight),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: const BorderSide(color: AppColors.primary),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.send_rounded, color: AppColors.primary, size: 22),
+                        onPressed: _submitComment,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  int _statusStageIndex(String status) {
+    switch (status.toUpperCase()) {
+      case 'SUBMITTED':
+        return 0;
+      case 'ACKNOWLEDGED':
+      case 'INFO_REQUESTED':
+      case 'ASSIGNED':
+        return 1;
+      case 'IN_PROGRESS':
+        return 2;
+      case 'RESOLVED':
+      case 'CLOSED':
+        return 3;
+      default:
+        return 0;
+    }
+  }
+
+  Widget _buildStatusProgressionCard(ReportModel report) {
+    final currentStage = _statusStageIndex(report.status);
+    const stages = [
+      ('Submitted', Icons.outbox_rounded),
+      ('Reviewed', Icons.fact_check_outlined),
+      ('In Progress', Icons.engineering_outlined),
+      ('Resolved', Icons.verified_outlined),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.timeline_rounded, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Report Status & Progression Timeline',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimaryLight,
+                  ),
+                ),
+              ),
+              Fix9jaStatusBadge(status: report.status),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // 4-Stage Visual Stepper
+          Row(
+            children: List.generate(stages.length, (i) {
+              final isDone = i <= currentStage && report.status != 'REJECTED';
+              final isCurrent = i == currentStage && report.status != 'REJECTED';
+              return Expanded(
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 3,
+                            color: i == 0
+                                ? Colors.transparent
+                                : (isDone ? AppColors.primary : const Color(0xFFE2E8F0)),
+                          ),
+                        ),
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isDone ? AppColors.primary : const Color(0xFFF1F5F9),
+                            border: Border.all(
+                              color: isCurrent
+                                  ? AppColors.primaryDark
+                                  : (isDone ? AppColors.primary : const Color(0xFFCBD5E1)),
+                              width: isCurrent ? 2 : 1,
+                            ),
+                          ),
+                          child: Icon(
+                            isDone ? Icons.check_rounded : stages[i].$2,
+                            size: 14,
+                            color: isDone ? Colors.white : AppColors.textMutedLight,
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(
+                            height: 3,
+                            color: i == stages.length - 1
+                                ? Colors.transparent
+                                : (i < currentStage ? AppColors.primary : const Color(0xFFE2E8F0)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      stages[i].$1,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
+                        color: isDone ? AppColors.textPrimaryLight : AppColors.textMutedLight,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ),
+          if (report.history.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            const SizedBox(height: 14),
+            ...report.history.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final h = entry.value;
+              final isLast = idx == report.history.length - 1;
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
+                      children: [
+                        Container(
+                          width: 11,
+                          height: 11,
+                          margin: const EdgeInsets.only(top: 3),
+                          decoration: BoxDecoration(
+                            color: isLast ? AppColors.primary : const Color(0xFF94A3B8),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        if (!isLast)
+                          Expanded(
+                            child: Container(
+                              width: 2,
+                              margin: const EdgeInsets.symmetric(vertical: 3),
+                              color: const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    h.status.replaceAll('_', ' '),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5,
+                                      color: AppColors.textPrimaryLight,
+                                    ),
+                                  ),
+                                ),
+                                if (h.changedByName != null && h.changedByName!.isNotEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      '• ${h.changedByName}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textSecondaryLight,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (h.note != null && h.note!.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                h.note!,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.4,
+                                  color: AppColors.textSecondaryLight,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 3),
+                            Text(
+                              h.timestamp != null
+                                  ? DateFormat('dd MMM yyyy • hh:mm a').format(h.timestamp!.toLocal())
+                                  : '',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textMutedLight,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailReactionBtn({
+    required String emoji,
+    required String label,
+    required int count,
+    required VoidCallback onTap,
+  }) {
+    final hasCount = count > 0;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: hasCount ? AppColors.primarySoft : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: hasCount ? AppColors.primary.withValues(alpha: 0.4) : AppColors.borderLight,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 14)),
+            const SizedBox(width: 6),
+            Text(
+              hasCount ? '$label ($count)' : label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: hasCount ? FontWeight.w700 : FontWeight.w500,
+                color: hasCount ? AppColors.primaryDark : AppColors.textSecondaryLight,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImage(String url) {
+    if (url.startsWith('data:image/')) {
+      try {
+        final commaIdx = url.indexOf(',');
+        final base64Str = commaIdx != -1 ? url.substring(commaIdx + 1) : url;
+        final bytes = base64Decode(base64Str);
+        return Image.memory(bytes, width: 260, height: 210, fit: BoxFit.cover);
+      } catch (_) {}
+    } else if (url.startsWith('assets/')) {
+      return Image.asset(url, width: 260, height: 210, fit: BoxFit.cover);
+    } else if (url.startsWith('http://') || url.startsWith('https://')) {
+      return CachedNetworkImage(
+        imageUrl: url,
+        width: 260,
+        height: 210,
+        fit: BoxFit.cover,
+        placeholder: (_, __) => Container(color: AppColors.shimmerBase),
+        errorWidget: (_, __, ___) => Container(
+          width: 260,
+          height: 210,
+          color: AppColors.surfaceMutedLight,
+          child: const Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
+        ),
+      );
+    }
+    return Image.asset('assets/images/awolowo-crater.jpg', width: 260, height: 210, fit: BoxFit.cover);
+  }
+}

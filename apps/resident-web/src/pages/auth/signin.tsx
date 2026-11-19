@@ -19,16 +19,16 @@ export default function SignInPage() {
     const redirectParam = (router.query.redirect as string);
     if (['ADMIN', 'SUPERADMIN'].includes(user.role)) {
       setRoleDetectedMsg('Welcome back! Opening Admin Command Center...');
-      router.push(redirectParam || '/admin');
+      router.push(redirectParam || '/agency/admin');
       return;
     }
     if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role)) {
       setRoleDetectedMsg('Welcome back! Opening Field Staff Workspace...');
-      router.push(redirectParam || '/staff/dashboard');
+      router.push(redirectParam || '/agency/dashboard');
       return;
     }
     setRoleDetectedMsg('Welcome back! Opening Community Dashboard...');
-    router.push(redirectParam || '/dashboard');
+    router.push(redirectParam || '/resident/dashboard');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -92,7 +92,7 @@ export default function SignInPage() {
                 Together We Build Cleaner, Safer Nigerian Communities.
               </h2>
               <p className="text-sm text-emerald-100/90 leading-relaxed">
-                Share live video reports, record voice notes in Yorùbá, Hausa, Igbo, Pidgin, or English, and track real-time repair progress right from your street.
+                Share live video reports, attach photo and voice evidence, and track real-time repair progress right from your street.
               </p>
 
               <div className="grid grid-cols-3 gap-3 pt-2">
@@ -101,8 +101,8 @@ export default function SignInPage() {
                   <div className="text-[11px] text-emerald-100/90 font-medium">Video & Audio</div>
                 </div>
                 <div className="p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                  <div className="text-lg font-black text-emerald-300">5 Languages</div>
-                  <div className="text-[11px] text-emerald-100/90 font-medium">Native Nigerian Voice</div>
+                  <div className="text-lg font-black text-emerald-300">36 States</div>
+                  <div className="text-[11px] text-emerald-100/90 font-medium">&amp; FCT Coverage</div>
                 </div>
                 <div className="p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
                   <div className="text-lg font-black text-emerald-300">GPS Pin</div>
@@ -113,7 +113,7 @@ export default function SignInPage() {
 
             <div className="relative z-10 flex items-center justify-between text-xs text-emerald-200/90 pt-4 border-t border-white/15">
               <span>Verified Community Reporting Platform</span>
-              <span className="font-semibold text-white">Lagos &bull; Abuja &bull; PH &bull; Kano</span>
+              <span className="font-semibold text-white">All 36 States &bull; FCT Abuja &bull; Nationwide</span>
             </div>
           </div>
 

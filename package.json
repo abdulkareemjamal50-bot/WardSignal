@@ -6,7 +6,11 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npx concurrently \"npm --prefix packages/api run dev\" \"npm --prefix apps/resident-web run dev\" \"npm --prefix apps/agency-web run dev\"",
+    "dev": "npx concurrently \"python backend/manage.py runserver 8000\" \"npm --prefix apps/resident-web run dev\"",
+    "dev:single": "npx concurrently \"python backend/manage.py runserver 8000\" \"npm --prefix apps/resident-web run dev\"",
+    "start": "npm --prefix apps/resident-web run start",
+    "backend:django": "python backend/manage.py runserver 8000",
+    "dev:legacy": "npx concurrently \"npm --prefix packages/api run dev\" \"npm --prefix apps/resident-web run dev\" \"npm --prefix apps/agency-web run dev\"",
     "build": "npm run build --workspaces",
     "lint": "npm run lint --workspaces"
   },

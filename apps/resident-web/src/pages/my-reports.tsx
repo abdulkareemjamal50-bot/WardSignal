@@ -160,7 +160,7 @@ export default function MyReportsPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-slate-600 font-semibold">{r.categoryName || 'General'}</td>
-                      <td className="px-6 py-4 text-slate-500">{r.publicArea || 'Lagos Central Community'}</td>
+                      <td className="px-6 py-4 text-slate-500">{r.publicArea || 'Nigerian Community'}</td>
                       <td className="px-6 py-4">
                         <Badge status={r.status} />
                       </td>

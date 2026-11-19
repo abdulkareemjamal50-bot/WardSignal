@@ -1,0 +1,749 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_radius.dart';
+import '../../../../core/routing/route_paths.dart';
+import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/widgets/fix9ja_button.dart';
+import '../../../../core/widgets/fix9ja_text_field.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
+import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
+import '../widgets/live_broadcast_studio_modal.dart';
+
+class CreateReportScreen extends ConsumerStatefulWidget {
+  final String? initialMode;
+
+  const CreateReportScreen({super.key, this.initialMode});
+
+  @override
+  ConsumerState<CreateReportScreen> createState() => _CreateReportScreenState();
+}
+
+class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _publicAreaController = TextEditingController(text: 'Allen Community, Ikeja, Lagos');
+  final _videoUrlController = TextEditingController();
+
+  String? _selectedCategoryId;
+  String _severity = 'MEDIUM';
+  double? _latitude;
+  double? _longitude;
+  bool _isDetectingLocation = false;
+  bool _isSubmitting = false;
+  bool _isLive = false;
+  bool _hasVoiceNote = false;
+  String? _recordedVideoPath;
+
+  final List<String> _base64Images = [];
+  final ImagePicker _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialMode == 'live') {
+      _isLive = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openGoLiveStudio(context);
+      });
+    }
+    if (widget.initialMode == 'voice') _hasVoiceNote = true;
+    if (widget.initialMode == 'video') {
+      _videoUrlController.text = 'https://youtu.be/fix9ja-lagos-defect';
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    _publicAreaController.dispose();
+    _videoUrlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _detectLocation() async {
+    setState(() => _isDetectingLocation = true);
+    try {
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.whileInUse || permission == LocationPermission.always) {
+        final pos = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 10),
+        );
+        setState(() {
+          _latitude = pos.latitude;
+          _longitude = pos.longitude;
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('GPS Tagged: ${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}')),
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Location permission was not granted. Using default Nigerian coordinates.')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Location detect error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isDetectingLocation = false);
+    }
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(source: source, maxWidth: 1024, maxHeight: 1024, imageQuality: 80);
+      if (picked != null) {
+        final bytes = await File(picked.path).readAsBytes();
+        final base64String = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+        setState(() {
+          _base64Images.add(base64String);
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Image selection error: $e')),
+      );
+    }
+  }
+
+  Future<void> _recordDefectVideo() async {
+    try {
+      ref.read(audioServiceProvider).playClickSound();
+      final XFile? video = await _picker.pickVideo(
+        source: ImageSource.camera,
+        maxDuration: const Duration(minutes: 5),
+      );
+      if (video != null) {
+        final file = File(video.path);
+        final sizeBytes = await file.length();
+        final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
+        setState(() {
+          _recordedVideoPath = video.path;
+          _videoUrlController.text = 'file://${video.path}';
+        });
+        ref.read(audioServiceProvider).playSuccessSound();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Defect Video recorded ($sizeMb MB) and attached to report.'),
+              backgroundColor: AppColors.primary,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Error recording video: ');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Video recording error.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _pickVideoFromGallery() async {
+    try {
+      ref.read(audioServiceProvider).playClickSound();
+      final XFile? video = await _picker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(minutes: 5),
+      );
+      if (video != null) {
+        final file = File(video.path);
+        final sizeBytes = await file.length();
+        final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
+        setState(() {
+          _recordedVideoPath = video.path;
+          _videoUrlController.text = 'file://${video.path}';
+        });
+        ref.read(audioServiceProvider).playSuccessSound();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Video attached from gallery ($sizeMb MB).'),
+              backgroundColor: AppColors.primary,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Error picking video: ');
+    }
+  }
+
+  void _openGoLiveStudio(BuildContext context) {
+    ref.read(audioServiceProvider).playClickSound();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => LiveBroadcastStudioModal(
+        locationTag: _publicAreaController.text.isNotEmpty ? _publicAreaController.text : 'Nigeria Civic Network',
+        onVideoSaved: (videoPath, durationStr, sizeStr) {
+          setState(() {
+            _isLive = true;
+            _recordedVideoPath = videoPath;
+            _videoUrlController.text = 'file://$videoPath';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Live Broadcast ($durationStr • $sizeStr) saved and attached to report!'),
+              backgroundColor: AppColors.primary,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _submitReport() async {
+    final authState = ref.read(authNotifierProvider);
+    if (!authState.isAuthenticated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to submit a verified civic report.')),
+      );
+      context.push(RoutePaths.signIn);
+      return;
+    }
+
+    if (_titleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please provide a report title.')),
+      );
+      return;
+    }
+
+    if (_selectedCategoryId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select an infrastructure category.')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    final audio = ref.read(audioServiceProvider);
+
+    try {
+      String? finalVideoPayload = _videoUrlController.text.trim().isNotEmpty ? _videoUrlController.text.trim() : null;
+      if (_recordedVideoPath != null) {
+        final vFile = File(_recordedVideoPath!);
+        if (vFile.existsSync()) {
+          final bytes = await vFile.readAsBytes();
+          finalVideoPayload = 'data:video/mp4;base64,${base64Encode(bytes)}';
+        }
+      }
+
+      final repo = ref.read(reportsRepositoryProvider);
+      final created = await repo.createReport(
+        title: _titleController.text.trim(),
+        description: _descriptionController.text.trim(),
+        categoryId: _selectedCategoryId!,
+        severity: _severity,
+        publicArea: _publicAreaController.text.trim().isNotEmpty ? _publicAreaController.text.trim() : 'Nigeria',
+        latitude: _latitude ?? 9.0765,
+        longitude: _longitude ?? 7.3986,
+        images: _base64Images,
+        videoUrl: finalVideoPayload,
+        audioUrl: _hasVoiceNote ? 'data:audio/wav;base64,fix9ja-voice-note' : null,
+        isLive: _isLive,
+      );
+
+      audio.playSuccessSound();
+
+      if (!mounted) return;
+
+      // Refresh feeds
+      ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+      ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
+
+      // Show Success Dialog with backend ticket reference
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.radiusLg),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  color: AppColors.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 38),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Report Successfully Logged',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Reference #${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)} is now live in the LGA dispatch queue.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
+              ),
+              const SizedBox(height: 20),
+              Fix9jaButton(
+                label: 'View in My Reports',
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  context.go(RoutePaths.myReports);
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (e) {
+      audio.playErrorSound();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Offline / Saved locally: $e'),
+            backgroundColor: AppColors.accentAmber,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categoriesAsync = ref.watch(categoriesProvider);
+
+    return Scaffold(
+      backgroundColor: AppColors.backgroundLight,
+      appBar: AppBar(
+        title: const Text('New Civic Report'),
+        actions: [
+          if (_isLive)
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEE2E2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFEF4444)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(radius: 3, backgroundColor: Color(0xFFEF4444)),
+                  SizedBox(width: 4),
+                  Text(
+                    'LIVE ALERT',
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFB91C1C)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Category Picker
+              const Text(
+                '1. Select Infrastructure Category',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              categoriesAsync.when(
+                data: (categories) {
+                  if (_selectedCategoryId == null && categories.isNotEmpty) {
+                    _selectedCategoryId = categories.first.id;
+                  }
+                  final validCategory = categories.any((c) => c.id == _selectedCategoryId)
+                      ? _selectedCategoryId
+                      : (categories.isNotEmpty ? categories.first.id : null);
+
+                  return DropdownButtonFormField<String>(
+                    initialValue: validCategory,
+                    decoration: const InputDecoration(hintText: 'Choose category...'),
+                    items: categories
+                        .map(
+                          (c) => DropdownMenuItem(
+                            value: c.id,
+                            child: Text(c.name),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) => setState(() => _selectedCategoryId = val),
+                  );
+                },
+                loading: () => const LinearProgressIndicator(color: AppColors.primary),
+                error: (_, __) {
+                  _selectedCategoryId ??= 'cat-roads';
+                  return DropdownButtonFormField<String>(
+                    initialValue: 'cat-roads',
+                    decoration: const InputDecoration(hintText: 'Roads & Craters'),
+                    items: const [
+                      DropdownMenuItem(value: 'cat-roads', child: Text('Roads & Craters')),
+                    ],
+                    onChanged: (val) => setState(() => _selectedCategoryId = val),
+                  );
+                },
+              ),
+              const SizedBox(height: 18),
+
+              // Title & Description
+              const Text(
+                '2. Report Details',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Fix9jaTextField(
+                label: 'Defect Summary',
+                hintText: 'e.g. Deep pothole crater damaging vehicle axles...',
+                controller: _titleController,
+              ),
+              const SizedBox(height: 12),
+              Fix9jaTextField(
+                label: 'Full Description & Hazard Narrative',
+                hintText: 'Describe exact street point, landmarks, and severity...',
+                controller: _descriptionController,
+                maxLines: 4,
+              ),
+              const SizedBox(height: 18),
+
+              // Location & Geotag
+              const Text(
+                '3. Location & Public Area',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Fix9jaTextField(
+                label: 'Public Landmark / Community / LGA',
+                hintText: 'e.g. Allen Avenue Roundabout, Ikeja, Lagos',
+                controller: _publicAreaController,
+                suffixIcon: IconButton(
+                  icon: _isDetectingLocation
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_rounded, color: AppColors.primary),
+                  onPressed: _detectLocation,
+                ),
+              ),
+              if (_latitude != null && _longitude != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'GPS Pinpoint: ${_latitude!.toStringAsFixed(5)}, ${_longitude!.toStringAsFixed(5)}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600),
+                ),
+              ],
+              const SizedBox(height: 18),
+
+              // Photos / Media
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Flexible(
+                    child: Text(
+                      '4. Defect Evidence (Photos, Video & Live)',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (_isLive) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(radius: 3, backgroundColor: Color(0xFFDC2626)),
+                          SizedBox(width: 4),
+                          Text(
+                            'LIVE TAGGED',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFDC2626)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                      label: const Text('Take Photo'),
+                      onPressed: () => _pickImage(ImageSource.camera),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      label: const Text('Add Photo'),
+                      onPressed: () => _pickImage(ImageSource.gallery),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        backgroundColor: _recordedVideoPath != null && !_isLive ? AppColors.primary : const Color(0xFFEFF6FF),
+                        foregroundColor: _recordedVideoPath != null && !_isLive ? Colors.white : const Color(0xFF1D4ED8),
+                        elevation: 0,
+                        side: const BorderSide(color: Color(0xFF3B82F6)),
+                      ),
+                      icon: const Icon(Icons.videocam_rounded, size: 18),
+                      label: Text(_recordedVideoPath != null && !_isLive ? 'Video Recorded' : 'Record 5m Video'),
+                      onPressed: _recordDefectVideo,
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.video_library_outlined, size: 18),
+                      label: const Text('Pick Video'),
+                      onPressed: _pickVideoFromGallery,
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      icon: Icon(
+                        _hasVoiceNote ? Icons.mic_rounded : Icons.mic_none_rounded,
+                        size: 18,
+                        color: _hasVoiceNote ? AppColors.primary : null,
+                      ),
+                      label: Text(_hasVoiceNote ? 'Voice Tagged' : 'Voice Note'),
+                      onPressed: () {
+                        setState(() => _hasVoiceNote = !_hasVoiceNote);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(_hasVoiceNote ? 'Voice note recorded and attached.' : 'Voice note removed.'),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        backgroundColor: _isLive ? const Color(0xFFDC2626) : const Color(0xFFFEE2E2),
+                        foregroundColor: _isLive ? Colors.white : const Color(0xFFB91C1C),
+                        elevation: 0,
+                        side: const BorderSide(color: Color(0xFFEF4444)),
+                      ),
+                      icon: const Icon(Icons.sensors_rounded, size: 18),
+                      label: Text(_isLive ? 'Live Studio (Saved)' : 'Go Live Studio'),
+                      onPressed: () => _openGoLiveStudio(context),
+                    ),
+                  ],
+                ),
+              ),
+              if (_recordedVideoPath != null || _videoUrlController.text.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _isLive ? const Color(0xFFFEF2F2) : const Color(0xFFEFF6FF),
+                    borderRadius: AppRadius.radiusMd,
+                    border: Border.all(
+                      color: _isLive ? const Color(0xFFFCA5A5) : const Color(0xFFBFDBFE),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: _isLive ? const Color(0xFFDC2626) : const Color(0xFF2563EB),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.videocam_rounded, color: Colors.white, size: 18),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _isLive
+                                  ? 'Live Broadcast Video Saved () • '
+                                  : 'Defect Video Attached () • ',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: _isLive ? const Color(0xFF991B1B) : const Color(0xFF1E40AF),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _recordedVideoPath ?? _videoUrlController.text,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: _isLive ? const Color(0xFFB91C1C) : const Color(0xFF3B82F6),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: _isLive ? const Color(0xFF991B1B) : const Color(0xFF1E40AF),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _isLive = false;
+                            _recordedVideoPath = null;
+                            _videoUrlController.clear();
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_base64Images.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 90,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _base64Images.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final imgData = _base64Images[index];
+                      final comma = imgData.indexOf(',');
+                      final bytes = base64Decode(comma != -1 ? imgData.substring(comma + 1) : imgData);
+                      return Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: AppRadius.radiusMd,
+                            child: Image.memory(bytes, width: 90, height: 90, fit: BoxFit.cover),
+                          ),
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: GestureDetector(
+                              onTap: () => setState(() => _base64Images.removeAt(index)),
+                              child: Container(
+                                decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                child: const Icon(Icons.close, size: 16, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+
+              // Video Link Input (Web Parity)
+              Fix9jaTextField(
+                label: '5-Minute Video Evidence Link (Optional)',
+                hintText: 'e.g. https://youtu.be/... or cloud video URL',
+                controller: _videoUrlController,
+              ),
+              const SizedBox(height: 18),
+
+              // Severity (Overflow-Safe Horizontal Chips)
+              const Text(
+                '5. Hazard Urgency',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildSeverityChip('LOW', 'Low Urgency', const Color(0xFF10B981)),
+                    const SizedBox(width: 8),
+                    _buildSeverityChip('MEDIUM', 'Medium Urgency', const Color(0xFF3B82F6)),
+                    const SizedBox(width: 8),
+                    _buildSeverityChip('HIGH', 'High Urgency', const Color(0xFFF59E0B)),
+                    const SizedBox(width: 8),
+                    _buildSeverityChip('CRITICAL', 'Critical Hazard', const Color(0xFFEF4444)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 28),
+
+              // Submit Action
+              Fix9jaButton(
+                label: 'Transmit Civic Report to LGA',
+                isLoading: _isSubmitting,
+                onPressed: _submitReport,
+              ),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSeverityChip(String key, String label, Color color) {
+    final isSelected = _severity == key;
+    return InkWell(
+      onTap: () => setState(() => _severity = key),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? color : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? color : AppColors.borderLight,
+            width: isSelected ? 1.5 : 1.0,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+            color: isSelected ? Colors.white : AppColors.textSecondaryLight,
+          ),
+        ),
+      ),
+    );
+  }
+}

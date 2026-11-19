@@ -12,6 +12,7 @@ import {
   addPublicResponse,
   addReportComment,
   getReportComments,
+  deleteReportComment,
   toggleReportReaction,
   getLiveBroadcastAlerts,
   joinLiveRoom,
@@ -342,6 +343,27 @@ router.post('/:id/comments', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Post comment error:', err);
     return res.status(500).json({ error: 'Internal server error while posting comment' });
+  }
+});
+
+// 3c-2. Delete a comment on a report (Owner or Staff/Admin)
+router.delete('/:id/comments/:commentId', authenticateJwt, async (req: Request, res: Response) => {
+  try {
+    const { id, commentId } = req.params;
+    const authUser = (req as any).user;
+    await deleteReportComment(commentId, authUser?.userId, authUser?.role);
+    const comments = await getReportComments(id);
+    return res.json({
+      message: 'Comment deleted successfully',
+      comments,
+      commentsCount: comments.length
+    });
+  } catch (err: any) {
+    if (err.message?.includes('Unauthorized')) {
+      return res.status(403).json({ error: 'You are not authorized to delete this comment' });
+    }
+    console.error('Delete comment error:', err);
+    return res.status(500).json({ error: 'Failed to delete comment' });
   }
 });
 

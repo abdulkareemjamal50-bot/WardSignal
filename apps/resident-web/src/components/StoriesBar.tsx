@@ -1,82 +1,152 @@
-import React, { useState, useEffect } from 'react';
-import { Icon, IconName } from './Icon';
-import { StoryItem, StoryViewerModal } from './StoryViewerModal';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Icon } from './Icon';
+import {
+  StoryItem,
+  StorySlide,
+  UserStoryGroup,
+  StoryViewerModal,
+} from './StoryViewerModal';
 import { CreateStoryModal } from './CreateStoryModal';
 
-const INITIAL_DEFAULT_STORIES: StoryItem[] = [
-  {
-    id: 'story-civic-1',
-    userName: 'Chidi Okonkwo',
-    location: 'Surulere, Lagos',
-    text: 'Drainage desilting started on Ogunlana Drive this morning! Big relief for the rainy season.',
-    bgGradient: 'from-emerald-600 via-[#008751] to-teal-950',
-    createdAt: '25m ago',
-  },
-  {
-    id: 'story-civic-2',
-    userName: 'Folake Adeyemi',
-    location: 'Ikeja GRA',
-    mediaUrl: '/images/fixed-road.jpg',
-    text: 'Pothole patch completed on Isaac John street. Traffic flowing smoothly now!',
-    createdAt: '1h ago',
-  },
-  {
-    id: 'story-civic-3',
-    userName: 'Babajide S.',
-    location: 'Admiralty Way, Lekki',
-    text: 'New solar streetlights installed on Admiralty Way. Safe movement at night!',
-    bgGradient: 'from-indigo-600 via-purple-700 to-slate-900',
-    createdAt: '3h ago',
-  },
-];
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+export function parseStoryTimestamp(val: any): number {
+  if (typeof val === 'number' && !isNaN(val)) return val;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    if (!isNaN(parsed)) return parsed;
+    if (val.toLowerCase().includes('just now')) return Date.now() - 30 * 1000;
+    const minMatch = val.match(/(\d+)\s*m/);
+    if (minMatch) return Date.now() - parseInt(minMatch[1], 10) * 60 * 1000;
+    const hourMatch = val.match(/(\d+)\s*h/);
+    if (hourMatch) return Date.now() - parseInt(hourMatch[1], 10) * 3600 * 1000;
+  }
+  return Date.now() - 60 * 1000;
+}
+
+export const getInitialSeedStories = (): StoryItem[] => {
+  const now = Date.now();
+  return [
+    {
+      id: 'story-civic-1',
+      userId: 'seed-chidi',
+      userName: 'Chidi Okonkwo',
+      location: 'Independence Layout, Enugu',
+      text: 'Drainage culvert desilting completed along the avenue this morning! Big relief for the rainy season.',
+      bgGradient: 'from-emerald-600 via-[#008751] to-teal-950',
+      createdAt: now - 35 * 60 * 1000,
+    },
+    {
+      id: 'story-civic-2',
+      userId: 'seed-folake',
+      userName: 'Folake Adeyemi',
+      location: 'Bodija, Ibadan, Oyo',
+      mediaUrl: '/images/fixed-road.jpg',
+      mediaType: 'image',
+      text: 'Pothole patch completed on the market access road. Traffic flowing smoothly now!',
+      createdAt: now - 2 * 60 * 60 * 1000,
+    },
+    {
+      id: 'story-civic-3',
+      userId: 'seed-babajide',
+      userName: 'Babajide S.',
+      location: 'Wuse 2, Abuja (FCT)',
+      text: 'New solar streetlights powered along the junction. Night movement is much safer!',
+      bgGradient: 'from-indigo-600 via-purple-700 to-slate-900',
+      createdAt: now - 5 * 60 * 60 * 1000,
+    },
+    {
+      id: 'story-civic-4',
+      userId: 'seed-amina',
+      userName: 'Amina Bello',
+      location: 'Kano Municipal, Kano',
+      text: 'Sanitation dump cleared early by state environmental taskforce. Clean streets for our market!',
+      bgGradient: 'from-amber-500 via-orange-600 to-red-700',
+      createdAt: now - 8 * 60 * 60 * 1000,
+    },
+    {
+      id: 'story-civic-5',
+      userId: 'seed-tamuno',
+      userName: 'Tamuno Briggs',
+      location: 'Trans-Amadi, Port Harcourt',
+      mediaUrl: '/images/drainage.jpg',
+      mediaType: 'image',
+      text: 'Drainage dredging actively underway to protect industrial corridor from flash floods.',
+      createdAt: now - 11 * 60 * 60 * 1000,
+    },
+  ];
+};
 
 interface StoriesBarProps {
   currentUser: any;
   liveReports: any[];
   onOpenLiveModal: (report: any) => void;
-  categories: {
-    id: string;
-    label: string;
-    icon: IconName;
-    image: string;
-    match: string;
-  }[];
-  selectedCategory: string;
-  onSelectCategory: (id: string) => void;
+  // External control from post avatar clicks
+  externalViewerIndex?: number | null;
+  onCloseExternalViewer?: () => void;
+  onStoriesUpdated?: (stories: StoryItem[], userGroups: UserStoryGroup[]) => void;
 }
 
 export const StoriesBar: React.FC<StoriesBarProps> = ({
   currentUser,
   liveReports,
   onOpenLiveModal,
-  categories,
-  selectedCategory,
-  onSelectCategory,
+  externalViewerIndex,
+  onCloseExternalViewer,
+  onStoriesUpdated,
 }) => {
-  const [stories, setStories] = useState<StoryItem[]>([]);
-  const [activeStoryIndex, setActiveStoryIndex] = useState<number | null>(null);
+  // Initialize with seed stories immediately so circles never render empty
+  const [stories, setStories] = useState<StoryItem[]>(getInitialSeedStories);
+  const [activeGroupIndex, setActiveGroupIndex] = useState<number | null>(null);
   const [isCreatingStory, setIsCreatingStory] = useState(false);
 
+  // Sync external viewer trigger (e.g. when user clicks on a post profile avatar)
   useEffect(() => {
+    if (typeof externalViewerIndex === 'number' && externalViewerIndex >= 0) {
+      setActiveGroupIndex(externalViewerIndex);
+    }
+  }, [externalViewerIndex]);
+
+  // Load saved stories from localStorage and merge with fresh seed stories
+  useEffect(() => {
+    const seedStories = getInitialSeedStories();
     try {
       const saved = localStorage.getItem('fix9ja_stories');
       if (saved) {
-        const parsed = JSON.parse(saved);
+        const parsed: StoryItem[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setStories(parsed);
+          const freshUserStories = parsed.filter((item) => {
+            if (item.id.startsWith('story-civic-')) return false;
+            const ts = parseStoryTimestamp(item.createdAt);
+            return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
+          });
+
+          const combined = [...freshUserStories, ...seedStories];
+          setStories(combined);
+          localStorage.setItem('fix9ja_stories', JSON.stringify(combined));
           return;
         }
       }
     } catch (e) {
       console.warn('Failed to parse saved stories', e);
     }
-    setStories(INITIAL_DEFAULT_STORIES);
+
+    setStories(seedStories);
+    try {
+      localStorage.setItem('fix9ja_stories', JSON.stringify(seedStories));
+    } catch {}
   }, []);
 
   const saveStories = (newStories: StoryItem[]) => {
-    setStories(newStories);
+    const fresh = newStories.filter((item) => {
+      if (item.id.startsWith('story-civic-')) return true;
+      const ts = parseStoryTimestamp(item.createdAt);
+      return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
+    });
+
+    setStories(fresh);
     try {
-      localStorage.setItem('fix9ja_stories', JSON.stringify(newStories));
+      localStorage.setItem('fix9ja_stories', JSON.stringify(fresh));
     } catch (e) {
       console.warn('Failed to save stories to localStorage', e);
     }
@@ -85,26 +155,112 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
   const handleCreateStory = (story: StoryItem) => {
     const updated = [story, ...stories];
     saveStories(updated);
-    setActiveStoryIndex(0); // View the newly posted story right away!
+
+    setTimeout(() => {
+      setActiveGroupIndex(0);
+    }, 50);
   };
 
-  const handleDeleteStory = (storyId: string) => {
-    const updated = stories.filter((s) => s.id !== storyId);
+  const handleDeleteSlide = (slideId: string) => {
+    const updated = stories.filter((s) => s.id !== slideId);
     saveStories(updated);
   };
 
+  // Group active unexpired stories by user account
+  const userGroups: UserStoryGroup[] = useMemo(() => {
+    const fresh = stories.filter((s) => {
+      if (s.id.startsWith('story-civic-')) return true;
+      const ts = parseStoryTimestamp(s.createdAt);
+      return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
+    });
+
+    const groupMap = new Map<string, UserStoryGroup>();
+
+    for (const item of fresh) {
+      const key = item.userId
+        ? `user-${item.userId}`
+        : `name-${item.userName.toLowerCase().trim()}`;
+
+      const slide: StorySlide = {
+        id: item.id,
+        mediaUrl: item.mediaUrl,
+        mediaType: item.mediaType,
+        text: item.text,
+        bgGradient: item.bgGradient,
+        location: item.location,
+        createdAt: parseStoryTimestamp(item.createdAt),
+      };
+
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          userId: item.userId,
+          userName: item.userName,
+          userAvatar: item.userAvatar,
+          slides: [slide],
+          latestTimestamp: slide.createdAt,
+        });
+      } else {
+        const group = groupMap.get(key)!;
+        group.slides.push(slide);
+        if (slide.createdAt > group.latestTimestamp) {
+          group.latestTimestamp = slide.createdAt;
+          if (item.userAvatar) group.userAvatar = item.userAvatar;
+          if (item.userName) group.userName = item.userName;
+        }
+      }
+    }
+
+    groupMap.forEach((group) => {
+      group.slides.sort((a, b) => a.createdAt - b.createdAt);
+    });
+
+    return Array.from(groupMap.values()).sort(
+      (a, b) => b.latestTimestamp - a.latestTimestamp
+    );
+  }, [stories]);
+
+  // Inform parent of stories & userGroups for matching with feed post avatars
+  useEffect(() => {
+    onStoriesUpdated?.(stories, userGroups);
+  }, [stories, userGroups, onStoriesUpdated]);
+
+  const myGroupIndex = userGroups.findIndex(
+    (g) =>
+      (currentUser?.id && g.userId === currentUser.id) ||
+      (currentUser?.name && g.userName === currentUser.name)
+  );
+  const myGroup = myGroupIndex >= 0 ? userGroups[myGroupIndex] : null;
+
+  const handleCloseViewer = () => {
+    setActiveGroupIndex(null);
+    onCloseExternalViewer?.();
+  };
+
   return (
-    <div className="bg-white border border-slate-200/90 rounded-3xl p-4 shadow-2xs">
-      <div className="flex items-center space-x-4 sm:space-x-5 overflow-x-auto pb-1 scrollbar-none">
-        {/* 1. Add Story / Your Status Button (Instagram/Facebook Style) */}
-        <button
-          type="button"
-          onClick={() => setIsCreatingStory(true)}
-          className="flex flex-col items-center space-y-1.5 shrink-0 group focus:outline-none"
-          title="Post a story or status update"
-        >
+    <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4.5 shadow-2xs">
+      <div
+        className="flex items-center space-x-3.5 sm:space-x-5 overflow-x-auto pb-1 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden select-none"
+        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+      >
+        {/* 1. Add Status / Your Story Circle */}
+        <div className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group">
           <div className="relative p-0.5 rounded-full transition-transform group-hover:scale-105">
-            <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-slate-200 bg-slate-100 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                if (myGroup) {
+                  setActiveGroupIndex(myGroupIndex);
+                } else {
+                  setIsCreatingStory(true);
+                }
+              }}
+              className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 ${
+                myGroup
+                  ? 'border-[#008751] ring-2 ring-[#008751]/30'
+                  : 'border-slate-200'
+              } bg-slate-100 flex items-center justify-center focus:outline-none cursor-pointer`}
+              title={myGroup ? `View your active status (${myGroup.slides.length} slides)` : 'Post a status update'}
+            >
               {currentUser?.avatar ? (
                 <img
                   src={currentUser.avatar}
@@ -112,148 +268,153 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-slate-200 text-slate-700 font-bold text-sm">
-                  {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : <Icon name="user" className="w-6 h-6 text-slate-400" />}
+                <div className="w-full h-full flex items-center justify-center bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm">
+                  {currentUser?.name ? (
+                    currentUser.name.charAt(0).toUpperCase()
+                  ) : (
+                    <Icon name="user" className="w-5 h-5 sm:w-6 sm:h-6 text-slate-400" />
+                  )}
                 </div>
               )}
-            </div>
-            {/* Green Plus Pill on Avatar */}
-            <div className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#008751] border-2 border-white flex items-center justify-center text-white shadow-xs">
+            </button>
+
+            {/* Quick "+ Add" Button Overlay */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsCreatingStory(true);
+              }}
+              className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#008751] hover:bg-emerald-700 border-2 border-white flex items-center justify-center text-white shadow-xs focus:outline-none transition-transform active:scale-95 cursor-pointer"
+              title="Add new status update"
+            >
               <Icon name="plus" className="w-3 h-3" strokeWidth={3} />
-            </div>
+            </button>
           </div>
-          <span className="text-xs font-bold text-slate-800 tracking-tight">Add Status</span>
-        </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (myGroup) {
+                setActiveGroupIndex(myGroupIndex);
+              } else {
+                setIsCreatingStory(true);
+              }
+            }}
+            className="text-[11px] sm:text-xs font-bold text-slate-800 tracking-tight hover:text-[#008751] transition-colors cursor-pointer"
+          >
+            {myGroup ? `You (${myGroup.slides.length})` : 'Add Status'}
+          </button>
+        </div>
 
         {/* 2. Active Instagram Live Broadcast Circle (if live stream is active) */}
         {liveReports.length > 0 && (
           <button
             type="button"
             onClick={() => onOpenLiveModal(liveReports[0])}
-            className="flex flex-col items-center space-y-1.5 shrink-0 group focus:outline-none"
+            className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group focus:outline-none cursor-pointer"
             title="Tap to join live incident room"
           >
             <div className="p-0.5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-600 to-red-600 ring-2 ring-red-500/40 animate-pulse transition-transform group-hover:scale-105">
-              <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
+              <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
                 <img
                   src={liveReports[0].coverImage || '/images/awolowo-crater.jpg'}
                   alt="Live Incident Stream"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-red-900/30 flex items-center justify-center">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping absolute" />
-                  <Icon name="radio" className="w-5 h-5 text-white drop-shadow relative" />
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping absolute" />
+                  <Icon name="radio" className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow relative" />
                 </div>
-                <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
+                <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[7px] sm:text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
                   LIVE
                 </div>
               </div>
             </div>
-            <span className="text-xs font-bold text-red-600 tracking-tight flex items-center space-x-1">
+            <span className="text-[11px] sm:text-xs font-bold text-red-600 tracking-tight flex items-center space-x-1">
               <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
               <span>Live Now</span>
             </span>
           </button>
         )}
 
-        {/* 3. Community Stories List (Clickable Gradient Rings) */}
-        {stories.map((story, index) => {
+        {/* 3. Community Residents Status Rings (One Ring per User Account) */}
+        {userGroups.map((group, index) => {
+          if (myGroup && index === myGroupIndex) {
+            return null;
+          }
+
+          const latestSlide = group.slides[group.slides.length - 1];
+          const hasMultiple = group.slides.length > 1;
+
           return (
             <button
-              key={story.id}
+              key={group.userId || group.userName}
               type="button"
-              onClick={() => setActiveStoryIndex(index)}
-              className="flex flex-col items-center space-y-1.5 shrink-0 group focus:outline-none"
-              title={`View ${story.userName}'s status`}
+              onClick={() => setActiveGroupIndex(index)}
+              className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group focus:outline-none cursor-pointer"
+              title={`${group.userName}: ${group.slides.length} status update${hasMultiple ? 's' : ''} (Disappears after 24h)`}
             >
-              <div className="p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-500 to-amber-400 ring-2 ring-[#008751]/20 transition-transform group-hover:scale-105">
-                <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-white bg-slate-900 flex items-center justify-center">
-                  {story.mediaUrl ? (
-                    <img
-                      src={story.mediaUrl}
-                      alt={story.userName}
-                      className="w-full h-full object-cover"
-                    />
+              <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-500 to-amber-400 ring-2 ring-[#008751]/25 transition-transform group-hover:scale-105">
+                <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-900 flex items-center justify-center">
+                  {latestSlide.mediaUrl ? (
+                    latestSlide.mediaType === 'video' ? (
+                      <video
+                        src={latestSlide.mediaUrl}
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={latestSlide.mediaUrl}
+                        alt={group.userName}
+                        className="w-full h-full object-cover"
+                      />
+                    )
                   ) : (
                     <div
-                      className={`w-full h-full flex items-center justify-center p-1.5 bg-gradient-to-br ${
-                        story.bgGradient || 'from-emerald-700 to-slate-900'
-                      }`}
+                      className="w-full h-full flex items-center justify-center p-1.5 bg-gradient-to-br from-emerald-600 via-[#008751] to-teal-950"
                     >
-                      <span className="text-[10px] text-white font-extrabold line-clamp-2 text-center leading-tight">
-                        {story.text}
+                      <span className="text-[9px] sm:text-[10px] text-white font-extrabold line-clamp-2 text-center leading-tight">
+                        {latestSlide.text}
                       </span>
                     </div>
                   )}
                 </div>
-              </div>
-              <span className="text-xs font-medium text-slate-700 tracking-tight max-w-[70px] truncate text-center">
-                {story.userName.split(' ')[0]}
-              </span>
-            </button>
-          );
-        })}
 
-        {/* Divider between stories and category filters */}
-        <div className="h-12 w-px bg-slate-200 shrink-0 self-center" />
-
-        {/* 4. Category Feed Filters */}
-        {categories.map((cat) => {
-          const active = selectedCategory === cat.id;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => onSelectCategory(cat.id)}
-              className="flex flex-col items-center space-y-1.5 shrink-0 group focus:outline-none"
-            >
-              <div
-                className={`p-0.5 rounded-full transition-transform group-hover:scale-105 ${
-                  active
-                    ? 'bg-gradient-to-tr from-[#008751] via-emerald-500 to-teal-400 ring-2 ring-[#008751]/30'
-                    : 'bg-slate-200 group-hover:bg-slate-300'
-                }`}
-              >
-                <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-white bg-slate-900">
-                  <img
-                    src={cat.image}
-                    alt={cat.label}
-                    className="w-full h-full object-cover opacity-80 group-hover:opacity-95 transition-opacity"
-                  />
-                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                    <Icon name={cat.icon} className="w-5 h-5 text-white drop-shadow" strokeWidth={2} />
+                {hasMultiple && (
+                  <div className="absolute top-0 right-0 w-4 h-4 rounded-full bg-slate-900 text-white text-[8px] sm:text-[9px] font-black border border-white flex items-center justify-center shadow-xs">
+                    {group.slides.length}
                   </div>
-                </div>
+                )}
               </div>
-              <span
-                className={`text-xs tracking-tight ${
-                  active ? 'font-bold text-[#008751]' : 'font-medium text-slate-600'
-                }`}
-              >
-                {cat.label}
+
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-700 truncate max-w-[70px] sm:max-w-[78px] tracking-tight">
+                {group.userName.split(' ')[0]}
               </span>
             </button>
           );
         })}
       </div>
 
-      {/* Story Viewer Modal */}
-      {activeStoryIndex !== null && (
-        <StoryViewerModal
-          stories={stories}
-          initialIndex={activeStoryIndex}
-          currentUser={currentUser}
-          onClose={() => setActiveStoryIndex(null)}
-          onDeleteStory={handleDeleteStory}
-        />
-      )}
-
-      {/* Create Story Modal */}
+      {/* Story Creator Popup */}
       {isCreatingStory && (
         <CreateStoryModal
           currentUser={currentUser}
           onClose={() => setIsCreatingStory(false)}
           onCreateStory={handleCreateStory}
+        />
+      )}
+
+      {/* Full-Screen Instagram / Facebook / WhatsApp Story Viewer */}
+      {activeGroupIndex !== null && (
+        <StoryViewerModal
+          groups={userGroups}
+          initialGroupIndex={activeGroupIndex}
+          currentUser={currentUser}
+          onClose={handleCloseViewer}
+          onDeleteSlide={handleDeleteSlide}
         />
       )}
     </div>

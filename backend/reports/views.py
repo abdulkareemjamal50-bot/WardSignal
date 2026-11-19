@@ -1,0 +1,1085 @@
+import time
+import uuid
+import json
+import os
+import base64
+import subprocess
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from django.db.models import Count, Q
+from django.conf import settings
+from .models import (
+    Department, Category, Report, GeoLocation, ReportImage,
+    ReportStatusHistory, InternalNote, PublicResponse, ReportComment, ReportReaction
+)
+from core.models import User, StaffProfile, AuditLog
+from core.permissions import IsAuthenticatedCustom, IsStaffOrAdmin, IsAdminUserRole
+from core.authentication import WardSignalJWTAuthentication
+from core.views import notify_users
+
+# In-memory live room registries (same as Express backend)
+LIVE_ROOM_VIEWERS = {}
+LIVE_ROOM_FRAMES = {}
+
+
+def resolve_media_url(url, request=None):
+    if not url or not isinstance(url, str):
+        return url
+    trimmed = url.strip()
+    if trimmed.startswith('/media/'):
+        if request is not None:
+            try:
+                return f"{request.scheme}://{request.get_host()}{trimmed}"
+            except Exception:
+                pass
+        return f"http://localhost:8000{trimmed}"
+    return trimmed
+
+
+def persist_video_and_extract_poster(report_id, raw_video_url, existing_images):
+    """
+    Saves base64 data:video/... payloads to backend/media/videos/ as universal H.264 MP4
+    and automatically extracts a JPEG poster frame if no cover image was supplied.
+    """
+    images_out = list(existing_images) if isinstance(existing_images, list) else []
+    if not raw_video_url or not isinstance(raw_video_url, str):
+        return None, images_out
+
+    trimmed = raw_video_url.strip()
+    videos_dir = os.path.join(settings.MEDIA_ROOT, 'videos')
+    os.makedirs(videos_dir, exist_ok=True)
+
+    if trimmed.startswith('data:video/'):
+        try:
+            header, b64_data = trimmed.split(',', 1)
+            raw_bytes = base64.b64decode(b64_data)
+            is_webm = 'webm' in header.lower()
+            ext = 'webm' if is_webm else 'mp4'
+            raw_filename = f"raw_{report_id}.{ext}"
+            raw_filepath = os.path.join(videos_dir, raw_filename)
+            with open(raw_filepath, 'wb') as f:
+                f.write(raw_bytes)
+
+            final_filename = f"live_{report_id}.mp4"
+            final_filepath = os.path.join(videos_dir, final_filename)
+
+            try:
+                import imageio_ffmpeg
+                ff = imageio_ffmpeg.get_ffmpeg_exe()
+                if is_webm:
+                    subprocess.run(
+                        [
+                            ff, '-y', '-i', raw_filepath,
+                            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '24',
+                            '-c:a', 'aac', '-movflags', '+faststart',
+                            final_filepath
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=35
+                    )
+                    try:
+                        os.remove(raw_filepath)
+                    except OSError:
+                        pass
+                else:
+                    os.replace(raw_filepath, final_filepath)
+
+                if not images_out and os.path.exists(final_filepath):
+                    poster_filename = f"poster_{report_id}.jpg"
+                    poster_filepath = os.path.join(videos_dir, poster_filename)
+                    subprocess.run(
+                        [
+                            ff, '-y', '-ss', '0.2', '-i', final_filepath,
+                            '-frames:v', '1', '-q:v', '3',
+                            poster_filepath
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=15
+                    )
+                    if os.path.exists(poster_filepath) and os.path.getsize(poster_filepath) > 0:
+                        images_out.append(f"/media/videos/{poster_filename}")
+            except Exception as e:
+                print(f"FFmpeg video processing fallback: {e}")
+                if not os.path.exists(final_filepath) and os.path.exists(raw_filepath):
+                    os.replace(raw_filepath, final_filepath)
+
+            if os.path.exists(final_filepath):
+                return f"/media/videos/{final_filename}", images_out
+        except Exception as e:
+            print(f"Error decoding uploaded video: {e}")
+
+    return trimmed, images_out
+
+
+def get_optional_auth_user(request):
+    try:
+        authenticator = WardSignalJWTAuthentication()
+        auth_res = authenticator.authenticate(request)
+        if auth_res:
+            return auth_res[0]
+    except Exception:
+        pass
+    return None
+
+def log_audit_event(user_id, action, target_id=None, payload=None):
+    try:
+        AuditLog.objects.create(
+            user_id=user_id if user_id and User.objects.filter(id=user_id).exists() else None,
+            action=action,
+            target_id=str(target_id) if target_id else None,
+            payload=payload if isinstance(payload, str) else json.dumps(payload) if payload else None
+        )
+    except Exception as e:
+        print(f"Error logging audit: {e}")
+
+def serialize_report(report, is_detail=False, request=None):
+    loc = getattr(report, 'location', None)
+    latitude = loc.latitude if loc else None
+    longitude = loc.longitude if loc else None
+    public_area = loc.public_area if loc else None
+
+    images_qs = report.images.all()
+    images_list = [{'id': str(img.id), 'url': resolve_media_url(img.url, request), 'reportId': str(report.id)} for img in images_qs]
+    image_urls = [resolve_media_url(img.url, request) for img in images_qs]
+    cover_image = image_urls[0] if image_urls else None
+
+    comments_qs = report.comments.all().order_by('created_at')
+    comments_list = [
+        {
+            'id': str(c.id),
+            'reportId': str(report.id),
+            'userId': str(c.user_id) if c.user_id else None,
+            'userName': c.user_name,
+            'userAvatar': c.user_avatar,
+            'content': c.content,
+            'createdAt': c.created_at.isoformat() if c.created_at else None
+        }
+        for c in comments_qs
+    ]
+
+    reaction_counts = {}
+    rx_qs = report.reactions.values('reaction_type').annotate(count=Count('id'))
+    total_reactions = 0
+    for rx in rx_qs:
+        reaction_counts[rx['reaction_type']] = rx['count']
+        total_reactions += rx['count']
+
+    support_count = AuditLog.objects.filter(target_id=str(report.id), action='REPORT_SUPPORTED').count()
+
+    staff_profile = report.assigned_staff
+    staff_user = staff_profile.user if staff_profile else None
+
+    data = {
+        'id': str(report.id),
+        'title': report.title,
+        'description': report.description,
+        'severity': report.severity,
+        'status': report.status,
+        'createdAt': report.created_at.isoformat() if report.created_at else None,
+        'updatedAt': report.updated_at.isoformat() if report.updated_at else None,
+        'created_at': report.created_at.isoformat() if report.created_at else None,
+        'updated_at': report.updated_at.isoformat() if report.updated_at else None,
+        'reporterId': str(report.reporter_id),
+        'categoryId': str(report.category_id),
+        'departmentId': str(report.department_id) if report.department_id else None,
+        'assignedStaffId': str(report.assigned_staff_id) if report.assigned_staff_id else None,
+        'videoUrl': resolve_media_url(report.video_url, request),
+        'audioUrl': resolve_media_url(report.audio_url, request),
+        'isLive': 1 if report.is_live else 0,
+        'categoryName': report.category.name if report.category else None,
+        'departmentName': report.department.name if report.department else None,
+        'reporterName': report.reporter.name if report.reporter else None,
+        'reporterEmail': report.reporter.email if report.reporter else None,
+        'reporterAvatar': report.reporter.avatar if report.reporter else None,
+        'assignedStaffUserId': str(staff_user.id) if staff_user else None,
+        'assignedStaffPosition': staff_profile.position if staff_profile else None,
+        'assignedStaffName': staff_user.name if staff_user else None,
+        'assignedStaffEmail': staff_user.email if staff_user else None,
+        'latitude': latitude,
+        'longitude': longitude,
+        'publicArea': public_area,
+        'coverImage': cover_image,
+        'images': images_list,
+        'imageUrls': image_urls,
+        'comments': comments_list,
+        'commentsCount': len(comments_list),
+        'reactions': reaction_counts,
+        'reactionsCount': total_reactions,
+        'supportCount': support_count,
+        'history': [
+            {
+                'id': str(h.id),
+                'status': h.status,
+                'changedById': str(h.changed_by_id),
+                'changedByName': h.changed_by.name if h.changed_by else None,
+                'changedByRole': h.changed_by.role if h.changed_by else None,
+                'note': h.note,
+                'timestamp': h.timestamp.isoformat() if h.timestamp else None,
+                'reportId': str(report.id)
+            }
+            for h in report.history.all().order_by('timestamp')
+        ],
+        'publicResponses': [
+            {
+                'id': str(pr.id),
+                'content': pr.content,
+                'authorId': str(pr.author_id),
+                'authorName': pr.author.name if pr.author else None,
+                'authorRole': pr.author.role if pr.author else None,
+                'createdAt': pr.created_at.isoformat() if pr.created_at else None,
+                'reportId': str(report.id)
+            }
+            for pr in report.public_responses.all().order_by('created_at')
+        ],
+        'internalNotes': [
+            {
+                'id': str(n.id),
+                'content': n.content,
+                'authorId': str(n.author_id),
+                'authorName': n.author.name if n.author else None,
+                'authorRole': n.author.role if n.author else None,
+                'createdAt': n.created_at.isoformat() if n.created_at else None,
+                'reportId': str(report.id)
+            }
+            for n in report.internal_notes.all().order_by('created_at')
+        ]
+    }
+
+    if is_detail:
+        data['location'] = {
+            'id': str(loc.id) if loc else None,
+            'latitude': latitude,
+            'longitude': longitude,
+            'publicArea': public_area,
+            'reportId': str(report.id)
+        } if loc else None
+
+    return data
+
+class ReportListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [IsAuthenticatedCustom()]
+        return [AllowAny()]
+
+    def get(self, request):
+        reporter_id = request.query_params.get('reporterId')
+        status_param = request.query_params.get('status')
+        category_id = request.query_params.get('categoryId')
+        department_id = request.query_params.get('departmentId')
+        search = request.query_params.get('search')
+        limit = int(request.query_params.get('limit', 50))
+        offset = int(request.query_params.get('offset', 0))
+
+        qs = Report.objects.select_related(
+            'category', 'department', 'reporter', 'assigned_staff', 'assigned_staff__user', 'location'
+        ).prefetch_related(
+            'images', 'comments', 'reactions',
+            'history', 'history__changed_by',
+            'public_responses', 'public_responses__author',
+            'internal_notes', 'internal_notes__author',
+        )
+
+        if reporter_id:
+            qs = qs.filter(reporter_id=reporter_id)
+        if status_param:
+            qs = qs.filter(status=status_param)
+        if category_id:
+            cat_obj = Category.objects.filter(id=category_id).first()
+            cat_label = (cat_obj.name if cat_obj else category_id).lower()
+            keyword = ''
+            if 'waste' in cat_label or 'sanitation' in cat_label:
+                keyword = 'Waste'
+            elif 'road' in cat_label or 'pothole' in cat_label:
+                keyword = 'Road'
+            elif 'drain' in cat_label or 'flood' in cat_label:
+                keyword = 'Drain'
+            elif 'light' in cat_label or 'power' in cat_label or 'signal' in cat_label:
+                keyword = 'Light'
+            elif 'water' in cat_label or 'pipe' in cat_label:
+                keyword = 'Water'
+            elif 'public' in cat_label or 'park' in cat_label:
+                keyword = 'Public'
+
+            if keyword:
+                qs = qs.filter(Q(category_id=cat_obj.id if cat_obj else category_id) | Q(category__name__icontains=keyword))
+            else:
+                qs = qs.filter(category_id=category_id)
+
+        if department_id:
+            qs = qs.filter(department_id=department_id)
+        if search:
+            qs = qs.filter(
+                Q(title__icontains=search) |
+                Q(description__icontains=search) |
+                Q(location__public_area__icontains=search)
+            )
+
+        total = qs.count()
+        reports = qs.order_by('-created_at')[offset:offset + limit]
+
+        items = [serialize_report(r, is_detail=False, request=request) for r in reports]
+        return Response({'items': items, 'total': total})
+
+    def post(self, request):
+        data = request.data
+        title = data.get('title')
+        description = data.get('description')
+        severity = data.get('severity')
+        category_id = data.get('categoryId')
+        latitude = data.get('latitude')
+        longitude = data.get('longitude')
+        public_area = data.get('publicArea')
+        images = data.get('images', [])
+        video_url = data.get('videoUrl')
+        audio_url = data.get('audioUrl')
+        is_live = bool(data.get('isLive'))
+
+        if not title or not isinstance(title, str) or not title.strip():
+            return Response({'error': 'Title is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not description or not isinstance(description, str) or not description.strip():
+            return Response({'error': 'Description is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not category_id:
+            return Response({'error': 'Category is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        valid_severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
+        report_severity = severity if severity in valid_severities else ('CRITICAL' if is_live else 'MEDIUM')
+
+        # Resolve category
+        category = Category.objects.filter(id=category_id).first()
+        if not category:
+            lower = str(category_id).lower()
+            if 'road' in lower or 'pothole' in lower:
+                category = Category.objects.filter(name__icontains='Road').first()
+            elif 'drain' in lower or 'flood' in lower:
+                category = Category.objects.filter(name__icontains='Drain').first()
+            elif 'light' in lower or 'power' in lower:
+                category = Category.objects.filter(name__icontains='Light').first()
+            elif 'waste' in lower or 'trash' in lower:
+                category = Category.objects.filter(name__icontains='Waste').first()
+            elif 'water' in lower or 'pipe' in lower:
+                category = Category.objects.filter(name__icontains='Water').first()
+            if not category:
+                category = Category.objects.first()
+
+        report = Report.objects.create(
+            title=title.strip(),
+            description=description.strip(),
+            severity=report_severity,
+            status='SUBMITTED',
+            reporter=request.user,
+            category=category,
+            video_url=None,
+            audio_url=audio_url.strip() if audio_url and isinstance(audio_url, str) else None,
+            is_live=is_live
+        )
+
+        saved_video_url, final_images = persist_video_and_extract_poster(str(report.id), video_url, images)
+        if saved_video_url:
+            report.video_url = saved_video_url
+            report.save(update_fields=['video_url'])
+
+        lat_val = float(latitude) if latitude is not None and str(latitude).strip() != '' else 9.0765
+        lng_val = float(longitude) if longitude is not None and str(longitude).strip() != '' else 7.3986
+        GeoLocation.objects.create(
+            report=report,
+            latitude=lat_val,
+            longitude=lng_val,
+            public_area=public_area.strip() if public_area else None
+        )
+
+        if isinstance(final_images, list):
+            for img in final_images:
+                if img and isinstance(img, str):
+                    ReportImage.objects.create(report=report, url=img)
+
+        ReportStatusHistory.objects.create(
+            report=report,
+            status='SUBMITTED',
+            changed_by=request.user,
+            note='Citizen community signal submitted on Fix9ja'
+        )
+
+        log_audit_event(
+            request.user.id,
+            'REPORT_CREATED',
+            str(report.id),
+            {'title': report.title, 'categoryId': str(category.id), 'isLive': is_live}
+        )
+
+        # Notify all staff of new incoming report
+        staff_recipients = User.objects.filter(role__in=['STAFF', 'SUPERVISOR', 'MODERATOR'])
+        notify_users(
+            staff_recipients,
+            'NEW_REPORT',
+            f"New Civic Report: {report.title}",
+            f"A new report was submitted in {public_area or 'Nigeria'}. Reference #{str(report.id)[:8]}.",
+            report=report,
+            actor=request.user
+        )
+
+        # Notify reporter of confirmation
+        notify_users(
+            [request.user],
+            'NEW_REPORT',
+            "Report Submitted to Fix9ja",
+            f"Your report '{report.title}' has been registered in the municipal triage queue. Reference #{str(report.id)[:8]}.",
+            report=report
+        )
+
+        full_report = serialize_report(report, is_detail=True, request=request)
+        return Response({
+            'message': 'Report submitted successfully',
+            'reportId': str(report.id),
+            'report': full_report
+        }, status=status.HTTP_201_CREATED)
+
+class ReportDetailDeleteView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'DELETE':
+            return [IsAuthenticatedCustom()]
+        return [AllowAny()]
+
+    def get(self, request, id):
+        try:
+            report = Report.objects.filter(id=id).first()
+        except Exception:
+            report = None
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'report': serialize_report(report, is_detail=True, request=request)})
+
+    def delete(self, request, id):
+        try:
+            report = Report.objects.filter(id=id).first()
+        except Exception:
+            report = None
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        user = request.user
+        is_privileged = user.role in ['ADMIN', 'SUPERADMIN', 'MODERATOR']
+        if not is_privileged and report.reporter_id != user.id:
+            return Response({'error': 'You are not authorized to delete this report'}, status=status.HTTP_403_FORBIDDEN)
+
+        report_id_str = str(report.id)
+        report.delete()
+
+        log_audit_event(user.id, 'REPORT_DELETED', report_id_str, {'deletedBy': str(user.id), 'role': user.role})
+        return Response({'message': 'Report deleted successfully', 'reportId': report_id_str})
+
+class CheckAreaReportsView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        public_area = request.query_params.get('publicArea', '')
+        title = request.query_params.get('title', '')
+        category_id = request.query_params.get('categoryId')
+        lat = request.query_params.get('latitude')
+        lng = request.query_params.get('longitude')
+
+        lat_val = float(lat) if lat else None
+        lng_val = float(lng) if lng else None
+
+        reports = Report.objects.exclude(status='REJECTED').order_by('-created_at')[:100]
+
+        ignore_area = {'the', 'and', 'near', 'opposite', 'street', 'road', 'nigeria', 'community', 'area', 'ward'}
+        area_words = [w for w in ''.join(c if c.isalnum() else ' ' for c in public_area.lower()).split() if len(w) >= 3 and w not in ignore_area]
+        title_words = [w for w in ''.join(c if c.isalnum() else ' ' for c in title.lower()).split() if len(w) >= 4]
+
+        matched = []
+        for rep in reports:
+            loc = getattr(rep, 'location', None)
+            rep_area = (loc.public_area.lower() if loc and loc.public_area else '')
+            rep_title = rep.title.lower()
+
+            gps_near = False
+            if lat_val is not None and lng_val is not None and loc and loc.latitude is not None and loc.longitude is not None:
+                if abs(lat_val - loc.latitude) < 0.016 and abs(lng_val - loc.longitude) < 0.016:
+                    gps_near = True
+
+            direct_area = bool(public_area and rep_area and (public_area.lower() in rep_area or rep_area in public_area.lower()))
+            area_match = any(w in rep_area or w in rep_title for w in area_words) if area_words else False
+            title_match = any(w in rep_title for w in title_words) if title_words else False
+            same_cat = not category_id or str(rep.category_id) == str(category_id)
+
+            if direct_area or gps_near or (area_match and (same_cat or title_match)) or (same_cat and title_match and not area_words):
+                item = serialize_report(rep, is_detail=False, request=request)
+                item['workHasBegun'] = rep.status in ['ASSIGNED', 'IN_PROGRESS']
+                item['isAcknowledged'] = rep.status in ['ACKNOWLEDGED', 'INFO_REQUESTED']
+                item['isResolved'] = rep.status in ['RESOLVED', 'CLOSED']
+
+                if rep.status == 'IN_PROGRESS':
+                    item['workStatusSummary'] = f"Work Has Begun on Site — {item.get('assignedStaffName') or item.get('departmentName') or 'Municipal Crew'} is actively working on repairs."
+                elif rep.status == 'ASSIGNED':
+                    item['workStatusSummary'] = f"Work Assigned & Dispatched — Assigned to {item.get('assignedStaffName') or item.get('departmentName') or 'Field Operations'}."
+                elif item['isAcknowledged']:
+                    item['workStatusSummary'] = "Acknowledged by Agency — Under Engineering Review prior to physical work."
+                elif item['isResolved']:
+                    item['workStatusSummary'] = "Work Completed & Resolved — Repairs verified by municipal team."
+                else:
+                    item['workStatusSummary'] = "Reported & Logged — Awaiting Field Crew Dispatch (Work Not Yet Started)"
+
+                matched.append(item)
+
+        return Response({'similarReports': matched[:6]})
+
+class LiveAlertsView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        live_reports = Report.objects.filter(
+            is_live=True,
+            status__in=['SUBMITTED', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS']
+        ).order_by('-created_at')[:10]
+
+        alerts = [serialize_report(r, is_detail=False, request=request) for r in live_reports]
+        return Response({'alerts': alerts, 'count': len(alerts)})
+
+class LiveJoinView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, id):
+        viewer_name = request.data.get('viewerName')
+        viewer_avatar = request.data.get('viewerAvatar')
+        guest_id = request.data.get('guestId')
+        auth_user = get_optional_auth_user(request)
+
+        viewer_id = guest_id or f"guest-{uuid.uuid4().hex[:6]}"
+        resolved_name = viewer_name.strip() if viewer_name else 'Community Neighbor'
+        resolved_avatar = viewer_avatar
+        resolved_role = 'RESIDENT'
+
+        if auth_user:
+            viewer_id = str(auth_user.id)
+            resolved_role = auth_user.role or 'RESIDENT'
+            resolved_name = auth_user.name or auth_user.email.split('@')[0]
+            resolved_avatar = auth_user.avatar or resolved_avatar
+
+        if id not in LIVE_ROOM_VIEWERS:
+            LIVE_ROOM_VIEWERS[id] = {}
+
+        is_new = viewer_id not in LIVE_ROOM_VIEWERS[id]
+        LIVE_ROOM_VIEWERS[id][viewer_id] = {
+            'id': viewer_id,
+            'name': resolved_name,
+            'avatar': resolved_avatar,
+            'role': resolved_role,
+            'joinedAt': time.time()
+        }
+
+        # Add join notification comment
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        state = self.build_room_state(report, request=request)
+        return Response(state)
+
+    def build_room_state(self, report, request=None):
+        rep_id = str(report.id)
+        room = LIVE_ROOM_VIEWERS.get(rep_id, {})
+        viewers_list = list(room.values())
+        frame_info = LIVE_ROOM_FRAMES.get(rep_id)
+        frame_data = frame_info['frame'] if frame_info and (time.time() - frame_info['time']) < 60 else None
+
+        rep_data = serialize_report(report, is_detail=True, request=request)
+        return {
+            'report': rep_data,
+            'isLive': bool(report.is_live),
+            'viewersCount': len(viewers_list),
+            'viewers': viewers_list,
+            'comments': rep_data.get('comments', []),
+            'reactions': rep_data.get('reactions', {}),
+            'reactionsCount': rep_data.get('reactionsCount', 0),
+            'liveFrame': frame_data
+        }
+
+class LiveStateView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, id):
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        rep_id = str(report.id)
+        room = LIVE_ROOM_VIEWERS.get(rep_id, {})
+        viewers_list = list(room.values())
+        frame_info = LIVE_ROOM_FRAMES.get(rep_id)
+        frame_data = frame_info['frame'] if frame_info and (time.time() - frame_info['time']) < 60 else None
+
+        rep_data = serialize_report(report, is_detail=True, request=request)
+        return Response({
+            'report': rep_data,
+            'isLive': bool(report.is_live),
+            'viewersCount': len(viewers_list),
+            'viewers': viewers_list,
+            'comments': rep_data.get('comments', []),
+            'reactions': rep_data.get('reactions', {}),
+            'reactionsCount': rep_data.get('reactionsCount', 0),
+            'liveFrame': frame_data
+        })
+
+class LiveFrameView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, id):
+        frame_data_url = request.data.get('frameDataUrl')
+        if frame_data_url and isinstance(frame_data_url, str) and frame_data_url.startswith('data:image/'):
+            LIVE_ROOM_FRAMES[str(id)] = {
+                'frame': frame_data_url,
+                'time': time.time()
+            }
+        return Response({'ok': True})
+
+class LiveMediaPatchView(APIView):
+    permission_classes = [IsAuthenticatedCustom]
+
+    def patch(self, request, id):
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        video_url = request.data.get('videoUrl')
+        images = request.data.get('images')
+        title = request.data.get('title')
+        description = request.data.get('description')
+
+        saved_video_url, final_images = persist_video_and_extract_poster(str(report.id), video_url, images)
+        if saved_video_url is not None:
+            report.video_url = saved_video_url
+        if title:
+            report.title = title.strip()
+        if description:
+            report.description = description.strip()
+        report.save()
+
+        if isinstance(final_images, list):
+            for img_url in final_images:
+                if img_url and not ReportImage.objects.filter(report=report, url=img_url).exists():
+                    ReportImage.objects.create(report=report, url=img_url)
+
+        return Response({
+            'message': 'Live broadcast media updated',
+            'report': serialize_report(report, is_detail=True, request=request)
+        })
+
+class ReportCommentsView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, id):
+        comments_qs = ReportComment.objects.filter(report_id=id).order_by('created_at')
+        comments = [
+            {
+                'id': str(c.id),
+                'reportId': str(id),
+                'userId': str(c.user_id) if c.user_id else None,
+                'userName': c.user_name,
+                'userAvatar': c.user_avatar,
+                'content': c.content,
+                'createdAt': c.created_at.isoformat() if c.created_at else None
+            }
+            for c in comments_qs
+        ]
+        return Response({'comments': comments})
+
+    def post(self, request, id):
+        content = request.data.get('content')
+        user_name = request.data.get('userName')
+        guest_id = request.data.get('guestId')
+
+        if not content or not isinstance(content, str) or not content.strip():
+            return Response({'error': 'Comment text is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        auth_user = get_optional_auth_user(request)
+        resolved_user = auth_user if auth_user else None
+        resolved_user_id = str(auth_user.id) if auth_user else (guest_id or 'neighbor-guest')
+        resolved_name = auth_user.name if auth_user and auth_user.name else (user_name.strip() if user_name else 'Community Neighbor')
+        resolved_avatar = auth_user.avatar if auth_user else None
+
+        comment = ReportComment.objects.create(
+            report=report,
+            user=resolved_user,
+            user_name=resolved_name,
+            user_avatar=resolved_avatar,
+            content=content.strip()
+        )
+
+        # Notify reporter if someone else comments
+        if report.reporter and (not auth_user or auth_user.id != report.reporter_id):
+            notify_users(
+                [report.reporter],
+                'COMMENT',
+                f"New Comment on '{report.title}'",
+                f"{resolved_name}: {content.strip()[:140]}",
+                report=report,
+                actor=auth_user
+            )
+
+        all_comments = ReportComment.objects.filter(report=report).order_by('created_at')
+        comments_list = [
+            {
+                'id': str(c.id),
+                'reportId': str(report.id),
+                'userId': str(c.user_id) if c.user_id else None,
+                'userName': c.user_name,
+                'userAvatar': c.user_avatar,
+                'content': c.content,
+                'createdAt': c.created_at.isoformat() if c.created_at else None
+            }
+            for c in all_comments
+        ]
+
+        comment_data = {
+            'id': str(comment.id),
+            'reportId': str(report.id),
+            'userId': resolved_user_id,
+            'userName': comment.user_name,
+            'userAvatar': comment.user_avatar,
+            'content': comment.content,
+            'createdAt': comment.created_at.isoformat() if comment.created_at else None
+        }
+
+        return Response({
+            'message': 'Comment posted',
+            'comment': comment_data,
+            'comments': comments_list,
+            'commentsCount': len(comments_list)
+        }, status=status.HTTP_201_CREATED)
+
+class ReportCommentDeleteView(APIView):
+    permission_classes = [IsAuthenticatedCustom]
+
+    def delete(self, request, id, comment_id):
+        comment = ReportComment.objects.filter(id=comment_id, report_id=id).first()
+        if not comment:
+            return Response({'error': 'Comment not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        user = request.user
+        is_privileged = user.role in ['ADMIN', 'SUPERADMIN', 'MODERATOR', 'STAFF']
+        is_owner = comment.user_id and str(comment.user_id) == str(user.id)
+
+        if not is_privileged and not is_owner:
+            return Response({'error': 'You are not authorized to delete this comment'}, status=status.HTTP_403_FORBIDDEN)
+
+        comment.delete()
+
+        all_comments = ReportComment.objects.filter(report_id=id).order_by('created_at')
+        comments_list = [
+            {
+                'id': str(c.id),
+                'reportId': str(id),
+                'userId': str(c.user_id) if c.user_id else None,
+                'userName': c.user_name,
+                'userAvatar': c.user_avatar,
+                'content': c.content,
+                'createdAt': c.created_at.isoformat() if c.created_at else None
+            }
+            for c in all_comments
+        ]
+
+        return Response({
+            'message': 'Comment deleted successfully',
+            'comments': comments_list,
+            'commentsCount': len(comments_list)
+        })
+
+class ReportReactView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, id):
+        reaction_type = request.data.get('reactionType', '❤️')
+        guest_id = request.data.get('guestId')
+
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        auth_user = get_optional_auth_user(request)
+        if auth_user:
+            user_obj = auth_user
+        else:
+            # Look up or create guest resident user so FK holds
+            user_obj, _ = User.objects.get_or_create(
+                email=f"{guest_id or 'guest'}@fix9ja.org",
+                defaults={'name': 'Community Guest', 'role': 'RESIDENT'}
+            )
+
+        existing = ReportReaction.objects.filter(report=report, user=user_obj, reaction_type=reaction_type).first()
+        if existing:
+            existing.delete()
+            active = False
+        else:
+            ReportReaction.objects.create(report=report, user=user_obj, reaction_type=reaction_type)
+            active = True
+
+        reactions_map = {}
+        total = 0
+        for r in report.reactions.values('reaction_type').annotate(count=Count('id')):
+            reactions_map[r['reaction_type']] = r['count']
+            total += r['count']
+
+        return Response({
+            'active': active,
+            'reactionType': reaction_type,
+            'reactions': reactions_map,
+            'reactionsCount': total,
+            'totalReactions': total
+        })
+
+class ReportStatusUpdateView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+
+    def patch(self, request, id):
+        new_status = request.data.get('status')
+        note = request.data.get('note')
+
+        valid_statuses = [c[0] for c in Report.STATUS_CHOICES]
+        if not new_status or new_status not in valid_statuses:
+            return Response({'error': f"Invalid status. Valid values: {', '.join(valid_statuses)}"}, status=status.HTTP_400_BAD_REQUEST)
+
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        report.status = new_status
+        report.save()
+
+        ReportStatusHistory.objects.create(
+            report=report,
+            status=new_status,
+            changed_by=request.user,
+            note=note.strip() if note else None
+        )
+
+        log_audit_event(request.user.id, 'STATUS_UPDATED', str(report.id), {'newStatus': new_status, 'note': note})
+
+        # Notify reporter of status update
+        notify_users(
+            [report.reporter],
+            'STATUS_UPDATE',
+            f"Status Update: {new_status.replace('_', ' ').title()}",
+            f"Your report '{report.title}' was updated to {new_status.replace('_', ' ').title()}.{f' Note: {note}' if note else ''}",
+            report=report,
+            actor=request.user
+        )
+
+        return Response({
+            'message': 'Status updated successfully',
+            'report': serialize_report(report, is_detail=True, request=request)
+        })
+
+    def put(self, request, id):
+        return self.patch(request, id)
+
+    def post(self, request, id):
+        return self.patch(request, id)
+
+class ReportAssignView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+
+    def patch(self, request, id):
+        assigned_staff_id = request.data.get('assignedStaffId')
+        department_id = request.data.get('departmentId')
+
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if assigned_staff_id is not None:
+            # Check if StaffProfile id or User id
+            staff_prof = StaffProfile.objects.filter(id=assigned_staff_id).first()
+            if not staff_prof:
+                staff_prof = StaffProfile.objects.filter(user_id=assigned_staff_id).first()
+            report.assigned_staff = staff_prof
+
+        if department_id is not None:
+            dept = Department.objects.filter(id=department_id).first()
+            report.department = dept
+
+        report.save()
+
+        log_audit_event(
+            request.user.id,
+            'REPORT_ASSIGNED',
+            str(report.id),
+            {'assignedStaffId': assigned_staff_id, 'departmentId': department_id}
+        )
+
+        # Notify assigned staff member
+        if assigned_staff_id and report.assigned_staff and report.assigned_staff.user:
+            notify_users(
+                [report.assigned_staff.user],
+                'ASSIGNED',
+                f"Ticket Assignment: {report.title}",
+                f"You have been assigned to handle report #{str(report.id)[:8]}.",
+                report=report,
+                actor=request.user
+            )
+
+        return Response({
+            'message': 'Report assignment updated',
+            'report': serialize_report(report, is_detail=True, request=request)
+        })
+
+    def put(self, request, id):
+        return self.patch(request, id)
+
+    def post(self, request, id):
+        return self.patch(request, id)
+
+class ReportNotesView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+
+    def get(self, request, id):
+        notes_qs = InternalNote.objects.filter(report_id=id).order_by('created_at')
+        notes = [
+            {
+                'id': str(n.id),
+                'content': n.content,
+                'authorId': str(n.author_id),
+                'authorName': n.author.name if n.author else None,
+                'authorRole': n.author.role if n.author else None,
+                'createdAt': n.created_at.isoformat() if n.created_at else None,
+                'reportId': str(id)
+            }
+            for n in notes_qs
+        ]
+        return Response({'notes': notes})
+
+    def post(self, request, id):
+        content = request.data.get('content')
+        if not content or not isinstance(content, str) or not content.strip():
+            return Response({'error': 'Content is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        note = InternalNote.objects.create(
+            report=report,
+            author=request.user,
+            content=content.strip()
+        )
+
+        log_audit_event(request.user.id, 'INTERNAL_NOTE_ADDED', str(id), {'noteId': str(note.id)})
+
+        notes_qs = InternalNote.objects.filter(report=report).order_by('created_at')
+        notes = [
+            {
+                'id': str(n.id),
+                'content': n.content,
+                'authorId': str(n.author_id),
+                'authorName': n.author.name if n.author else None,
+                'authorRole': n.author.role if n.author else None,
+                'createdAt': n.created_at.isoformat() if n.created_at else None,
+                'reportId': str(id)
+            }
+            for n in notes_qs
+        ]
+
+        return Response({
+            'message': 'Internal note added',
+            'noteId': str(note.id),
+            'notes': notes
+        }, status=status.HTTP_201_CREATED)
+
+class ReportPublicResponseView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+
+    def post(self, request, id):
+        content = request.data.get('content')
+        if not content or not isinstance(content, str) or not content.strip():
+            return Response({'error': 'Response content is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        resp = PublicResponse.objects.create(
+            report=report,
+            author=request.user,
+            content=content.strip()
+        )
+
+        log_audit_event(request.user.id, 'PUBLIC_RESPONSE_ADDED', str(id), {'respId': str(resp.id)})
+
+        # Notify reporter of official response
+        notify_users(
+            [report.reporter],
+            'PUBLIC_RESPONSE',
+            f"Official Response: {report.title}",
+            f"{request.user.name or 'Agency Officer'}: {content.strip()[:140]}",
+            report=report,
+            actor=request.user
+        )
+
+        updated = serialize_report(report, is_detail=True, request=request)
+        return Response({
+            'message': 'Public response published',
+            'respId': str(resp.id),
+            'publicResponses': updated.get('publicResponses', [])
+        }, status=status.HTTP_201_CREATED)
+
+class ReportSupportView(APIView):
+    permission_classes = [IsAuthenticatedCustom]
+
+    def post(self, request, id):
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        log_audit_event(request.user.id, 'REPORT_SUPPORTED', str(id), {'userId': str(request.user.id)})
+        return Response({'message': 'Community support recorded', 'reportId': str(id)})
+
+class ReportMergeView(APIView):
+    permission_classes = [IsStaffOrAdmin]
+
+    def post(self, request, id):
+        target_id = request.data.get('targetReportId')
+        if not target_id:
+            return Response({'error': 'targetReportId is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        source = Report.objects.filter(id=id).first()
+        target = Report.objects.filter(id=target_id).first()
+        if not source or not target:
+            return Response({'error': 'Source or Target report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        source.status = 'CLOSED'
+        source.save()
+
+        ReportStatusHistory.objects.create(
+            report=source,
+            status='CLOSED',
+            changed_by=request.user,
+            note=f"Consolidated as duplicate into Primary Incident #{str(target.id)[:8]}"
+        )
+
+        log_audit_event(request.user.id, 'REPORT_MERGED', str(id), {'targetReportId': str(target.id)})
+
+        return Response({
+            'message': f"Report #{str(id)[:8]} consolidated into #{str(target.id)[:8]}",
+            'sourceReportId': str(id),
+            'targetReportId': str(target.id)
+        })
+
+class ReportFlagView(APIView):
+    permission_classes = [IsAuthenticatedCustom]
+
+    def post(self, request, id):
+        reason = request.data.get('reason', 'Inappropriate content or spam')
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        log_audit_event(request.user.id, 'REPORT_FLAGGED', str(id), {'reason': reason})
+        return Response({'message': 'Report flagged for moderation review', 'reportId': str(id)})

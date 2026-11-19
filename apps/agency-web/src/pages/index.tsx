@@ -336,7 +336,7 @@ export default function AgencyDashboardPage() {
                     }}
                   />
                   <div className="absolute bottom-2 left-2 right-2 bg-slate-900/85 backdrop-blur-xs text-white px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-between">
-                    <span className="truncate">📍 {selectedPinReport.publicArea || 'Lagos Community Area'}</span>
+                    <span className="truncate">📍 {selectedPinReport.publicArea || 'Nigerian Community Area'}</span>
                     <span className="font-mono text-emerald-400 text-[10px] shrink-0 ml-2">
                       {selectedPinReport.latitude
                         ? `${Number(selectedPinReport.latitude).toFixed(4)}, ${Number(selectedPinReport.longitude).toFixed(4)}`
@@ -535,7 +535,7 @@ export default function AgencyDashboardPage() {
                           </div>
                         </td>
                         <td className="px-5 py-3.5">
-                          <div className="font-bold text-slate-800">{r.publicArea || 'Lagos Community'}</div>
+                          <div className="font-bold text-slate-800">{r.publicArea || 'Nigerian Community'}</div>
                           <div className="text-[10px] font-mono text-slate-400">
                             {r.latitude ? `${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}` : 'Community Pin'}
                           </div>

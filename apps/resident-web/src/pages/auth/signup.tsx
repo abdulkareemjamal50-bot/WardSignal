@@ -12,7 +12,7 @@ export default function SignUpPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('+234 ');
-  const [community, setCommunity] = useState('Lagos Central Community');
+  const [community, setCommunity] = useState('Fix9ja Nigerian Civic Network');
   const [avatar, setAvatar] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -56,7 +56,7 @@ export default function SignUpPage() {
       await register(email.trim(), password, name.trim(), {
         avatar: avatar || undefined,
         phone: phone.trim() || undefined,
-        community: community.trim() || 'Lagos Central Community'
+        community: community.trim() || 'Fix9ja Nigerian Civic Network'
       });
       router.push('/');
     } catch (err: any) {
@@ -106,7 +106,7 @@ export default function SignUpPage() {
                 Give Your Street a Voice in Seconds.
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-                Snap photos, stream live video, or record a voice note in your preferred Nigerian language so engineers can fix roads, drainage, power, and water issues faster.
+                Snap photos, stream live video, or attach a voice note so municipal engineers can fix roads, drainage, power, and water issues faster.
               </p>
             </div>
 
@@ -198,14 +198,19 @@ export default function SignUpPage() {
                     onChange={(e) => setCommunity(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#008751]"
                   >
-                    <option value="Lagos Central Community">Lagos Central Community</option>
-                    <option value="Ikeja & GRA Community">Ikeja &amp; GRA Community</option>
-                    <option value="Lekki & Coastal Suburbs Community">Lekki &amp; Coastal Suburbs</option>
-                    <option value="Victoria Island Community">Victoria Island Community</option>
-                    <option value="Surulere Metropolitan Community">Surulere Metropolitan</option>
-                    <option value="Yaba Innovation & Education District">Yaba District</option>
-                    <option value="Ikoyi Residential Community">Ikoyi Community</option>
-                    <option value="Abuja Municipal Community">Abuja Municipal Community</option>
+                    <option value="Fix9ja Nigerian Civic Network">Fix9ja Nigerian Civic Network</option>
+                    <option value="Abuja Municipal & FCT Central">Abuja Municipal &amp; FCT Central</option>
+                    <option value="Lagos State (Ikeja, Island & Mainland)">Lagos State (Ikeja, Island &amp; Mainland)</option>
+                    <option value="Rivers State (Port Harcourt & Environs)">Rivers State (Port Harcourt &amp; Environs)</option>
+                    <option value="Kano State (Kano Municipal & Environs)">Kano State (Kano Municipal &amp; Environs)</option>
+                    <option value="Oyo State (Ibadan & Surrounds)">Oyo State (Ibadan &amp; Surrounds)</option>
+                    <option value="Enugu State (Enugu Urban & Coal City)">Enugu State (Enugu Urban &amp; Coal City)</option>
+                    <option value="Kaduna State (Kaduna Central)">Kaduna State (Kaduna Central)</option>
+                    <option value="Edo State (Benin City Metropolitan)">Edo State (Benin City Metropolitan)</option>
+                    <option value="Delta State (Warri / Asaba)">Delta State (Warri / Asaba)</option>
+                    <option value="Ogun State (Abeokuta / Ota Corridor)">Ogun State (Abeokuta / Ota Corridor)</option>
+                    <option value="Plateau State (Jos Community)">Plateau State (Jos Community)</option>
+                    <option value="All 36 States & FCT Civic Network">All 36 States &amp; FCT Civic Network</option>
                   </select>
                 </div>
               </div>

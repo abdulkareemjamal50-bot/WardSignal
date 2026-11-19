@@ -107,22 +107,19 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Agency & Portals (3 cols) */}
+          {/* Community Support & Emergency (3 cols) */}
           <div className="lg:col-span-3 space-y-3">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              Agency &amp; Field Staff
+              Citizen Support &amp; Emergency
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Official portal for Local Government Area inspectors and municipal dispatch units.
+              Fix9ja is monitored 24/7. Report severe road collapses, electrical hazard cables, or toxic spills immediately for rapid public safety response.
             </p>
             <div className="space-y-2 pt-1 text-xs">
-              <Link
-                href="/staff/dashboard"
-                className="inline-flex items-center space-x-1.5 font-bold text-[#008751] hover:underline"
-              >
-                <span>Staff &amp; Operations Portal</span>
-                <span>→</span>
-              </Link>
+              <div className="text-xs text-slate-700 font-semibold flex items-center space-x-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span>Civic Desk: support@fix9ja.org</span>
+              </div>
               <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
                 <span>Emergency Life-Safety: Dial </span>
                 <span className="font-bold text-red-600">112 / 767</span>

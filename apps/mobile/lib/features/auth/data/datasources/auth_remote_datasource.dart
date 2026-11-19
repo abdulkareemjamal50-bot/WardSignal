@@ -1,0 +1,128 @@
+import '../../../../core/network/dio_client.dart';
+import '../models/user_model.dart';
+
+abstract class IAuthRemoteDataSource {
+  Future<Map<String, dynamic>> login(String email, String password);
+  Future<Map<String, dynamic>> register({
+    required String email,
+    required String password,
+    required String name,
+    String? phone,
+    String? community,
+  });
+  Future<UserModel> getCurrentUser();
+  Future<UserModel> updateProfile({
+    String? name,
+    String? phone,
+    String? bio,
+    String? avatar,
+    String? community,
+  });
+}
+
+class AuthRemoteDataSource implements IAuthRemoteDataSource {
+  final DioClient _dioClient;
+
+  AuthRemoteDataSource(this._dioClient);
+
+  @override
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    try {
+      final response = await _dioClient.dio.post(
+        '/api/auth/login/',
+        data: {
+          'email': email.trim(),
+          'password': password,
+        },
+      );
+
+      final data = response.data as Map<String, dynamic>;
+      final token = data['token']?.toString() ?? '';
+      final userJson = data['user'] as Map<String, dynamic>;
+      final user = UserModel.fromJson(userJson);
+
+      return {
+        'token': token,
+        'user': user,
+      };
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> register({
+    required String email,
+    required String password,
+    required String name,
+    String? phone,
+    String? community,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        '/api/auth/register/',
+        data: {
+          'email': email.trim(),
+          'password': password,
+          'name': name.trim(),
+          'phone': phone?.trim(),
+          'community': community?.trim() ?? 'Fix9ja Nigerian Civic Network',
+          'role': 'RESIDENT',
+        },
+      );
+
+      final data = response.data as Map<String, dynamic>;
+      final token = data['token']?.toString() ?? '';
+      final userJson = data['user'] as Map<String, dynamic>;
+      final user = UserModel.fromJson(userJson);
+
+      return {
+        'token': token,
+        'user': user,
+      };
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<UserModel> getCurrentUser() async {
+    try {
+      final response = await _dioClient.dio.get('/api/auth/me/');
+      final data = response.data as Map<String, dynamic>;
+      final userJson = (data['user'] ?? data) as Map<String, dynamic>;
+      return UserModel.fromJson(userJson);
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<UserModel> updateProfile({
+    String? name,
+    String? phone,
+    String? bio,
+    String? avatar,
+    String? community,
+  }) async {
+    try {
+      final payload = <String, dynamic>{};
+      if (name != null) payload['name'] = name;
+      if (phone != null) payload['phone'] = phone;
+      if (bio != null) payload['bio'] = bio;
+      if (avatar != null) payload['avatar'] = avatar;
+      if (community != null) payload['community'] = community;
+
+      final response = await _dioClient.dio.patch(
+        '/api/auth/profile/',
+        data: payload,
+      );
+
+      final data = response.data as Map<String, dynamic>;
+      final userJson = (data['user'] ?? data) as Map<String, dynamic>;
+      return UserModel.fromJson(userJson);
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+}

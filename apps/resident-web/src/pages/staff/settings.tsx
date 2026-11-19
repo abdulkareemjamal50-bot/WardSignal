@@ -25,8 +25,8 @@ export default function AgencySettingsPage() {
   const [broadcastWorkProgress, setBroadcastWorkProgress] = useState(true);
 
   // System-Wide Platform Configuration (Admin Only)
-  const [lgaName, setLgaName] = useState('Lagos Island / Eti-Osa Metropolitan');
-  const [activeCommunity, setActiveCommunity] = useState('Lagos Central Community');
+  const [lgaName, setLgaName] = useState('Abuja FCT / Nationwide Public Works');
+  const [activeCommunity, setActiveCommunity] = useState('Fix9ja Nigerian Civic Network');
   const [triageSlaHours, setTriageSlaHours] = useState('24');
   const [resolutionSlaDays, setResolutionSlaDays] = useState('7');
   const [emergencyPhone, setEmergencyPhone] = useState('+234 1 800 9273');

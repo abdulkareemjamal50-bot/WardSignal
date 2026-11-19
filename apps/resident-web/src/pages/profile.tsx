@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { Layout } from '../components/Layout';
 import { Button, Card, Badge, Input } from '@design-system/react';
@@ -12,7 +12,7 @@ export default function ProfilePage() {
   // Profile Form States
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [community, setCommunity] = useState('Lagos Central Community');
+  const [community, setCommunity] = useState('Fix9ja Nigerian Civic Network');
   const [bio, setBio] = useState('');
   const [communityRole, setCommunityRole] = useState('Active Community Member');
   const [avatar, setAvatar] = useState('');
@@ -33,7 +33,7 @@ export default function ProfilePage() {
       setName(user.name || '');
       setAvatar(user.avatar || '');
       setPhone(user.phone || '+234 803 123 4567');
-      setCommunity(user.community || 'Lagos Central Community');
+      setCommunity(user.community || 'Fix9ja Nigerian Civic Network');
       setBio(user.bio || 'Dedicated community advocate reporting public infrastructure defects to ensure safe and accessible neighborhoods.');
     }
   }, [user]);
@@ -121,16 +121,20 @@ export default function ProfilePage() {
   };
 
   const communityOptions = [
-    'Lagos Central Community',
-    'Ikeja & GRA Community',
-    'Lekki & Coastal Suburbs Community',
-    'Victoria Island Community',
-    'Surulere Metropolitan Community',
-    'Yaba Innovation & Education District',
-    'Ikoyi Residential Community',
-    'Epe & Ibeju Community',
-    'Alimosho Community',
-    'Apapa Port & Transit Community'
+    'Fix9ja Nigerian Civic Network',
+    'Abuja Municipal & FCT Central',
+    'Lagos State (Ikeja, Island & Mainland)',
+    'Rivers State (Port Harcourt & Environs)',
+    'Kano State (Kano Municipal & Environs)',
+    'Oyo State (Ibadan & Surrounds)',
+    'Enugu State (Enugu Urban & Coal City)',
+    'Kaduna State (Kaduna Central)',
+    'Edo State (Benin City Metropolitan)',
+    'Delta State (Warri / Asaba)',
+    'Anambra State (Awka / Onitsha)',
+    'Ogun State (Abeokuta / Ota Corridor)',
+    'Plateau State (Jos Community)',
+    'All 36 States & FCT Civic Network'
   ];
 
   return (

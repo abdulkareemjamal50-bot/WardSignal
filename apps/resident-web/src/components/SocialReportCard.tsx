@@ -4,19 +4,45 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon, IconName } from './Icon';
 import { InstagramLiveModal } from './InstagramLiveModal';
-import {
-  NIGERIAN_LANGUAGES,
-  NigerianLanguageCode,
-  buildReportSpeechText,
-  speakNigerianText,
-  stopNigerianSpeech
-} from '../utils/nigerianSpeech';
 
 const FALLBACK_IMAGES: Record<string, string> = {
   'cat-roads': '/images/awolowo-crater.jpg',
   'cat-drainage': '/images/drainage.jpg',
   'cat-lighting': '/images/streetlight.jpg',
   'cat-waste': '/images/waste-sanitation.jpg'
+};
+
+export interface ReactionDefinition {
+  type: string;
+  emoji: string;
+  label: string;
+  color: string;
+  bgColor: string;
+  activeColor: string;
+}
+
+export const REACTION_TYPES: ReactionDefinition[] = [
+  { type: 'LOVE', emoji: '❤️', label: 'Support', color: 'text-rose-500', bgColor: 'bg-rose-50', activeColor: 'text-rose-600' },
+  { type: 'LIKE', emoji: '👍', label: 'Endorse', color: 'text-[#008751]', bgColor: 'bg-emerald-50', activeColor: 'text-[#008751]' },
+  { type: 'FIRE', emoji: '🔥', label: 'Urgent', color: 'text-amber-500', bgColor: 'bg-amber-50', activeColor: 'text-amber-600' },
+  { type: 'CLAP', emoji: '👏', label: 'Commend', color: 'text-blue-500', bgColor: 'bg-blue-50', activeColor: 'text-blue-600' },
+  { type: 'BULB', emoji: '💡', label: 'Insight', color: 'text-yellow-500', bgColor: 'bg-yellow-50', activeColor: 'text-yellow-600' },
+  { type: 'ALERT', emoji: '🚨', label: 'Critical', color: 'text-red-600', bgColor: 'bg-red-50', activeColor: 'text-red-700' },
+];
+
+export const EMOJI_CATEGORIES = {
+  trending: {
+    label: '🔥 Trending',
+    emojis: ['❤️', '🔥', '👏', '👍', '🙌', '💡', '🚨', '⚠️', '✅', '💯', '🙏', '💪']
+  },
+  civic: {
+    label: '🇳🇬 Civic & Places',
+    emojis: ['🇳🇬', '📍', '🏗️', '🚧', '🛣️', '🚰', '⚡', '🌧️', '🛡️', '🤝', '🏢', '🚔']
+  },
+  expressions: {
+    label: '✨ Expressions',
+    emojis: ['🙏', '💪', '😢', '😡', '👀', '🗣️', '📢', '✨', '🎉', '🫡', '🤝', '✊']
+  }
 };
 
 function getCategoryMeta(categoryName?: string, categoryId?: string): { icon: IconName; label: string } {
@@ -105,9 +131,16 @@ function extractImageUrls(report: any): string[] {
 interface SocialReportCardProps {
   report: any;
   onDelete?: (reportId: string) => void;
+  hasActiveStory?: boolean;
+  onViewStory?: () => void;
 }
 
-export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDelete }) => {
+export const SocialReportCard: React.FC<SocialReportCardProps> = ({
+  report,
+  onDelete,
+  hasActiveStory,
+  onViewStory,
+}) => {
   const { user } = useAuth();
   const commentInputRef = useRef<HTMLInputElement | null>(null);
   const voiceNoteAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -115,9 +148,12 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isDeleted, setIsDeleted] = useState<boolean>(false);
 
-  // Likes & Reactions
-  const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount ?? 1);
-  const [liked, setLiked] = useState<boolean>(false);
+  // Likes & Reactions (Advanced Multi-Reaction Tray)
+  const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount ?? 0);
+  const [activeReaction, setActiveReaction] = useState<string | null>(null);
+  const [reactionsMap, setReactionsMap] = useState<Record<string, number>>({});
+  const [showReactionTray, setShowReactionTray] = useState<boolean>(false);
+  const trayTimeoutRef = useRef<any>(null);
   const [bookmarked, setBookmarked] = useState<boolean>(false);
   const [heartBurst, setHeartBurst] = useState<boolean>(false);
 
@@ -128,15 +164,31 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
   );
   const [showAllComments, setShowAllComments] = useState<boolean>(false);
   const [commentText, setCommentText] = useState<string>('');
-  const [guestName, setGuestName] = useState<string>('');
   const [submittingComment, setSubmittingComment] = useState<boolean>(false);
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [showEmojiKeyboard, setShowEmojiKeyboard] = useState<boolean>(false);
+  const [emojiCategory, setEmojiCategory] = useState<'trending' | 'civic' | 'expressions'>('trending');
 
-  // Multi-Language Audio Narration State (English, Pidgin, Yorùbá, Hausa, Igbo)
-  const [selectedLang, setSelectedLang] = useState<NigerianLanguageCode>('pidgin');
-  const [speaking, setSpeaking] = useState<boolean>(false);
-  const [showTranscript, setShowTranscript] = useState<boolean>(false);
+  const handleInsertEmoji = (emoji: string) => {
+    setCommentText((prev) => prev + emoji);
+    commentInputRef.current?.focus();
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    const confirmDelete = window.confirm('Are you sure you want to delete this comment?');
+    if (!confirmDelete) return;
+
+    // Optimistically remove comment immediately from list
+    setComments((prev) => prev.filter((item) => item.id !== commentId));
+    setCommentsCount((prev) => Math.max(0, prev - 1));
+
+    try {
+      await api.reports.deleteComment(report.id, commentId);
+    } catch (err) {
+      console.warn('Failed to delete comment on server', err);
+    }
+  };
 
   // Recorded Voice Note State
   const [playingVoiceNote, setPlayingVoiceNote] = useState<boolean>(false);
@@ -156,32 +208,76 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
   const statusInfo = getStatusBadge(report.status);
   const categoryMeta = getCategoryMeta(report.categoryName, report.categoryId);
   const imageUrls = extractImageUrls(report);
-  const areaName = report.publicArea || report.location?.publicArea || 'Lagos Community';
+  const areaName = report.publicArea || report.location?.publicArea || 'Nigerian Community';
 
-  const handleToggleLike = async (fromDoubleTap = false) => {
-    if (fromDoubleTap) {
-      setHeartBurst(true);
-      setTimeout(() => setHeartBurst(false), 850);
-      if (liked) return;
-    }
+  const handleSelectReaction = async (reactionType: string) => {
+    setShowReactionTray(false);
+    if (trayTimeoutRef.current) clearTimeout(trayTimeoutRef.current);
 
-    const nextLiked = !liked;
-    setLiked(nextLiked);
-    setReactionsCount((prev) => (nextLiked ? prev + 1 : Math.max(0, prev - 1)));
+    const isCurrent = activeReaction === reactionType;
+    const nextReaction = isCurrent ? null : reactionType;
+    setActiveReaction(nextReaction);
+
+    setReactionsCount((prev) => {
+      if (isCurrent) return Math.max(0, prev - 1);
+      if (!activeReaction) return prev + 1;
+      return prev;
+    });
+
+    setReactionsMap((prev) => {
+      const updated = { ...prev };
+      if (activeReaction && updated[activeReaction]) {
+        updated[activeReaction] = Math.max(0, updated[activeReaction] - 1);
+      }
+      if (nextReaction) {
+        updated[nextReaction] = (updated[nextReaction] || 0) + 1;
+      }
+      return updated;
+    });
 
     try {
       const res = await api.reports.react(report.id, {
-        reactionType: 'LIKE',
+        reactionType: reactionType,
         guestId: getGuestId()
       });
       if (typeof res.reactionsCount === 'number') {
         setReactionsCount(res.reactionsCount);
       }
+      if (res.reactions && typeof res.reactions === 'object') {
+        setReactionsMap(res.reactions);
+      }
       if (typeof res.active === 'boolean') {
-        setLiked(res.active);
+        setActiveReaction(res.active ? reactionType : null);
       }
     } catch {
       // keep optimistic state
+    }
+  };
+
+  const handleToggleDefaultReaction = () => {
+    if (activeReaction) {
+      handleSelectReaction(activeReaction);
+    } else {
+      handleSelectReaction('LOVE');
+    }
+  };
+
+  const handleOpenReactionTray = () => {
+    if (trayTimeoutRef.current) clearTimeout(trayTimeoutRef.current);
+    setShowReactionTray(true);
+  };
+
+  const handleCloseReactionTrayWithDelay = () => {
+    trayTimeoutRef.current = setTimeout(() => {
+      setShowReactionTray(false);
+    }, 400);
+  };
+
+  const handleDoubleTapMedia = () => {
+    setHeartBurst(true);
+    setTimeout(() => setHeartBurst(false), 950);
+    if (!activeReaction) {
+      handleSelectReaction('LOVE');
     }
   };
 
@@ -189,7 +285,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
     e.preventDefault();
     if (!commentText.trim()) return;
     setSubmittingComment(true);
-    const authorDisplay = user?.name || guestName.trim() || 'Community Member';
+    const authorDisplay = user?.name || 'Community Resident';
 
     try {
       const res = await api.reports.addComment(report.id, {
@@ -240,21 +336,6 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
     }));
   };
 
-  const handlePlayMultiLangAudio = (langToUse: NigerianLanguageCode = selectedLang) => {
-    if (speaking && langToUse === selectedLang) {
-      stopNigerianSpeech();
-      setSpeaking(false);
-      return;
-    }
-    setSelectedLang(langToUse);
-    const text = buildReportSpeechText(report, langToUse);
-    setSpeaking(true);
-    setShowTranscript(true);
-    speakNigerianText(text, langToUse, () => {
-      setSpeaking(false);
-    });
-  };
-
   const handleToggleVoiceNote = () => {
     if (!voiceNoteAudioRef.current) return;
     if (playingVoiceNote) {
@@ -283,7 +364,6 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
 
   const reporterName = report.reporterName || 'Community Resident';
   const reporterInitial = reporterName.charAt(0).toUpperCase();
-  const currentSpeechPreview = buildReportSpeechText(report, selectedLang);
 
   const canDelete = Boolean(
     user &&
@@ -306,6 +386,14 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
     }
   };
 
+  const currentReactionDef = REACTION_TYPES.find((r) => r.type === activeReaction);
+  const activeReactionPills = REACTION_TYPES.filter(
+    (rx) => (reactionsMap[rx.type] || 0) > 0 || rx.type === activeReaction
+  );
+  const displayPills = activeReactionPills.length > 0
+    ? activeReactionPills.slice(0, 3)
+    : (reactionsCount > 0 ? [REACTION_TYPES[0], REACTION_TYPES[1]] : []);
+
   if (isDeleted) {
     return null;
   }
@@ -315,25 +403,76 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
       {/* 1. Instagram-Style Post Header */}
       <div className="px-5 py-4 flex items-center justify-between gap-3">
         <div className="flex items-center space-x-3.5 min-w-0">
-          {/* Gradient Story Ring Avatar */}
-          <div className="p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-500 to-teal-400 shrink-0">
-            {report.reporterAvatar ? (
-              <img
-                src={report.reporterAvatar}
-                alt={reporterName}
-                className="w-10 h-10 rounded-full object-cover border-2 border-white"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center border-2 border-white">
-                {reporterInitial}
-              </div>
-            )}
-          </div>
+          {/* WhatsApp / Instagram-Style Author Avatar with Clickable Story Ring */}
+          {hasActiveStory ? (
+            <button
+              type="button"
+              onClick={onViewStory}
+              className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-2 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 group/story"
+              title={`Tap to view ${reporterName}'s active status update`}
+            >
+              {report.reporterAvatar ? (
+                <img
+                  src={report.reporterAvatar}
+                  alt={reporterName}
+                  className="w-10 h-10 rounded-full object-cover border-2 border-white"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center border-2 border-white">
+                  {reporterInitial}
+                </div>
+              )}
+              {/* WhatsApp Green Status Indicator Dot */}
+              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#008751] border-2 border-white flex items-center justify-center shadow-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+              </span>
+            </button>
+          ) : (
+            <div className="p-0.5 rounded-full border border-slate-200 shrink-0">
+              {report.reporterAvatar ? (
+                <img
+                  src={report.reporterAvatar}
+                  alt={reporterName}
+                  className="w-10 h-10 rounded-full object-cover"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-slate-800 text-white font-bold text-sm flex items-center justify-center">
+                  {reporterInitial}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="min-w-0">
-            <div className="flex items-center space-x-1.5">
-              <span className="font-bold text-sm text-slate-900 truncate">{reporterName}</span>
+            <div className="flex items-center space-x-1.5 flex-wrap">
+              {hasActiveStory ? (
+                <button
+                  type="button"
+                  onClick={onViewStory}
+                  className="font-bold text-sm text-slate-900 hover:text-[#008751] transition-colors truncate cursor-pointer text-left"
+                  title="View active status update"
+                >
+                  {reporterName}
+                </button>
+              ) : (
+                <span className="font-bold text-sm text-slate-900 truncate">{reporterName}</span>
+              )}
+
               <Icon name="checkCircle" className="w-4 h-4 text-[#008751] shrink-0" strokeWidth={2.2} />
+
+              {/* WhatsApp-Style Clickable Story Badge if user has active status */}
+              {hasActiveStory && (
+                <button
+                  type="button"
+                  onClick={onViewStory}
+                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[10px] font-bold text-[#008751] transition-all active:scale-95 cursor-pointer ml-0.5"
+                  title="Click to view 24h status"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#008751] animate-ping" />
+                  <span>Status</span>
+                </button>
+              )}
+
               {Boolean(report.isLive) && (
                 <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-wide uppercase ml-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
@@ -413,8 +552,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
       {report.videoUrl ? (
         <div className="relative bg-slate-950 w-full">
           <video
-            src={report.videoUrl}
-            poster={imageUrls[0]}
+            src={report.videoUrl.startsWith('/media/') ? `http://localhost:8000${report.videoUrl}` : report.videoUrl}
+            poster={imageUrls[0]?.startsWith('/media/') ? `http://localhost:8000${imageUrls[0]}` : imageUrls[0]}
             controls
             playsInline
             preload="metadata"
@@ -437,13 +576,13 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
       ) : (
         imageUrls.length > 0 && (
           <div
-            className="relative bg-slate-900 w-full overflow-hidden select-none group"
-            onDoubleClick={() => handleToggleLike(true)}
+            className="relative bg-slate-900 w-full overflow-hidden select-none group cursor-pointer"
+            onDoubleClick={handleDoubleTapMedia}
           >
             <img
               src={imageUrls[activeImageIdx] || imageUrls[0]}
               alt={report.title}
-              className="w-full max-h-[480px] object-cover"
+              className="w-full max-h-[380px] sm:max-h-[500px] object-cover transition-transform duration-300 group-hover:scale-[1.01]"
               onError={(e) => {
                 const target = e.target as HTMLImageElement;
                 if (!target.src.endsWith('/images/awolowo-crater.jpg')) {
@@ -452,14 +591,21 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
               }}
             />
 
-            {/* Double-Tap Heart Overlay */}
+            {/* Double-Tap Heart Burst Overlay with Particles */}
             {heartBurst && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
-                <Icon
-                  name="heart"
-                  fill="#EF4444"
-                  className="w-24 h-24 text-red-500 drop-shadow-lg scale-110 transition-transform"
-                />
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+                <div className="animate-heart-burst flex flex-col items-center select-none">
+                  <div className="w-24 h-24 rounded-full bg-rose-500/30 backdrop-blur-xs flex items-center justify-center shadow-2xl ring-4 ring-white/60">
+                    <Icon
+                      name="heart"
+                      fill="#EF4444"
+                      className="w-16 h-16 text-rose-500 drop-shadow-2xl"
+                    />
+                  </div>
+                  <span className="mt-2 px-3 py-1 rounded-full bg-black/75 backdrop-blur-md text-white font-extrabold text-xs uppercase tracking-wider shadow-lg">
+                    ❤️ Supported
+                  </span>
+                </div>
               </div>
             )}
 
@@ -549,107 +695,90 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
             onPause={() => setPlayingVoiceNote(false)}
             onPlay={() => setPlayingVoiceNote(true)}
             controls
-            className="h-8 w-44 sm:w-56"
+            className="h-8 max-w-[150px] sm:max-w-[220px]"
           />
         </div>
       )}
 
-      {/* 4. Multi-Language Nigerian Audio Reader Bar (Pidgin, Yorùbá, Hausa, Igbo, English) */}
-      <div className="px-5 py-3 bg-slate-50/90 border-b border-slate-100">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={() => handlePlayMultiLangAudio(selectedLang)}
-              className={`inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                speaking
-                  ? 'bg-[#008751] text-white shadow-xs'
-                  : 'bg-white hover:bg-emerald-50 text-slate-800 border border-slate-200/90'
-              }`}
-            >
-              <Icon
-                name={speaking ? 'stop' : 'volume'}
-                className={`w-4 h-4 ${speaking ? 'text-white' : 'text-[#008751]'}`}
-              />
-              <span>{speaking ? 'Stop Audio' : 'Listen to Report'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowTranscript((prev) => !prev)}
-              className="text-[11px] font-medium text-slate-500 hover:text-[#008751] px-2 py-1"
-            >
-              {showTranscript ? 'Hide Text' : 'Translated Text'}
-            </button>
-          </div>
-
-          {/* Language Selector Pills: English, Pidgin, Yorùbá, Hausa, Igbo */}
-          <div className="flex items-center space-x-1 overflow-x-auto">
-            {NIGERIAN_LANGUAGES.map((lang) => {
-              const active = selectedLang === lang.code;
-              return (
-                <button
-                  key={lang.code}
-                  type="button"
-                  onClick={() => {
-                    setSelectedLang(lang.code);
-                    if (speaking) {
-                      handlePlayMultiLangAudio(lang.code);
-                    }
-                  }}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
-                    active
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-600 hover:bg-slate-200/70 border border-slate-200/70'
-                  }`}
-                >
-                  {lang.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Translated Audio Transcript Box */}
-        {showTranscript && (
-          <div className="mt-2.5 p-3 rounded-2xl bg-white border border-slate-200/80 text-xs text-slate-700 leading-relaxed">
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#008751]">
-                {NIGERIAN_LANGUAGES.find((l) => l.code === selectedLang)?.nativeLabel} Audio Script
-              </span>
-              {speaking && (
-                <span className="inline-flex items-center space-x-1 text-[10px] font-semibold text-[#008751]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#008751] animate-ping" />
-                  <span>Speaking...</span>
-                </span>
-              )}
-            </div>
-            <p>{currentSpeechPreview}</p>
-          </div>
-        )}
-      </div>
-
-      {/* 5. Instagram / Facebook Social Interaction Bar (Vector SVG Icons Only) */}
-      <div className="px-5 pt-3.5 pb-2">
+      {/* 5. Modern Social Interaction & Reaction Bar */}
+      <div className="px-5 pt-3 pb-2 border-t border-slate-100">
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-5">
-            {/* Like Button */}
-            <button
-              type="button"
-              onClick={() => handleToggleLike(false)}
-              className={`inline-flex items-center space-x-1.5 text-sm font-semibold transition-colors ${
-                liked ? 'text-red-500' : 'text-slate-700 hover:text-red-500'
-              }`}
-              aria-label="Like report"
+          <div className="flex items-center space-x-2 sm:space-x-3">
+            {/* Reaction Pill with Floating Reactions Drawer (Facebook / LinkedIn / Slack style) */}
+            <div
+              className="relative"
+              onMouseEnter={handleOpenReactionTray}
+              onMouseLeave={handleCloseReactionTrayWithDelay}
             >
-              <Icon
-                name="heart"
-                fill={liked ? 'currentColor' : 'none'}
-                className="w-6 h-6"
-                strokeWidth={liked ? 2 : 1.9}
-              />
-              <span>{reactionsCount > 0 ? reactionsCount : 'Like'}</span>
-            </button>
+              {/* Floating Reaction Drawer */}
+              {showReactionTray && (
+                <div
+                  className="absolute bottom-full left-0 mb-2.5 z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full shadow-2xl px-2.5 py-1.5 flex items-center space-x-1.5 animate-reaction-pop ring-1 ring-slate-900/5 select-none"
+                  onMouseEnter={handleOpenReactionTray}
+                  onMouseLeave={handleCloseReactionTrayWithDelay}
+                >
+                  {REACTION_TYPES.map((rx) => {
+                    const isSelected = activeReaction === rx.type;
+                    return (
+                      <button
+                        key={rx.type}
+                        type="button"
+                        onClick={() => handleSelectReaction(rx.type)}
+                        className={`group/rx relative p-1 rounded-full transition-transform duration-150 hover:scale-135 active:scale-95 cursor-pointer ${
+                          isSelected ? 'bg-slate-100 ring-2 ring-[#008751]/40' : ''
+                        }`}
+                        title={rx.label}
+                      >
+                        <span className="text-xl sm:text-2xl leading-none inline-block transform transition-transform group-hover/rx:-translate-y-1">
+                          {rx.emoji}
+                        </span>
+                        {/* Apple-style floating tooltip */}
+                        <span className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold py-0.5 px-2 rounded-full opacity-0 group-hover/rx:opacity-100 transition-opacity pointer-events-none whitespace-nowrap shadow-md">
+                          {rx.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Main Reaction Button */}
+              <button
+                type="button"
+                onClick={handleToggleDefaultReaction}
+                className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  currentReactionDef
+                    ? `${currentReactionDef.bgColor} ${currentReactionDef.activeColor} ring-1 ring-black/5 shadow-2xs`
+                    : 'text-slate-700 hover:text-rose-600 hover:bg-slate-100/70'
+                }`}
+                aria-label="React to report"
+              >
+                {currentReactionDef ? (
+                  <>
+                    <span className="text-base sm:text-lg leading-none animate-reaction-pop">
+                      {currentReactionDef.emoji}
+                    </span>
+                    <span>{currentReactionDef.label}</span>
+                  </>
+                ) : (
+                  <>
+                    <Icon
+                      name="heart"
+                      className="w-4.5 h-4.5 text-slate-700 hover:text-rose-600 transition-colors"
+                      strokeWidth={2}
+                    />
+                    <span>Endorse</span>
+                  </>
+                )}
+                {reactionsCount > 0 && (
+                  <span className={`text-[11px] px-1.5 py-0.2 rounded-full font-extrabold ${
+                    currentReactionDef ? 'bg-white/80 text-slate-900 shadow-2xs' : 'bg-slate-100 text-slate-700'
+                  }`}>
+                    {reactionsCount}
+                  </span>
+                )}
+              </button>
+            </div>
 
             {/* Comment Button */}
             <button
@@ -658,33 +787,38 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
                 setShowAllComments(true);
                 setTimeout(() => commentInputRef.current?.focus(), 50);
               }}
-              className="inline-flex items-center space-x-1.5 text-sm font-semibold text-slate-700 hover:text-[#008751] transition-colors"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:text-[#008751] hover:bg-slate-100/70 transition-colors cursor-pointer"
               aria-label="Comment on report"
             >
-              <Icon name="comment" className="w-6 h-6" strokeWidth={1.9} />
-              <span>{commentsCount > 0 ? commentsCount : 'Comment'}</span>
+              <Icon name="comment" className="w-4.5 h-4.5" strokeWidth={1.9} />
+              <span>Comment</span>
+              {commentsCount > 0 && (
+                <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 font-extrabold">
+                  {commentsCount}
+                </span>
+              )}
             </button>
 
-            {/* Share Button */}
+            {/* Share Button with Modern Menu */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowShareMenu((prev) => !prev)}
-                className="inline-flex items-center space-x-1.5 text-sm font-semibold text-slate-700 hover:text-[#008751] transition-colors"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:text-[#008751] hover:bg-slate-100/70 transition-colors cursor-pointer"
                 aria-label="Share report"
               >
-                <Icon name="send" className="w-5 h-5" strokeWidth={1.9} />
+                <Icon name="send" className="w-4 h-4" strokeWidth={1.9} />
                 <span>Share</span>
               </button>
 
               {showShareMenu && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2.5 w-60 bg-white border border-slate-200 rounded-2xl shadow-xl p-2 z-30 space-y-1">
-                  <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
-                    <span>Share Report</span>
+                <div className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2.5 w-64 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl p-2 z-30 space-y-1 animate-emoji-tray">
+                  <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <span>Share Incident Report</span>
                     <button
                       type="button"
                       onClick={() => setShowShareMenu(false)}
-                      className="text-slate-400 hover:text-slate-600"
+                      className="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
                     >
                       <Icon name="x" className="w-3.5 h-3.5" />
                     </button>
@@ -694,48 +828,48 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs font-semibold text-slate-800"
+                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs font-semibold text-slate-800 transition-colors"
                   >
                     <Icon name="phone" className="w-4 h-4 text-[#008751]" />
-                    <span>Share to WhatsApp</span>
-                  </a>
-                  <a
-                    href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-blue-50 text-xs font-semibold text-slate-800"
-                  >
-                    <Icon name="globe" className="w-4 h-4 text-blue-600" />
-                    <span>Share to Facebook</span>
+                    <span>WhatsApp</span>
                   </a>
                   <a
                     href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-semibold text-slate-800"
+                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors"
                   >
                     <Icon name="share" className="w-4 h-4 text-slate-800" />
                     <span>Post on X (Twitter)</span>
+                  </a>
+                  <a
+                    href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowShareMenu(false)}
+                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-blue-50 text-xs font-semibold text-slate-800 transition-colors"
+                  >
+                    <Icon name="globe" className="w-4 h-4 text-blue-600" />
+                    <span>Facebook</span>
                   </a>
                   <a
                     href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-sky-50 text-xs font-semibold text-slate-800"
+                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-sky-50 text-xs font-semibold text-slate-800 transition-colors"
                   >
                     <Icon name="send" className="w-4 h-4 text-sky-600" />
-                    <span>Send on Telegram</span>
+                    <span>Telegram</span>
                   </a>
                   <button
                     type="button"
                     onClick={handleCopyLink}
-                    className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-semibold text-slate-800 text-left"
+                    className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-semibold text-slate-800 text-left transition-colors cursor-pointer"
                   >
                     <Icon name="link" className="w-4 h-4 text-slate-600" />
-                    <span>{copiedLink ? 'Link Copied!' : 'Copy Direct Link'}</span>
+                    <span>{copiedLink ? '✓ Link Copied!' : 'Copy Direct Link'}</span>
                   </button>
                 </div>
               )}
@@ -746,22 +880,48 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
           <button
             type="button"
             onClick={() => setBookmarked((b) => !b)}
-            className={`p-1.5 rounded-full transition-colors ${
-              bookmarked ? 'text-[#008751]' : 'text-slate-500 hover:text-slate-900'
+            className={`p-2 rounded-full transition-colors cursor-pointer ${
+              bookmarked ? 'text-[#008751] bg-emerald-50' : 'text-slate-400 hover:text-slate-900 hover:bg-slate-100/70'
             }`}
             aria-label="Save post"
           >
             <Icon
               name="bookmark"
               fill={bookmarked ? 'currentColor' : 'none'}
-              className="w-5 h-5"
+              className="w-4.5 h-4.5"
             />
           </button>
         </div>
 
-        {/* Likes Counter Summary */}
-        <div className="mt-2 text-xs font-bold text-slate-900">
-          {reactionsCount.toLocaleString()} {reactionsCount === 1 ? 'community endorsement' : 'community endorsements'}
+        {/* Stacked Community Reactions Summary Bar (LinkedIn/Facebook Style) */}
+        <div className="mt-2.5 flex items-center space-x-2 text-xs">
+          {displayPills.length > 0 && (
+            <div className="flex items-center -space-x-1.5">
+              {displayPills.map((p, idx) => (
+                <span
+                  key={p.type}
+                  style={{ zIndex: 10 - idx }}
+                  className={`w-5 h-5 rounded-full ${p.bgColor} border border-white shadow-2xs flex items-center justify-center text-[11px] select-none`}
+                  title={p.label}
+                >
+                  {p.emoji}
+                </span>
+              ))}
+            </div>
+          )}
+          <span className="font-semibold text-slate-700">
+            {reactionsCount > 0 ? (
+              <>
+                <strong className="text-slate-900 font-bold">{reactionsCount.toLocaleString()}</strong>{' '}
+                {reactionsCount === 1 ? 'Community Endorsement' : 'Community Endorsements'}
+                {activeReaction && (
+                  <span className="text-[#008751] font-bold ml-1.5">· You endorsed this</span>
+                )}
+              </>
+            ) : (
+              <span className="text-slate-400 font-normal">Be the first to endorse this community report</span>
+            )}
+          </span>
         </div>
       </div>
 
@@ -842,23 +1002,42 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
                       </p>
                     </div>
 
-                    {/* Facebook / IG Comment Micro-Actions */}
-                    <div className="flex items-center space-x-4 mt-1 pl-2 text-[11px] font-semibold text-slate-400">
+                    {/* Instagram Comment Micro-Actions: Like, Reply, and Delete */}
+                    <div className="flex items-center space-x-3.5 mt-1 pl-2 text-[11px] font-semibold text-slate-400">
                       <span>{formatTimeAgo(c.createdAt)}</span>
                       <button
                         type="button"
                         onClick={() => handleToggleCommentLike(c.id)}
-                        className={`hover:text-red-500 ${isCommentLiked ? 'text-red-500 font-bold' : ''}`}
+                        className={`hover:text-red-500 transition-colors cursor-pointer ${
+                          isCommentLiked ? 'text-red-500 font-bold' : ''
+                        }`}
                       >
-                        {isCommentLiked ? 'Liked (1)' : 'Like'}
+                        {isCommentLiked ? '❤️ Liked' : 'Like'}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleReplyToComment(cName)}
-                        className="hover:text-slate-700"
+                        className="hover:text-slate-700 transition-colors cursor-pointer"
                       >
                         Reply
                       </button>
+                      {/* Delete comment: allowed for comment author or staff/admin */}
+                      {Boolean(
+                        user &&
+                        (user.id === c.userId ||
+                         c.userName === user.name ||
+                         ['ADMIN', 'SUPERADMIN', 'MODERATOR', 'STAFF'].includes(user.role))
+                      ) && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(c.id)}
+                          className="text-red-500 hover:text-red-700 flex items-center space-x-1 cursor-pointer transition-colors"
+                          title="Delete this comment"
+                        >
+                          <Icon name="trash" className="w-3 h-3" />
+                          <span>Delete</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -877,42 +1056,111 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({ report, onDe
                 setReplyingTo(null);
                 setCommentText('');
               }}
-              className="text-slate-400 hover:text-slate-700"
+              className="text-slate-400 hover:text-slate-700 cursor-pointer"
             >
               <Icon name="x" className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
 
-        {/* Pill Comment Composer */}
-        <form onSubmit={handlePostComment} className="flex items-center gap-2.5 pt-1">
-          <div className="w-8 h-8 rounded-full bg-[#008751] text-white text-xs font-bold flex items-center justify-center shrink-0">
-            {(user?.name || guestName || 'N').charAt(0).toUpperCase()}
-          </div>
+        {/* Categorized Emoji Keyboard Drawer (When toggled by smile icon) */}
+        {showEmojiKeyboard && (
+          <div className="p-3 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl space-y-2 animate-emoji-tray select-none">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div className="flex items-center space-x-1">
+                {(['trending', 'civic', 'expressions'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setEmojiCategory(cat)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                      emojiCategory === cat
+                        ? 'bg-[#008751] text-white shadow-2xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {EMOJI_CATEGORIES[cat].label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEmojiKeyboard(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                title="Close emoji keyboard"
+              >
+                <Icon name="x" className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-          {!user && (
-            <input
-              type="text"
-              placeholder="Your name"
-              value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
-              className="w-28 sm:w-32 px-3.5 py-2 text-xs rounded-full bg-white border border-slate-200/90 focus:outline-none focus:border-[#008751]"
-            />
-          )}
+            <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 pt-1">
+              {EMOJI_CATEGORIES[emojiCategory].emojis.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => handleInsertEmoji(emoji)}
+                  className="w-8 h-8 rounded-xl hover:bg-slate-100 text-lg flex items-center justify-center hover:scale-130 active:scale-95 transition-all cursor-pointer"
+                  title={`Insert ${emoji}`}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Quick Emojis 1-Tap Bar */}
+        <div className="flex items-center space-x-2 py-1 px-1 overflow-x-auto scrollbar-none border-t border-slate-100/70 pt-2 text-xs">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">React:</span>
+          {['❤️', '🔥', '🙌', '👏', '👍', '💡', '🚨', '🇳🇬', '🙏', '💪', '💯', '👀'].map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => handleInsertEmoji(emoji)}
+              className="text-base sm:text-lg hover:scale-135 transition-transform active:scale-90 cursor-pointer p-0.5 select-none"
+              title={`Add ${emoji}`}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+
+        {/* Clean Instagram-Style Comment Composer */}
+        <form onSubmit={handlePostComment} className="flex items-center gap-2 pt-1">
+          <div className="w-8 h-8 rounded-full overflow-hidden bg-[#008751] text-white text-xs font-bold flex items-center justify-center shrink-0 border border-emerald-600/30">
+            {user?.avatar ? (
+              <img src={user.avatar} alt={user.name || 'User'} className="w-full h-full object-cover" />
+            ) : user?.name ? (
+              user.name.charAt(0).toUpperCase()
+            ) : (
+              <Icon name="user" className="w-4 h-4 text-white/90" />
+            )}
+          </div>
 
           <div className="flex-1 relative flex items-center">
             <input
               ref={commentInputRef}
               type="text"
-              placeholder="Add a comment..."
+              placeholder={user ? "Add a comment..." : "Add a comment as resident..."}
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
-              className="w-full pl-4 pr-11 py-2 text-xs rounded-full bg-white border border-slate-200/90 focus:outline-none focus:border-[#008751]"
+              className="w-full pl-4 pr-16 py-2 text-xs rounded-full bg-white border border-slate-200/90 focus:outline-none focus:border-[#008751] focus:ring-1 focus:ring-[#008751]/20 shadow-2xs"
             />
+            {/* Emoji Keyboard Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setShowEmojiKeyboard((prev) => !prev)}
+              className={`absolute right-8 text-slate-400 hover:text-amber-500 p-1 cursor-pointer transition-colors ${
+                showEmojiKeyboard ? 'text-amber-500 scale-110' : ''
+              }`}
+              title="Open emoji keyboard"
+            >
+              <Icon name="smile" className="w-4 h-4" />
+            </button>
             <button
               type="submit"
               disabled={submittingComment || !commentText.trim()}
-              className="absolute right-1.5 p-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] disabled:opacity-40 text-white transition-colors"
+              className="absolute right-1.5 p-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] disabled:opacity-40 text-white transition-colors cursor-pointer"
               aria-label="Send comment"
             >
               <Icon name="send" className="w-3.5 h-3.5" />

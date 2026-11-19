@@ -1,19 +1,34 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { SocialReportCard } from '../components/SocialReportCard';
 import { StoriesBar } from '../components/StoriesBar';
+import { UserStoryGroup } from '../components/StoryViewerModal';
 import { InstagramLiveModal } from '../components/InstagramLiveModal';
 import { Icon, IconName } from '../components/Icon';
-import {
-  NIGERIAN_LANGUAGES,
-  NigerianLanguageCode,
-  getPlatformGuideText,
-  speakNigerianText,
-  stopNigerianSpeech
-} from '../utils/nigerianSpeech';
+
+export const NIGERIAN_STATES = [
+  'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
+  'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT - Abuja', 'Gombe',
+  'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos',
+  'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto',
+  'Taraba', 'Yobe', 'Zamfara'
+];
+
+export const REGIONAL_HUBS = [
+  { id: 'ALL', label: '🇳🇬 All Nigeria' },
+  { id: 'Abuja', label: '🏛️ Abuja (FCT)' },
+  { id: 'Lagos', label: '🌆 Lagos' },
+  { id: 'Rivers', label: '🌊 Rivers (PH)' },
+  { id: 'Kano', label: '🕌 Kano' },
+  { id: 'Oyo', label: '🌳 Oyo (Ibadan)' },
+  { id: 'Enugu', label: '⚡ Enugu' },
+  { id: 'Kaduna', label: '📍 Kaduna' },
+  { id: 'Edo', label: '🏛️ Edo (Benin)' },
+  { id: 'Delta', label: '🚢 Delta' }
+];
 
 const STORY_CATEGORIES: {
   id: string;
@@ -73,11 +88,54 @@ export default function HomePage() {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [areaSearch, setAreaSearch] = useState('');
+  const [selectedState, setSelectedState] = useState<string>('ALL');
   const [activeLiveModalReport, setActiveLiveModalReport] = useState<any | null>(null);
+  const [storyGroups, setStoryGroups] = useState<UserStoryGroup[]>([]);
+  const [externalStoryIndex, setExternalStoryIndex] = useState<number | null>(null);
+  const [sortBy, setSortBy] = useState<'newest' | 'supported' | 'urgent' | 'fixed'>('newest');
+  const impactVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [isImpactMuted, setIsImpactMuted] = useState<boolean>(true);
+  const [activeChapter, setActiveChapter] = useState<string>('intro');
 
-  // Multi-Language Platform Voice Guide State
-  const [guideLang, setGuideLang] = useState<NigerianLanguageCode>('pidgin');
-  const [speakingGuide, setSpeakingGuide] = useState(false);
+  const handleToggleAnthemAudio = () => {
+    const vid = impactVideoRef.current;
+    if (!vid) return;
+    const nextMuted = !isImpactMuted;
+    vid.muted = nextMuted;
+    vid.volume = 0.95;
+    setIsImpactMuted(nextMuted);
+    if (!nextMuted && vid.paused) {
+      vid.play().catch(() => {});
+    }
+  };
+
+  const handleJumpChapter = (chapterId: string, timeSec: number) => {
+    const vid = impactVideoRef.current;
+    setActiveChapter(chapterId);
+    if (!vid) return;
+    vid.currentTime = timeSec;
+    vid.muted = false;
+    vid.volume = 0.95;
+    setIsImpactMuted(false);
+    vid.play().catch(() => {});
+  };
+
+  // Helper: check if a post author has an active story/status (WhatsApp / Instagram style)
+  const findMatchingStoryGroupIndex = (reporterId?: string, reporterName?: string): number => {
+    if (!storyGroups || storyGroups.length === 0) return -1;
+    return storyGroups.findIndex((g) => {
+      if (reporterId && g.userId && g.userId === reporterId) return true;
+      if (reporterName && g.userName) {
+        const normReporter = reporterName.toLowerCase().trim();
+        const normGroup = g.userName.toLowerCase().trim();
+        if (normReporter === normGroup) return true;
+        const firstNameReporter = normReporter.split(' ')[0];
+        const firstNameGroup = normGroup.split(' ')[0];
+        if (firstNameReporter.length >= 3 && firstNameReporter === firstNameGroup) return true;
+      }
+      return false;
+    });
+  };
 
   const loadReports = async () => {
     try {
@@ -95,7 +153,8 @@ export default function HomePage() {
   }, []);
 
   const filteredReports = useMemo(() => {
-    return reports.filter((r) => {
+    let list = reports.filter((r) => {
+      // 1. Infrastructure Category filter
       if (selectedCategory !== 'ALL') {
         const filterObj = STORY_CATEGORIES.find((c) => c.id === selectedCategory);
         const catText = `${r.categoryId || ''} ${r.categoryName || ''}`.toLowerCase();
@@ -104,11 +163,24 @@ export default function HomePage() {
         }
       }
 
+      // 2. Lifecycle Status filter
       if (statusFilter === 'FIXED' && r.status !== 'RESOLVED' && r.status !== 'CLOSED') return false;
       if (statusFilter === 'WORKING' && r.status !== 'IN_PROGRESS' && r.status !== 'ASSIGNED') return false;
       if (statusFilter === 'WAITING' && r.status !== 'SUBMITTED' && r.status !== 'ACKNOWLEDGED' && r.status !== 'OPEN')
         return false;
 
+      // 3. Pan-Nigeria State / Federal Territory filter
+      if (selectedState !== 'ALL') {
+        const target = selectedState.toLowerCase().replace('fct - ', '').replace('state', '').trim();
+        const areaHay = `${r.publicArea || ''} ${r.location?.publicArea || ''} ${r.title || ''} ${r.description || ''}`.toLowerCase();
+        if (target.includes('abuja')) {
+          if (!areaHay.includes('abuja') && !areaHay.includes('fct')) return false;
+        } else if (!areaHay.includes(target)) {
+          return false;
+        }
+      }
+
+      // 4. Keyword Area / Defect search (covers all Nigerian cities, LGAs, wards, landmarks)
       if (areaSearch.trim()) {
         const q = areaSearch.toLowerCase();
         const hay = `${r.title || ''} ${r.description || ''} ${r.publicArea || ''} ${r.categoryName || ''}`.toLowerCase();
@@ -117,7 +189,36 @@ export default function HomePage() {
 
       return true;
     });
-  }, [reports, selectedCategory, statusFilter, areaSearch]);
+
+    // 5. Civic Sorting Logic
+    if (sortBy === 'supported') {
+      list.sort((a, b) => (b.supportCount || b.reactionsCount || 0) - (a.supportCount || a.reactionsCount || 0));
+    } else if (sortBy === 'urgent') {
+      const getSeverityWeight = (s?: string) => {
+        const up = (s || '').toUpperCase();
+        if (up === 'CRITICAL') return 3;
+        if (up === 'HIGH') return 2;
+        if (up === 'MEDIUM') return 1;
+        return 0;
+      };
+      list.sort((a, b) => {
+        const diff = getSeverityWeight(b.severity) - getSeverityWeight(a.severity);
+        if (diff !== 0) return diff;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+    } else if (sortBy === 'fixed') {
+      const isFixed = (st?: string) => (st === 'RESOLVED' || st === 'CLOSED' ? 1 : 0);
+      list.sort((a, b) => {
+        const diff = isFixed(b.status) - isFixed(a.status);
+        if (diff !== 0) return diff;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+    } else {
+      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+
+    return list;
+  }, [reports, selectedCategory, statusFilter, selectedState, areaSearch, sortBy]);
 
   const liveReports = useMemo(() => reports.filter((r) => Boolean(r.isLive)), [reports]);
 
@@ -127,19 +228,6 @@ export default function HomePage() {
     const working = reports.filter((r) => r.status === 'IN_PROGRESS' || r.status === 'ASSIGNED').length;
     return { total, fixed, working };
   }, [reports]);
-
-  const handleToggleGuideAudio = (lang: NigerianLanguageCode = guideLang) => {
-    if (speakingGuide && lang === guideLang) {
-      stopNigerianSpeech();
-      setSpeakingGuide(false);
-      return;
-    }
-    setGuideLang(lang);
-    setSpeakingGuide(true);
-    speakNigerianText(getPlatformGuideText(lang), lang, () => {
-      setSpeakingGuide(false);
-    });
-  };
 
   return (
     <Layout title="Fix9ja Nigeria — Community Infrastructure Network">
@@ -163,63 +251,85 @@ export default function HomePage() {
               </p>
             </div>
 
-            {/* Multi-Language Audio Guide Player Card (Pidgin, Yorùbá, Hausa, Igbo, English) */}
-            <div className="bg-slate-900 text-white rounded-2xl p-4 sm:w-96 shrink-0 border border-slate-800 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className="w-8 h-8 rounded-full bg-[#008751] flex items-center justify-center">
-                    <Icon name="volume" className="w-4 h-4 text-white" />
+            {/* Fix9ja Community Impact Documentary Reel (App-Matched Palette + National Anthem) */}
+            <div className="bg-gradient-to-b from-white to-emerald-50/40 rounded-3xl p-3.5 sm:w-[490px] shrink-0 border border-emerald-200/90 shadow-[0_10px_35px_rgba(0,135,81,0.08)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center space-x-2.5 min-w-0">
+                  <div className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
+                    <img src="/logo.png" alt="Fix9ja" className="h-5 w-auto object-contain" />
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-white">Voice Guide Player</div>
-                    <div className="text-[11px] text-slate-400">Listen in your preferred language</div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-slate-900 truncate flex items-center space-x-1.5">
+                      <span>Fix9ja Community Impact</span>
+                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#008751] animate-pulse" />
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-medium truncate">
+                      Step-by-Step • Before &amp; After • National Anthem
+                    </div>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => handleToggleGuideAudio(guideLang)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-1.5 transition-colors ${
-                    speakingGuide
-                      ? 'bg-red-600 text-white'
-                      : 'bg-[#008751] hover:bg-[#006B3F] text-white'
+                  onClick={handleToggleAnthemAudio}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center space-x-1.5 transition-all cursor-pointer shrink-0 ${
+                    isImpactMuted
+                      ? 'bg-[#008751] hover:bg-[#006B3F] text-white shadow-xs'
+                      : 'bg-emerald-100 hover:bg-emerald-200/80 text-[#008751] border border-emerald-300'
                   }`}
+                  title="Toggle 'Nigeria, We Hail Thee' (First Stanza) Soundtrack"
                 >
-                  <Icon
-                    name={speakingGuide ? 'stop' : 'play'}
-                    fill="currentColor"
-                    className="w-3.5 h-3.5"
-                  />
-                  <span>{speakingGuide ? 'Stop' : 'Play Audio'}</span>
+                  <Icon name="volume" className="w-3.5 h-3.5" />
+                  <span>{isImpactMuted ? 'Play Anthem' : 'Anthem On'}</span>
                 </button>
               </div>
 
-              {/* Language Switcher Pills */}
-              <div className="flex items-center space-x-1.5 overflow-x-auto pb-0.5">
-                {NIGERIAN_LANGUAGES.map((l) => {
-                  const active = guideLang === l.code;
-                  return (
-                    <button
-                      key={l.code}
-                      type="button"
-                      onClick={() => handleToggleGuideAudio(l.code)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                        active
-                          ? 'bg-white text-slate-900'
-                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                      }`}
-                    >
-                      {l.label}
-                    </button>
-                  );
-                })}
+              {/* 16:9 CapCut-Style Impact Video Player */}
+              <div className="relative rounded-2xl overflow-hidden bg-slate-100 border border-emerald-200/80 aspect-video shadow-2xs">
+                <video
+                  ref={impactVideoRef}
+                  src="/videos/fix9ja-impact.mp4?v=stanza1-clear"
+                  poster="/images/fixed-road.jpg"
+                  autoPlay
+                  loop
+                  muted={isImpactMuted}
+                  playsInline
+                  controls
+                  onTimeUpdate={(e) => {
+                    const sec = e.currentTarget.currentTime;
+                    if (sec < 4.2 && activeChapter !== 'intro') setActiveChapter('intro');
+                    else if (sec >= 4.2 && sec < 9.8 && activeChapter !== 'step1') setActiveChapter('step1');
+                    else if (sec >= 9.8 && sec < 15.2 && activeChapter !== 'step2') setActiveChapter('step2');
+                    else if (sec >= 15.2 && sec < 21.2 && activeChapter !== 'beforeAfter') setActiveChapter('beforeAfter');
+                    else if (sec >= 21.2 && activeChapter !== 'verified') setActiveChapter('verified');
+                  }}
+                  className="w-full h-full object-cover"
+                />
               </div>
 
-              {speakingGuide && (
-                <p className="text-[11px] text-emerald-300 leading-relaxed bg-slate-800/90 p-2.5 rounded-xl border border-slate-700">
-                  {getPlatformGuideText(guideLang)}
-                </p>
-              )}
+              {/* Interactive Chapter Jump Pills Matching Fix9ja App Theme */}
+              <div className="flex items-center justify-between gap-1 pt-0.5 overflow-x-auto scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                {[
+                  { id: 'intro', label: 'Fix9ja Intro', sec: 0.1 },
+                  { id: 'step1', label: '1. Report', sec: 4.3 },
+                  { id: 'step2', label: '2. Dispatch', sec: 9.9 },
+                  { id: 'beforeAfter', label: 'Before & After', sec: 15.3 },
+                  { id: 'verified', label: '3. Impact', sec: 21.3 }
+                ].map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => handleJumpChapter(ch.id, ch.sec)}
+                    className={`px-2.5 py-1 rounded-xl text-[10px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                      activeChapter === ch.id
+                        ? 'bg-[#008751] text-white shadow-2xs'
+                        : 'bg-white hover:bg-emerald-50 text-slate-600 hover:text-[#008751] border border-slate-200/90'
+                    }`}
+                  >
+                    {ch.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -236,9 +346,9 @@ export default function HomePage() {
                 currentUser={user}
                 liveReports={liveReports}
                 onOpenLiveModal={(rep) => setActiveLiveModalReport(rep)}
-                categories={STORY_CATEGORIES}
-                selectedCategory={selectedCategory}
-                onSelectCategory={(id) => setSelectedCategory(id)}
+                externalViewerIndex={externalStoryIndex}
+                onCloseExternalViewer={() => setExternalStoryIndex(null)}
+                onStoriesUpdated={(_stories, groups) => setStoryGroups(groups)}
               />
 
               {/* 2. Social Post Composer Card (Facebook / Instagram Style with Vector SVGs) */}
@@ -290,44 +400,237 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* 3. Search & Status Filter Bar */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <div className="relative flex-1 flex items-center">
-                  <Icon name="search" className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Search street, ward, or community (e.g. Surulere, Lekki, Ikeja)..."
-                    value={areaSearch}
-                    onChange={(e) => setAreaSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-[#008751]"
-                  />
+              {/* 3. Unified Pan-Nigeria Civic Feed Control Hub */}
+              <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+                {/* Search & State Selector Row */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  <div className="relative flex-1 flex items-center">
+                    <Icon name="search" className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Search state, city, LGA, ward, or defect (e.g. Abuja, Port Harcourt, Kano, Ikeja)..."
+                      value={areaSearch}
+                      onChange={(e) => setAreaSearch(e.target.value)}
+                      className="w-full pl-9.5 pr-8 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#008751] focus:ring-2 focus:ring-[#008751]/15 transition-all shadow-2xs"
+                    />
+                    {areaSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setAreaSearch('')}
+                        className="absolute right-2.5 text-slate-400 hover:text-slate-600 p-1 cursor-pointer transition-colors"
+                        title="Clear search"
+                      >
+                        <Icon name="x" className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Pan-Nigeria 36 States + FCT Dropdown */}
+                  <div className="relative shrink-0">
+                    <select
+                      value={selectedState}
+                      onChange={(e) => {
+                        setSelectedState(e.target.value);
+                        if (e.target.value !== 'ALL') setAreaSearch('');
+                      }}
+                      className="w-full sm:w-auto px-3.5 py-2.5 rounded-2xl bg-emerald-50/90 border border-emerald-300/80 text-xs font-bold text-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/20 cursor-pointer shadow-2xs transition-all hover:bg-emerald-100/70"
+                    >
+                      <option value="ALL">🇳🇬 All 36 States + FCT</option>
+                      {NIGERIAN_STATES.map((st) => (
+                        <option key={st} value={st}>
+                          📍 {st} {st.includes('Abuja') ? '' : 'State'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <div className="flex items-center space-x-1.5 overflow-x-auto">
-                  {[
-                    { id: 'ALL', label: 'All Posts', dot: '' },
-                    { id: 'WORKING', label: 'Work Underway', dot: 'bg-blue-500' },
-                    { id: 'FIXED', label: 'Fixed', dot: 'bg-emerald-500' },
-                    { id: 'WAITING', label: 'Awaiting Crew', dot: 'bg-amber-500' }
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setStatusFilter(tab.id)}
-                      className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-                        statusFilter === tab.id
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-                      }`}
+                {/* Primary Category Filter Pills */}
+                <div
+                  className="flex items-center space-x-2 overflow-x-auto pb-1 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden select-none"
+                  style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                >
+                  {STORY_CATEGORIES.map((cat) => {
+                    const active = selectedCategory === cat.id;
+                    const count =
+                      cat.id === 'ALL'
+                        ? reports.length
+                        : reports.filter((r) => r.categoryId === cat.id || (r.categoryName && r.categoryName.toLowerCase().includes(cat.match))).length;
+
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat.id)}
+                        className={`flex items-center space-x-2 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+                          active
+                            ? 'bg-gradient-to-r from-[#008751] to-emerald-600 text-white shadow-md shadow-emerald-600/20 ring-2 ring-[#008751]/25 scale-[1.02]'
+                            : 'bg-slate-100/90 hover:bg-slate-200/80 text-slate-700'
+                        }`}
+                      >
+                        <Icon name={cat.icon} className={`w-4 h-4 ${active ? 'text-white' : 'text-[#008751]'}`} />
+                        <span>{cat.label}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                            active ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Pan-Nigeria Regional Hubs Quick Chips */}
+                <div
+                  className="flex items-center space-x-1.5 overflow-x-auto pb-0.5 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden text-[11px] select-none"
+                  style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                >
+                  <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px] shrink-0 mr-1 flex items-center space-x-1">
+                    <span>📍</span>
+                    <span>Hubs:</span>
+                  </span>
+                  {REGIONAL_HUBS.map((hub) => {
+                    const isSelected =
+                      hub.id === 'ALL'
+                        ? selectedState === 'ALL' && !areaSearch
+                        : selectedState.toLowerCase().includes(hub.id.toLowerCase()) ||
+                          areaSearch.toLowerCase().includes(hub.id.toLowerCase());
+                    return (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        onClick={() => {
+                          if (hub.id === 'ALL') {
+                            setSelectedState('ALL');
+                            setAreaSearch('');
+                          } else {
+                            setSelectedState(hub.id);
+                            setAreaSearch('');
+                          }
+                        }}
+                        className={`px-3 py-1 rounded-full font-bold transition-all shrink-0 cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#008751] text-white shadow-xs'
+                            : 'bg-slate-100/90 hover:bg-slate-200/90 text-slate-600'
+                        }`}
+                      >
+                        {hub.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Civic Status Tabs & Advanced Sort Bar */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+                  {/* Status Filter Tabs */}
+                  <div
+                    className="flex items-center space-x-1.5 overflow-x-auto scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                    style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                  >
+                    {[
+                      { id: 'ALL', label: 'All Status', dot: '', icon: '' },
+                      { id: 'WORKING', label: 'Work Underway', dot: 'bg-blue-500 animate-ping', icon: '' },
+                      { id: 'FIXED', label: 'Fixed & Verified', dot: 'bg-emerald-500', icon: '✓' },
+                      { id: 'WAITING', label: 'Awaiting Crew', dot: 'bg-amber-500', icon: '' }
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setStatusFilter(tab.id)}
+                        className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                          statusFilter === tab.id
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200/80'
+                        }`}
+                      >
+                        {tab.dot && (
+                          <span className="relative flex h-2 w-2">
+                            <span className={`absolute inline-flex h-full w-full rounded-full ${tab.dot} opacity-75`} />
+                            <span className={`relative inline-flex rounded-full h-2 w-2 ${tab.dot.replace(' animate-ping', '')}`} />
+                          </span>
+                        )}
+                        {tab.icon && <span className="text-emerald-500 font-bold">{tab.icon}</span>}
+                        <span>{tab.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Advanced Civic Sorting Segmented Bar & Reset Button */}
+                  <div className="flex items-center justify-between sm:justify-end space-x-2 shrink-0">
+                    <div
+                      className="flex items-center space-x-1 p-1 bg-slate-100/90 rounded-2xl overflow-x-auto text-xs font-bold scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                      style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     >
-                      {tab.dot && <span className={`w-1.5 h-1.5 rounded-full ${tab.dot}`} />}
-                      <span>{tab.label}</span>
-                    </button>
-                  ))}
+                      <button
+                        type="button"
+                        onClick={() => setSortBy('newest')}
+                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                          sortBy === 'newest'
+                            ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                            : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                      >
+                        🕒 Latest
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSortBy('supported')}
+                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                          sortBy === 'supported'
+                            ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                            : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                      >
+                        🔥 Most Supported
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSortBy('urgent')}
+                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                          sortBy === 'urgent'
+                            ? 'bg-white text-red-600 shadow-2xs font-bold'
+                            : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                      >
+                        ⚡ High Urgency
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSortBy('fixed')}
+                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                          sortBy === 'fixed'
+                            ? 'bg-white text-[#008751] shadow-2xs font-bold'
+                            : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                      >
+                        ✅ Solved
+                      </button>
+                    </div>
+
+                    {(selectedCategory !== 'ALL' || statusFilter !== 'ALL' || selectedState !== 'ALL' || areaSearch.trim() !== '' || sortBy !== 'newest') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategory('ALL');
+                          setStatusFilter('ALL');
+                          setSelectedState('ALL');
+                          setAreaSearch('');
+                          setSortBy('newest');
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center space-x-1 transition-colors cursor-pointer shrink-0"
+                        title="Reset all filters"
+                      >
+                        <Icon name="refresh" className="w-3.5 h-3.5" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* 4. Social Feed Posts */}
+              {/* 5. Social Feed Posts */}
               {loading ? (
                 <div className="bg-white border border-slate-200/90 rounded-3xl p-12 text-center text-sm text-slate-500">
                   Loading community feed...
@@ -353,13 +656,18 @@ export default function HomePage() {
                 </div>
               ) : (
                 <div className="space-y-6">
-                  {filteredReports.map((report) => (
-                    <SocialReportCard
-                      key={report.id}
-                      report={report}
-                      onDelete={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
-                    />
-                  ))}
+                  {filteredReports.map((report) => {
+                    const matchedStoryIndex = findMatchingStoryGroupIndex(report.reporterId, report.reporterName);
+                    return (
+                      <SocialReportCard
+                        key={report.id}
+                        report={report}
+                        hasActiveStory={matchedStoryIndex >= 0}
+                        onViewStory={() => setExternalStoryIndex(matchedStoryIndex)}
+                        onDelete={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
+                      />
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -423,9 +731,9 @@ export default function HomePage() {
                       <Icon name="volume" className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="font-bold text-slate-900">2. Listen in Pidgin, Yorùbá, Hausa, or Igbo</div>
+                      <div className="font-bold text-slate-900">2. Track Progress &amp; Public Transparency</div>
                       <p className="text-slate-500 mt-0.5 leading-relaxed">
-                        Every post includes a multi-language voice reader and social sharing to WhatsApp, Facebook, and X.
+                        Follow status updates, official municipal responses, and verified resolution proofs across your community.
                       </p>
                     </div>
                   </div>

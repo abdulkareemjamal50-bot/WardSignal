@@ -79,7 +79,7 @@ export default function ExploreReportsPage() {
               </h1>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl">
-              Inspect citizen-reported public defects, coordinate locks, and physical agency repair progression across Lagos communities.
+              Inspect citizen-reported public defects, coordinate locks, and physical agency repair progression across Nigerian communities and states.
             </p>
           </div>
 
@@ -210,7 +210,7 @@ export default function ExploreReportsPage() {
                     <div className="flex justify-between items-center">
                       <span>Community Location:</span>
                       <strong className="text-slate-800 font-bold truncate max-w-[180px]">
-                        {selectedMapReport.publicArea || 'Lagos Central Community'}
+                        {selectedMapReport.publicArea || 'Nigerian Community'}
                       </strong>
                     </div>
                     <div className="flex justify-between items-center">
@@ -233,7 +233,7 @@ export default function ExploreReportsPage() {
                 </Card>
               ) : (
                 <Card className="p-8 text-center text-xs text-slate-400 bg-white rounded-3xl border border-slate-200">
-                  Click any numbered pin on the Lagos map to inspect incident details.
+                  Click any numbered pin on the map to inspect incident details across Nigeria.
                 </Card>
               )}
             </div>
@@ -284,7 +284,7 @@ export default function ExploreReportsPage() {
                     <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
                       <span className="truncate max-w-[160px] font-semibold text-slate-600 flex items-center space-x-1">
                         <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
-                        <span className="truncate">{report.publicArea || 'Lagos Central Community'}</span>
+                        <span className="truncate">{report.publicArea || 'Nigerian Community'}</span>
                       </span>
                       <span className="font-mono">{new Date(report.createdAt).toLocaleDateString()}</span>
                     </div>

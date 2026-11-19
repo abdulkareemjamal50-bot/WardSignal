@@ -38,22 +38,21 @@ export const StaffPinpointMap: React.FC<StaffPinpointMapProps> = ({
   const [mapType, setMapType] = useState<'satellite' | 'streets'>('satellite');
   const [isLeafletReady, setIsLeafletReady] = useState(false);
 
-  const defaultCenter = [6.4531, 3.4243];
+  const defaultCenter = [9.0765, 7.3986];
 
   const getCoordinates = (rep: StaffReportPin, index: number): [number, number] => {
     if (rep.latitude && rep.longitude && !isNaN(rep.latitude) && !isNaN(rep.longitude)) {
       return [rep.latitude, rep.longitude];
     }
     const fallbackLocations: [number, number][] = [
-      [6.4474, 3.4243], // Awolowo Road, Ikoyi
-      [6.4531, 3.3958], // Marina, Lagos Island
-      [6.4520, 3.3910], // Broad Street, Lagos Island
-      [6.4490, 3.4180], // Bourdillon Road, Ikoyi
-      [6.4312, 3.4250], // Victoria Island
-      [6.5050, 3.3780], // Yaba Commercial Strip
-      [6.5000, 3.3550], // Surulere
-      [6.5950, 3.3440], // Ikeja
-      [6.4450, 3.4700]  // Lekki Phase 1
+      [9.0765, 7.4893], // Wuse 2, Abuja FCT
+      [6.6018, 3.3515], // Ikeja, Lagos
+      [4.8156, 7.0498], // Port Harcourt, Rivers
+      [12.0022, 8.5920], // Kano Municipal, Kano
+      [7.4333, 3.9000], // Bodija, Ibadan, Oyo
+      [6.4474, 7.5100], // Independence Layout, Enugu
+      [6.3350, 5.6037], // Ring Road, Benin City, Edo
+      [10.5105, 7.4165]  // Kaduna Central, Kaduna
     ];
     return fallbackLocations[index % fallbackLocations.length];
   };
@@ -213,7 +212,7 @@ export const StaffPinpointMap: React.FC<StaffPinpointMapProps> = ({
             ${rep.title}
           </div>
           <div style="font-size: 10px; color: #475569; margin-bottom: 4px; font-weight: 600;">
-            ${rep.publicArea || 'Lagos Community Area'}
+            ${rep.publicArea || 'Nigerian Community Area'}
           </div>
           <div style="font-size: 9px; color: #64748B; font-family: monospace; margin-bottom: 6px;">
             GPS: ${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}
