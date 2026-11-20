@@ -141,7 +141,7 @@ export default function StaffModerationPage() {
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-slate-500">
                         <span className="truncate max-w-[140px]">📍 {r.publicArea || 'Nigerian Community'}</span>
-                        <span className={workStarted ? 'text-blue-600 font-bold' : 'text-slate-400'}>
+                        <span className={workStarted ? 'text-[#008751] font-bold' : 'text-slate-400'}>
                           {workStarted ? '🚜 Work Begun' : 'Logged'}
                         </span>
                       </div>
@@ -209,11 +209,9 @@ export default function StaffModerationPage() {
                     </p>
                     <div
                       className={`p-3 rounded-xl border text-xs font-bold ${
-                        isWorkBegun
-                          ? 'bg-blue-600 text-white border-blue-700'
-                          : isResolved
+                        isWorkBegun || isResolved
                           ? 'bg-[#008751] text-white border-emerald-700'
-                          : 'bg-amber-500 text-slate-950 border-amber-600'
+                          : 'bg-white text-[#008751] border-emerald-300'
                       }`}
                     >
                       {isWorkBegun
@@ -236,7 +234,7 @@ export default function StaffModerationPage() {
                             'Engineering crew dispatched to site; physical repair work has begun.'
                           )
                         }
-                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
+                        className="bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751] font-bold text-xs"
                       >
                         🚜 Set &ldquo;Work Has Begun&rdquo; (IN_PROGRESS)
                       </Button>

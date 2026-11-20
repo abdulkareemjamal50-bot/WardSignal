@@ -5,6 +5,7 @@ import { Button, Input, Card, Badge } from '@design-system/react';
 import { api } from '../api/client';
 import { RealCommunityMap } from '../components/RealCommunityMap';
 import { Icon } from '../components/Icon';
+import { getDistinctReportPhoto } from '../utils/reportImages';
 
 export default function ExploreReportsPage() {
   const [reports, setReports] = useState<any[]>([]);
@@ -189,11 +190,11 @@ export default function ExploreReportsPage() {
 
                   <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900 mb-4 border border-slate-100 shadow-inner">
                     <img
-                      src={selectedMapReport.coverImage || getCategoryFallbackPhoto(selectedMapReport.categoryName)}
+                      src={selectedMapReport.coverImage || getDistinctReportPhoto(selectedMapReport.categoryName, selectedMapReport.id || selectedMapReport.title)}
                       alt={selectedMapReport.title}
                       className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = getCategoryFallbackPhoto(selectedMapReport.categoryName);
+                        (e.target as HTMLImageElement).src = getDistinctReportPhoto(selectedMapReport.categoryName, selectedMapReport.id || selectedMapReport.title);
                       }}
                     />
                   </div>

@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon, IconName } from './Icon';
 import { InstagramLiveModal } from './InstagramLiveModal';
+import { getDistinctReportPhoto } from '../utils/reportImages';
 
 const FALLBACK_IMAGES: Record<string, string> = {
   'cat-roads': '/images/awolowo-crater.jpg',
@@ -137,7 +138,7 @@ function extractImageUrls(report: any): string[] {
     urls.push(report.coverImage);
   }
   if (urls.length === 0 && !report.videoUrl) {
-    urls.push(FALLBACK_IMAGES[report.categoryId] || '/images/awolowo-crater.jpg');
+    urls.push(getDistinctReportPhoto(report.categoryName || report.categoryId, report.id || report.title));
   }
   return urls;
 }

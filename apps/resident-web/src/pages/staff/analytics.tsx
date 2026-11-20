@@ -81,16 +81,16 @@ export default function StaffAnalyticsPage() {
           </Card>
 
           <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
-            <span className="text-[11px] font-bold uppercase text-blue-700 tracking-wider">Community Impressions</span>
-            <div className="text-3xl font-black text-blue-700 mt-2 font-mono">
+            <span className="text-[11px] font-bold uppercase text-[#008751] tracking-wider">Community Impressions</span>
+            <div className="text-3xl font-black text-[#008751] mt-2 font-mono">
               <AnimatedNumber value={stats?.totalImpressions || 2450} />
             </div>
-            <p className="text-[11px] text-blue-600 font-semibold mt-1">✓ Active citizen engagement</p>
+            <p className="text-[11px] text-[#008751] font-semibold mt-1">✓ Active citizen engagement</p>
           </Card>
 
           <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
-            <span className="text-[11px] font-bold uppercase text-purple-700 tracking-wider">Active Municipal Units</span>
-            <div className="text-3xl font-black text-purple-700 mt-2 font-mono">
+            <span className="text-[11px] font-bold uppercase text-[#008751] tracking-wider">Active Municipal Units</span>
+            <div className="text-3xl font-black text-[#008751] mt-2 font-mono">
               <AnimatedNumber value={4} />
             </div>
             <p className="text-[11px] text-slate-400 mt-1">Works, Drainage, Light, Waste</p>
@@ -187,11 +187,11 @@ export default function StaffAnalyticsPage() {
               <div className="space-y-1.5">
                 <div className="flex justify-between font-bold text-slate-700">
                   <span>Citizen Closure Sign-off (&lt; 48h post-repair)</span>
-                  <span className="text-blue-600 font-mono">89%</span>
+                  <span className="text-[#008751] font-mono">89%</span>
                 </div>
                 <AnimatedProgressBar
                   percentage={89}
-                  colorClass="bg-gradient-to-r from-blue-600 to-cyan-400"
+                  colorClass="bg-gradient-to-r from-[#008751] to-emerald-400"
                   delayMs={400}
                 />
               </div>

@@ -25,10 +25,10 @@ export const Badge: React.FC<BadgeProps> = ({ status = 'SUBMITTED', children, cl
     CRITICAL: 'bg-red-50 text-red-700 border-red-200',
     // User Roles
     RESIDENT: 'bg-emerald-50 text-[#008751] border-emerald-200 font-semibold',
-    STAFF: 'bg-indigo-50 text-indigo-700 border-indigo-200 font-semibold',
-    SUPERVISOR: 'bg-purple-50 text-purple-700 border-purple-200 font-semibold',
-    MODERATOR: 'bg-amber-50 text-amber-700 border-amber-200 font-semibold',
-    ADMIN: 'bg-slate-900 text-white border-slate-700 font-bold'
+    STAFF: 'bg-emerald-50 text-[#008751] border-emerald-200 font-semibold',
+    SUPERVISOR: 'bg-emerald-50 text-[#008751] border-emerald-200 font-semibold',
+    MODERATOR: 'bg-emerald-50 text-[#008751] border-emerald-200 font-semibold',
+    ADMIN: 'bg-[#008751] text-white border-[#006B3F] font-bold'
   };
 
   const style = styles[norm] || 'bg-gray-100 text-gray-800 border-gray-200';

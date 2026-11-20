@@ -177,9 +177,9 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   return (
     <div className="min-h-screen bg-[#F4F6F8] flex flex-col md:flex-row text-slate-800 antialiased font-sans">
       <Head>
-        <link rel="icon" type="image/png" href="/favicon.png" />
-        <link rel="shortcut icon" href="/favicon.ico" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="icon" type="image/png" href="/favicon.png?v=3" />
+        <link rel="shortcut icon" href="/favicon.ico?v=3" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
         <title>{title}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
@@ -197,9 +197,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
             </div>
             <span
               className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ml-auto shrink-0 border shadow-xs tracking-wider ${
-                isAdmin
-                  ? 'bg-amber-400/20 text-amber-300 border-amber-400/30'
-                  : 'bg-emerald-400/20 text-emerald-300 border-emerald-400/30'
+                'bg-white text-[#008751] border-white/60'
               }`}
             >
               {isAdmin ? 'ADMIN' : 'STAFF'}
@@ -220,7 +218,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
               ) : (
                 <div
                   className={`w-9 h-9 rounded-xl text-white flex items-center justify-center font-extrabold text-xs shrink-0 shadow-md ${
-                    isAdmin ? 'bg-amber-500' : 'bg-[#008751]'
+                    'bg-[#008751] border border-emerald-300/40'
                   }`}
                 >
                   {(user.name || user.email).charAt(0).toUpperCase()}
@@ -319,7 +317,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
           <div className="bg-white px-2.5 py-1 rounded-xl shadow-xs flex items-center justify-center">
             <img src="/logo.png" alt="Fix9ja" className="h-7 w-auto object-contain" />
           </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#008751] border border-white/60">
             {isAdmin ? 'ADMIN' : 'STAFF'}
           </span>
         </Link>

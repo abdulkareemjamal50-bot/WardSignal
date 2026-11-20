@@ -270,7 +270,7 @@ export const AnimatedSplineAreaChart: React.FC<{
                 {/* Floating Value Pill */}
                 {isHovered && (
                   <g transform={`translate(${Math.min(Math.max(pt.x - 58, 8), width - 125)}, ${Math.max(pt.y - 46, 4)})`}>
-                    <rect width="116" height="36" rx="8" fill="#0F172A" opacity="0.95" />
+                    <rect width="116" height="36" rx="8" fill="#062E22" opacity="0.95" />
                     <text x="58" y="15" textAnchor="middle" fill="#34D399" fontSize="10" fontWeight="800">
                       {pt.impressions.toLocaleString()} impressions
                     </text>
@@ -309,8 +309,8 @@ export const AnimatedDonutChart: React.FC<{
 
   const segments = [
     { id: 'resolved', label: 'Resolved & Verified', count: resolved, color: '#008751', bgBadge: 'bg-[#008751]' },
-    { id: 'inProgress', label: 'Work In Progress', count: inProgress, color: '#2563EB', bgBadge: 'bg-blue-600' },
-    { id: 'pending', label: 'Pending / Awaiting Dispatch', count: pending, color: '#F59E0B', bgBadge: 'bg-amber-500' }
+    { id: 'inProgress', label: 'Work In Progress', count: inProgress, color: '#10B981', bgBadge: 'bg-emerald-500' },
+    { id: 'pending', label: 'Pending / Awaiting Dispatch', count: pending, color: '#A7F3D0', bgBadge: 'bg-emerald-200' }
   ];
 
   let cumulativePct = 0;
@@ -376,7 +376,7 @@ export const AnimatedDonutChart: React.FC<{
                 onMouseEnter={() => setActiveSegment(seg.id)}
                 onMouseLeave={() => setActiveSegment(null)}
                 className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
-                  isHighlighted ? 'bg-slate-900 text-white border-slate-900 shadow-sm scale-[1.02]' : 'bg-slate-50 border-slate-100 text-slate-700'
+                  isHighlighted ? 'bg-[#008751] text-white border-[#008751] shadow-sm' : 'bg-white border-slate-200 text-slate-700'
                 }`}
               >
                 <div className="flex items-center space-x-2">

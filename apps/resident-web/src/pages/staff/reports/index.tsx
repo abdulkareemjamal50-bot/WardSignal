@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AgencyLayout } from '../../../components/AgencyLayout';
 import { Button, Input, Card, Badge } from '@design-system/react';
 import { api } from '../../../api/client';
+import { getDistinctReportPhoto } from '../../../utils/reportImages';
 
 export default function StaffReportsQueuePage() {
   const [reports, setReports] = useState<any[]>([]);
@@ -177,7 +178,7 @@ export default function StaffReportsQueuePage() {
                     const thumb =
                       r.images && r.images.length > 0
                         ? r.images[0].url || r.images[0]
-                        : getCategoryPhoto(r.categoryName);
+                        : getDistinctReportPhoto(r.categoryName, r.id || r.title);
                     return (
                       <tr key={r.id} className="hover:bg-emerald-50/30 transition-colors">
                         <td className="px-6 py-4 max-w-sm">

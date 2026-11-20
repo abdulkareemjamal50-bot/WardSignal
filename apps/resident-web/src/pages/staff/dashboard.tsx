@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { StaffPinpointMap } from '../../components/StaffPinpointMap';
 import { Icon } from '../../components/Icon';
+import { getDistinctReportPhoto } from '../../utils/reportImages';
 import {
   AnimatedNumber,
   AnimatedDonutChart,
@@ -143,7 +144,7 @@ export default function StaffDashboardPage() {
                 <Link href="/admin">
                   <Button
                     size="md"
-                    className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold shadow-lg rounded-xl"
+                    className="bg-white hover:bg-emerald-50 text-[#008751] font-bold shadow-md rounded-xl h-10 px-4 inline-flex items-center justify-center whitespace-nowrap"
                   >
                     Admin Console
                   </Button>
@@ -152,7 +153,7 @@ export default function StaffDashboardPage() {
               <Link href="/staff/reports">
                 <Button
                   size="md"
-                  className="bg-white text-[#008751] hover:bg-emerald-50 font-extrabold shadow-lg rounded-xl border border-white/60"
+                  className="bg-[#008751] hover:bg-[#006B3F] text-white font-bold shadow-md rounded-xl border border-white/30 h-10 px-4 inline-flex items-center justify-center whitespace-nowrap"
                 >
                   All Reports ({reports.length})
                 </Button>
@@ -208,7 +209,7 @@ export default function StaffDashboardPage() {
 
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1.5">
                 <div className="flex items-center space-x-2 text-xs font-bold text-slate-900">
-                  <span className="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-xs">
+                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-[#008751] flex items-center justify-center text-xs">
                     2
                   </span>
                   <span>Awaiting Crew (Pending)</span>
@@ -216,14 +217,14 @@ export default function StaffDashboardPage() {
                 <p className="text-[11px] text-slate-600 leading-relaxed">
                   A resident just submitted a defect (pothole, blocked gutter, or streetlight). No maintenance worker has been sent yet.
                 </p>
-                <div className="text-[10px] text-amber-700 font-medium bg-amber-50 px-2 py-1 rounded-lg">
+                <div className="text-[10px] text-[#008751] font-medium bg-emerald-50 px-2 py-1 rounded-lg">
                   💡 Status: Resident is waiting for your agency to dispatch team.
                 </div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1.5">
                 <div className="flex items-center space-x-2 text-xs font-bold text-slate-900">
-                  <span className="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs">
+                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-[#008751] flex items-center justify-center text-xs">
                     3
                   </span>
                   <span>Work Begun (In Progress)</span>
@@ -231,7 +232,7 @@ export default function StaffDashboardPage() {
                 <p className="text-[11px] text-slate-600 leading-relaxed">
                   Technicians or repair trucks are on ground right now. The resident gets a live SMS/notification saying "Maintenance crew is on site!"
                 </p>
-                <div className="text-[10px] text-blue-700 font-medium bg-blue-50 px-2 py-1 rounded-lg">
+                <div className="text-[10px] text-[#008751] font-medium bg-emerald-50 px-2 py-1 rounded-lg">
                   💡 Status: Field maintenance crew is actively working on site.
                 </div>
               </div>
@@ -291,53 +292,53 @@ export default function StaffDashboardPage() {
 
           <Card
             onClick={() => setFilterMode('mine')}
-            className="p-5 border-l-4 border-l-blue-600 bg-white rounded-2xl shadow-xs hover:shadow-md cursor-pointer transition-all"
+            className="p-5 border-l-4 border-l-[#008751] bg-white rounded-2xl shadow-xs hover:shadow-md cursor-pointer transition-all"
           >
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   My Assigned Work
                 </div>
-                <div className="text-3xl font-black text-blue-600 mt-1.5 font-mono">
+                <div className="text-3xl font-black text-[#008751] mt-1.5 font-mono">
                   <AnimatedNumber value={myAssignedCount} />
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-[#008751]">
                 <Icon name="user" className="w-5 h-5" />
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
-              <span className="text-blue-600 font-semibold">Dispatched to Officer</span>
+              <span className="text-[#008751] font-semibold">Dispatched to Officer</span>
               <span className="text-slate-400">Filter Mine →</span>
             </div>
           </Card>
 
           <Card
             onClick={() => setFilterMode('pending')}
-            className="p-5 border-l-4 border-l-amber-500 bg-white rounded-2xl shadow-xs hover:shadow-md cursor-pointer transition-all"
+            className="p-5 border-l-4 border-l-[#008751] bg-white rounded-2xl shadow-xs hover:shadow-md cursor-pointer transition-all"
           >
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   Awaiting Field Work
                 </div>
-                <div className="text-3xl font-black text-amber-600 mt-1.5 font-mono">
+                <div className="text-3xl font-black text-[#008751] mt-1.5 font-mono">
                   <AnimatedNumber value={pendingCount} />
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-[#008751]">
                 <Icon name="clock" className="w-5 h-5" />
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
-              <span className="text-amber-600 font-semibold">Needs Crew on Site</span>
+              <span className="text-[#008751] font-semibold">Needs Crew on Site</span>
               <span className="text-slate-400">Filter Pending →</span>
             </div>
           </Card>
 
           <Card
             onClick={() => setFilterMode('active')}
-            className="p-5 border-l-4 border-l-purple-600 bg-white rounded-2xl shadow-xs hover:shadow-md cursor-pointer transition-all"
+            className="p-5 border-l-4 border-l-[#008751] bg-white rounded-2xl shadow-xs hover:shadow-md cursor-pointer transition-all"
           >
             <div className="flex justify-between items-start">
               <div>
@@ -351,12 +352,12 @@ export default function StaffDashboardPage() {
                   </span>
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600">
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-[#008751]">
                 <Icon name="checkCircle" className="w-5 h-5" />
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
-              <span className="text-purple-600 font-semibold">Live Citizen Progress</span>
+              <span className="text-[#008751] font-semibold">Live Citizen Progress</span>
               <span className="text-slate-400">Filter Active →</span>
             </div>
           </Card>
@@ -427,7 +428,7 @@ export default function StaffDashboardPage() {
                 {/* Location Photo Preview */}
                 <div className="relative h-40 rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
                   <img
-                    src={selectedPinReport.coverImage || getCategoryPhoto(selectedPinReport.categoryName)}
+                    src={selectedPinReport.coverImage || getDistinctReportPhoto(selectedPinReport.categoryName, selectedPinReport.id || selectedPinReport.title)}
                     alt={selectedPinReport.title}
                     className="w-full h-full object-cover"
                     onError={(e) => {
@@ -460,10 +461,10 @@ export default function StaffDashboardPage() {
                 <div
                   className={`p-3 rounded-xl border text-xs ${
                     ['IN_PROGRESS', 'ASSIGNED'].includes(selectedPinReport.status)
-                      ? 'bg-blue-50 border-blue-200 text-blue-900'
+                      ? 'bg-emerald-50 border-blue-200 text-blue-900'
                       : ['RESOLVED', 'CLOSED'].includes(selectedPinReport.status)
                       ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-emerald-50 border-amber-200 text-amber-900'
                   }`}
                 >
                   <div className="font-bold flex items-center space-x-1.5">
@@ -500,7 +501,7 @@ export default function StaffDashboardPage() {
                           `Field work commenced at ${selectedPinReport.publicArea || 'location'} by ${user?.name || 'Field Staff'}`
                         )
                       }
-                      className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors"
+                      className="h-10 px-3 rounded-xl bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751] font-bold text-xs shadow-xs transition-colors inline-flex items-center justify-center whitespace-nowrap"
                     >
                       🚜 Start Field Work
                     </button>
@@ -514,7 +515,7 @@ export default function StaffDashboardPage() {
                           `Defect physically resolved and verified at ${selectedPinReport.publicArea || 'location'} by ${user?.name || 'Field Staff'}`
                         )
                       }
-                      className="px-3 py-2 rounded-xl bg-[#008751] hover:bg-[#00663C] text-white font-bold text-xs shadow-xs transition-colors"
+                      className="h-10 px-3 rounded-xl bg-[#008751] hover:bg-[#00663C] text-white font-bold text-xs shadow-xs transition-colors inline-flex items-center justify-center whitespace-nowrap"
                     >
                       ✅ Mark Work Completed
                     </button>
@@ -555,7 +556,7 @@ export default function StaffDashboardPage() {
                     color:
                       idx % 2 === 0
                         ? 'bg-gradient-to-t from-[#008751] to-emerald-400'
-                        : 'bg-gradient-to-t from-blue-600 to-blue-400'
+                        : 'bg-gradient-to-t from-[#008751] to-emerald-400'
                   }))
                 : [
                     { label: 'Roads & Potholes', value: 4, sublabel: 'Arterial Corridors' },
@@ -602,7 +603,7 @@ export default function StaffDashboardPage() {
                 <tbody className="divide-y divide-slate-100">
                   {filteredReports.map((r, idx) => {
                     const isSelected = selectedPinReport?.id === r.id;
-                    const thumb = r.coverImage || getCategoryPhoto(r.categoryName);
+                    const thumb = r.coverImage || getDistinctReportPhoto(r.categoryName, r.id || r.title);
                     return (
                       <tr
                         key={r.id}
@@ -650,22 +651,25 @@ export default function StaffDashboardPage() {
                         <td className="px-5 py-3.5">
                           <Badge status={r.severity} />
                         </td>
-                        <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedPinReport(r);
                               window.scrollTo({ top: 220, behavior: 'smooth' });
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#008751] border border-emerald-200 font-bold text-[11px] transition-colors"
+                            className="h-8 px-3 rounded-lg bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751]/30 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-colors"
                           >
                             📍 Focus Pin on Map
                           </button>
-                          <Link href={`/staff/reports/${r.id}`}>
-                            <Button size="sm" variant="outline" className="text-xs font-bold">
-                              Case File →
-                            </Button>
+                          <Link
+                            href={`/staff/reports/${r.id}`}
+                            className="h-8 px-3 rounded-lg bg-[#008751] hover:bg-[#006B3F] text-white font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-colors"
+                          >
+                            Case File →
                           </Link>
+                          </div>
                         </td>
                       </tr>
                     );

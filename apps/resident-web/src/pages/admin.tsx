@@ -6,6 +6,7 @@ import { Card, Button, Input, Badge } from '@design-system/react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from '../components/Icon';
+import { getDistinctReportPhoto } from '../utils/reportImages';
 import { StaffPinpointMap } from '../components/StaffPinpointMap';
 import {
   AnimatedNumber,
@@ -213,7 +214,7 @@ export default function AgencyAdminPage() {
     return (
       <AgencyLayout title="Restricted Access — Fix9ja">
         <Card className="p-12 text-center max-w-lg mx-auto mt-12 bg-white rounded-3xl border border-slate-200 shadow-xl">
-          <div className="w-16 h-16 rounded-3xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4 text-2xl shadow-inner">
+          <div className="w-16 h-16 rounded-3xl bg-amber-50 text-[#008751] flex items-center justify-center mx-auto mb-4 text-2xl shadow-inner">
             🛡️
           </div>
           <h2 className="text-xl font-black text-slate-900 mb-2">Administrator Clearance Required</h2>
@@ -238,7 +239,7 @@ export default function AgencyAdminPage() {
           <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
             <div className="space-y-3 max-w-2xl">
               <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-[11px] font-extrabold tracking-wider text-emerald-100 border border-white/25 shadow-xs">
-                <Icon name="shield" className="w-3.5 h-3.5 text-amber-300" />
+                <Icon name="shield" className="w-3.5 h-3.5 text-emerald-200" />
                 <span>EXECUTIVE SYSTEM ADMINISTRATOR CONSOLE &bull; FULL GOVERNANCE</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">
@@ -252,14 +253,14 @@ export default function AgencyAdminPage() {
             <div className="flex flex-wrap gap-3 shrink-0">
               <button
                 onClick={() => handleOpenCreateModal('STAFF')}
-                className="px-5 py-2.5 bg-gradient-to-r from-emerald-400 to-emerald-500 hover:from-emerald-300 hover:to-emerald-400 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-950/40 border border-emerald-300/50 transition-all duration-200 active:scale-[0.98] flex items-center space-x-1.5"
+                className="h-10 px-5 bg-white hover:bg-emerald-50 text-[#008751] font-extrabold text-xs rounded-xl shadow-md border border-white/60 transition-all duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <span>+</span>
                 <span>Add Field Staff Officer</span>
               </button>
               <button
                 onClick={() => handleOpenCreateModal('RESIDENT')}
-                className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/30 backdrop-blur-md font-bold text-xs rounded-xl shadow-xs transition-all duration-200 active:scale-[0.98] flex items-center space-x-1.5"
+                className="h-10 px-5 bg-[#008751] hover:bg-[#006B3F] text-white border border-white/30 font-bold text-xs rounded-xl shadow-md transition-all duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <span>+</span>
                 <span>Add Regular User</span>
@@ -312,7 +313,7 @@ export default function AgencyAdminPage() {
 
           <Card
             onClick={() => setActiveTab('staff')}
-            className="p-5 bg-white/95 backdrop-blur-sm border-slate-200/90 border-l-4 border-l-blue-600 shadow-sm rounded-2xl card-interactive cursor-pointer animate-slide-up stagger-2"
+            className="p-5 bg-white/95 backdrop-blur-sm border-slate-200/90 border-l-4 border-l-[#008751] shadow-sm rounded-2xl card-interactive cursor-pointer animate-slide-up stagger-2"
           >
             <div className="flex justify-between items-start">
               <div>
@@ -323,19 +324,19 @@ export default function AgencyAdminPage() {
                   <AnimatedNumber value={staffMembers.length} />
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-[#008751] border border-emerald-100">
                 <Icon name="shield" className="w-5 h-5" />
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3.5 pt-2.5 border-t border-slate-100">
-              <span className="text-blue-600 font-bold">Anti-Fraud Verified</span>
-              <span className="text-slate-500 font-semibold group-hover:text-blue-600">Manage Staff →</span>
+              <span className="text-[#008751] font-bold">Anti-Fraud Verified</span>
+              <span className="text-slate-500 font-semibold group-hover:text-[#008751]">Manage Staff →</span>
             </div>
           </Card>
 
           <Card
             onClick={() => setActiveTab('users')}
-            className="p-5 bg-white/95 backdrop-blur-sm border-slate-200/90 border-l-4 border-l-amber-500 shadow-sm rounded-2xl card-interactive cursor-pointer animate-slide-up stagger-3"
+            className="p-5 bg-white/95 backdrop-blur-sm border-slate-200/90 border-l-4 border-l-[#008751] shadow-sm rounded-2xl card-interactive cursor-pointer animate-slide-up stagger-3"
           >
             <div className="flex justify-between items-start">
               <div>
@@ -346,19 +347,19 @@ export default function AgencyAdminPage() {
                   <AnimatedNumber value={residentUsers.length} />
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-[#008751] border border-emerald-100">
                 <Icon name="users" className="w-5 h-5" />
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3.5 pt-2.5 border-t border-slate-100">
-              <span className="text-amber-600 font-bold">Active Citizens</span>
-              <span className="text-slate-500 font-semibold group-hover:text-amber-600">Manage Users →</span>
+              <span className="text-[#008751] font-bold">Active Citizens</span>
+              <span className="text-slate-500 font-semibold group-hover:text-[#008751]">Manage Users →</span>
             </div>
           </Card>
 
           <Card
             onClick={() => setActiveTab('assignments')}
-            className="p-5 bg-white/95 backdrop-blur-sm border-slate-200/90 border-l-4 border-l-purple-600 shadow-sm rounded-2xl card-interactive cursor-pointer animate-slide-up stagger-4"
+            className="p-5 bg-white/95 backdrop-blur-sm border-slate-200/90 border-l-4 border-l-[#008751] shadow-sm rounded-2xl card-interactive cursor-pointer animate-slide-up stagger-4"
           >
             <div className="flex justify-between items-start">
               <div>
@@ -369,19 +370,19 @@ export default function AgencyAdminPage() {
                   <AnimatedNumber value={reports.length} />
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 border border-purple-100">
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-[#008751] border border-emerald-100">
                 <Icon name="map-pin" className="w-5 h-5" />
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3.5 pt-2.5 border-t border-slate-100">
-              <span className="text-purple-600 font-bold">{inProgressTotal} Active / {resolvedTotal} Fixed</span>
-              <span className="text-slate-500 font-semibold group-hover:text-purple-600">Assign Work →</span>
+              <span className="text-[#008751] font-bold">{inProgressTotal} Active / {resolvedTotal} Fixed</span>
+              <span className="text-slate-500 font-semibold group-hover:text-[#008751]">Assign Work →</span>
             </div>
           </Card>
         </div>
 
         {/* Modern Segmented Navigation Tabs */}
-        <div className="flex flex-wrap gap-1.5 p-1.5 bg-slate-200/70 backdrop-blur-md rounded-2xl border border-slate-300/60 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-xs">
           {[
             { id: 'overview', label: 'Impressions & Executive Overview', icon: 'chart' as const },
             { id: 'staff', label: `All Staff Officers (${staffMembers.length})`, icon: 'shield' as const },
@@ -392,10 +393,10 @@ export default function AgencyAdminPage() {
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id as any)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all duration-200 ${
+              className={`h-9 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 ${
                 activeTab === t.id
-                  ? 'bg-[#008751] text-white shadow-md shadow-emerald-950/25 ring-1 ring-emerald-400/40 scale-[1.01]'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                  ? 'bg-[#008751] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#008751] hover:bg-emerald-50/70'
               }`}
             >
               <Icon name={t.icon} className={`w-4 h-4 ${activeTab === t.id ? 'text-white' : 'text-slate-500'}`} />
@@ -466,7 +467,7 @@ export default function AgencyAdminPage() {
                         </div>
                       </div>
                       <div className="flex items-center space-x-3">
-                        <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-[11px]">
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#008751] font-bold text-[11px]">
                           <AnimatedNumber value={st.assignedReportsCount || (idx === 0 ? 3 : 2)} /> Assigned
                         </span>
                         <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#008751] font-bold text-[11px]">
@@ -568,7 +569,7 @@ export default function AgencyAdminPage() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-[11px] mr-2">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50 text-[#008751] font-bold text-[11px] mr-2">
                           {st.assignedReportsCount || 0} Assigned
                         </span>
                         <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50 text-[#008751] font-bold text-[11px]">
@@ -596,7 +597,7 @@ export default function AgencyAdminPage() {
                         {st.id !== user?.id ? (
                           <button
                             onClick={() => handleDeleteUser(st)}
-                            className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold text-[11px] transition-all active:scale-[0.98] shadow-xs"
+                            className="h-8 px-3 rounded-lg bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751]/30 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
                           >
                             Remove Staff
                           </button>
@@ -690,7 +691,7 @@ export default function AgencyAdminPage() {
                       <td className="px-4 py-4 text-right">
                         <button
                           onClick={() => handleDeleteUser(resUser)}
-                          className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold text-[11px] transition-all active:scale-[0.98] shadow-xs"
+                          className="h-8 px-3 rounded-lg bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751]/30 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
                         >
                           Remove User
                         </button>
@@ -712,7 +713,7 @@ export default function AgencyAdminPage() {
                   reports={reports}
                   selectedReport={selectedMapReport}
                   onSelectReport={(rep) => setSelectedMapReport(rep)}
-                  getCategoryPhoto={getCategoryPhoto}
+                  getCategoryPhoto={(name?: string) => getDistinctReportPhoto(name, name)}
                 />
               </div>
 
