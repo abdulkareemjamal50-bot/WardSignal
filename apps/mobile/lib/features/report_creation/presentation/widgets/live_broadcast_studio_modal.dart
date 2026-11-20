@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../reports/presentation/controllers/reports_controller.dart';
@@ -297,14 +298,12 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
       ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
 
       if (mounted) {
-        Navigator.pop(context); // Close studio modal
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('🎉 Live Broadcast #${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)} is now posted to the community feed!'),
-            backgroundColor: const Color(0xFF059669),
-            duration: const Duration(seconds: 4),
-          ),
+        showPhoneTopNotificationBanner(
+          context,
+          title: '🔴 Live Broadcast Saved to Feed',
+          message: 'Your live video (#${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)}) is now live on the community feed.',
         );
+        Navigator.pop(context);
         context.go('/app/feed');
       }
     } catch (e) {

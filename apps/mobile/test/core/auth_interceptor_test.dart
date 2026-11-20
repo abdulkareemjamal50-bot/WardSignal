@@ -6,6 +6,7 @@ import 'package:fix9ja/core/storage/secure_storage_service.dart';
 class FakeSecureStorageService implements ISecureStorageService {
   String? token;
   String? userData;
+  final Map<String, String> avatars = {};
 
   @override
   Future<void> clearAll() async {
@@ -36,6 +37,16 @@ class FakeSecureStorageService implements ISecureStorageService {
   @override
   Future<void> saveUserData(String userDataJson) async {
     userData = userDataJson;
+  }
+
+  @override
+  Future<void> saveUserAvatar(String userId, String avatarData) async {
+    avatars[userId] = avatarData;
+  }
+
+  @override
+  Future<String?> getUserAvatar(String userId) async {
+    return avatars[userId];
   }
 }
 

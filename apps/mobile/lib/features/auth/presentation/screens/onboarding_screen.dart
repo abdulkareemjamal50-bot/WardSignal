@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
@@ -41,8 +42,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
-  void _onSkip() {
+  Future<void> _markOnboardingCompleted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('fix9ja_onboarding_completed', true);
+    } catch (_) {}
+  }
+
+  Future<void> _onSkip() async {
+    await _markOnboardingCompleted();
     ref.read(audioServiceProvider).stopAnthem();
+    if (!mounted) return;
     context.go(RoutePaths.feed);
   }
 
@@ -151,12 +161,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: [
                   Fix9jaButton(
                     label: _currentPage == _slides.length - 1 ? 'Get Started' : 'Next',
-                    onPressed: () {
+                    onPressed: () async {
                       if (_currentPage == _slides.length - 1) {
-                        // Keep anthem playing until reaching sign up page
+                        await _markOnboardingCompleted();
+                        if (!context.mounted) return;
                         context.go(RoutePaths.signUp);
                       } else {
-                        // Advance to next onboarding slide without interrupting anthem playback
                         _pageController.nextPage(
                           duration: const Duration(milliseconds: 300),
                           curve: Curves.easeInOut,

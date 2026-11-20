@@ -140,6 +140,28 @@ export default function SignUpPage() {
               </div>
             )}
 
+            {/* Pop-Up Registration Error Feedback Modal */}
+            {error && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
+                <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-red-100 text-center space-y-4">
+                  <div className="w-14 h-14 rounded-full bg-red-50 border-2 border-red-200 flex items-center justify-center mx-auto text-red-600">
+                    <Icon name="alert" className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="text-lg font-extrabold text-slate-900">Registration Alert</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{error}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setError('')}
+                    className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition-colors cursor-pointer"
+                  >
+                    OK, Fix Input
+                  </button>
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Optional Profile Picture Upload */}
               <div className="flex items-center space-x-4 p-3 rounded-2xl bg-slate-50 border border-slate-200">

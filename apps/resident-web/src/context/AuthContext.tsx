@@ -38,13 +38,38 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function savePersistentAvatar(u: Partial<User> | null | undefined) {
+  if (typeof window === 'undefined' || !u) return;
+  if (u.avatar && u.avatar.trim()) {
+    try {
+      if (u.id) localStorage.setItem(`fix9ja_avatar_${u.id}`, u.avatar);
+      if (u.email) localStorage.setItem(`fix9ja_avatar_${u.email.toLowerCase()}`, u.avatar);
+    } catch {}
+  }
+}
+
+function getPersistentAvatar(u: Partial<User> | null | undefined): string | undefined {
+  if (typeof window === 'undefined' || !u) return undefined;
+  if (u.avatar && u.avatar.trim()) return u.avatar;
+  try {
+    if (u.id) {
+      const byId = localStorage.getItem(`fix9ja_avatar_${u.id}`);
+      if (byId && byId.trim()) return byId;
+    }
+    if (u.email) {
+      const byEmail = localStorage.getItem(`fix9ja_avatar_${u.email.toLowerCase()}`);
+      if (byEmail && byEmail.trim()) return byEmail;
+    }
+  } catch {}
+  return undefined;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    // Check if token was passed via URL SSO
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const ssoToken = params.get('sso_token');
@@ -52,17 +77,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (ssoToken && ssoUser) {
         try {
           const parsedUser = JSON.parse(ssoUser);
+          const restoredAvatar = getPersistentAvatar(parsedUser);
+          if (restoredAvatar) parsedUser.avatar = restoredAvatar;
+          savePersistentAvatar(parsedUser);
           localStorage.setItem('wardsignal_token', ssoToken);
           localStorage.setItem('wardsignal_user', JSON.stringify(parsedUser));
           setToken(ssoToken);
           setUser(parsedUser);
-          const cleanUrl = window.location.pathname;
-          window.history.replaceState({}, '', cleanUrl);
+          window.history.replaceState({}, '', window.location.pathname);
           setIsLoading(false);
           return;
-        } catch (e) {
-          // ignore
-        }
+        } catch {}
       }
     }
 
@@ -77,32 +102,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         setToken(savedToken);
         const parsed: User = JSON.parse(savedUser);
+        const cachedAvatar = getPersistentAvatar(parsed);
+        if (cachedAvatar) parsed.avatar = cachedAvatar;
         setUser(parsed);
 
-        // Verify with server in background to ensure role is fresh & verified from DB
         api.auth
           .getMe()
           .then((res) => {
             if (res.user) {
+              const bestAvatar =
+                res.user.avatar ||
+                parsed.avatar ||
+                getPersistentAvatar(res.user) ||
+                getPersistentAvatar(parsed);
               const merged: User = {
                 ...parsed,
                 ...res.user,
-                avatar: res.user.avatar || parsed.avatar,
+                avatar: bestAvatar,
                 phone: res.user.phone || parsed.phone,
                 community: res.user.community || parsed.community,
                 bio: res.user.bio || parsed.bio
               };
+              savePersistentAvatar(merged);
               setUser(merged);
               localStorage.setItem('wardsignal_token', savedToken);
               localStorage.setItem('wardsignal_user', JSON.stringify(merged));
+
+              // If server lost or lacked avatar while local storage had it, sync it back to DB
+              if (!res.user.avatar && bestAvatar) {
+                api.auth.updateProfile({ avatar: bestAvatar }).catch(() => {});
+              }
             }
           })
-          .catch(() => {
-            logout();
+          .catch((err) => {
+            if (err?.response?.status === 401) {
+              logout();
+            }
           })
           .finally(() => setIsLoading(false));
-      } catch (err) {
-        logout();
+      } catch {
         setIsLoading(false);
       }
     } else {
@@ -112,14 +150,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, pass: string) => {
     const data = await api.auth.login({ email, password: pass });
+    const incomingUser: User = data.user;
+    const bestAvatar = incomingUser.avatar || getPersistentAvatar(incomingUser);
+    if (bestAvatar) incomingUser.avatar = bestAvatar;
+    savePersistentAvatar(incomingUser);
+
     setToken(data.token);
-    setUser(data.user);
+    setUser(incomingUser);
     localStorage.setItem('wardsignal_token', data.token);
-    localStorage.setItem('wardsignal_user', JSON.stringify(data.user));
-    // Also keep staff key populated for backward compatibility with cached scripts
+    localStorage.setItem('wardsignal_user', JSON.stringify(incomingUser));
     localStorage.setItem('wardsignal_staff_token', data.token);
-    localStorage.setItem('wardsignal_staff_user', JSON.stringify(data.user));
-    return { user: data.user as User, token: data.token as string };
+    localStorage.setItem('wardsignal_staff_user', JSON.stringify(incomingUser));
+
+    if (!data.user.avatar && bestAvatar) {
+      api.auth.updateProfile({ avatar: bestAvatar }).catch(() => {});
+    }
+    return { user: incomingUser, token: data.token as string };
   };
 
   const register = async (
@@ -137,17 +183,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       community: extra?.community,
       bio: extra?.bio
     });
+    const newUser: User = {
+      ...data.user,
+      avatar: data.user?.avatar || extra?.avatar
+    };
+    savePersistentAvatar(newUser);
     setToken(data.token);
-    setUser(data.user);
+    setUser(newUser);
     localStorage.setItem('wardsignal_token', data.token);
-    localStorage.setItem('wardsignal_user', JSON.stringify(data.user));
+    localStorage.setItem('wardsignal_user', JSON.stringify(newUser));
   };
 
   const updateUser = async (data: Partial<User>) => {
     setUser((prev) => {
       if (!prev) return null;
       const updated = { ...prev, ...data };
+      savePersistentAvatar(updated);
       localStorage.setItem('wardsignal_user', JSON.stringify(updated));
+      localStorage.setItem('wardsignal_staff_user', JSON.stringify(updated));
       return updated;
     });
 
@@ -161,8 +214,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       if (res?.user) {
         setUser((prev) => {
-          const merged = { ...(prev || {}), ...res.user };
+          const bestAvatar = res.user.avatar || data.avatar || prev?.avatar || getPersistentAvatar(res.user);
+          const merged = { ...(prev || {}), ...res.user, avatar: bestAvatar };
+          savePersistentAvatar(merged);
           localStorage.setItem('wardsignal_user', JSON.stringify(merged));
+          localStorage.setItem('wardsignal_staff_user', JSON.stringify(merged));
           return merged;
         });
       }

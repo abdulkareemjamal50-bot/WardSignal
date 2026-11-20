@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../controllers/auth_controller.dart';
@@ -23,22 +24,37 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     final audio = ref.read(audioServiceProvider);
     await audio.init();
 
-    // Check user session
+    // Ensure stored authentication session & user profile are fully restored first
+    await ref.read(authNotifierProvider.notifier).checkSession();
     final authState = ref.read(authNotifierProvider);
     final user = authState.user;
 
-    // Start anthem immediately on launch for unauthenticated visitors so it plays through splash & onboarding
-    if (user == null) {
+    bool onboardingCompleted = user != null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (user != null) {
+        await prefs.setBool('fix9ja_onboarding_completed', true);
+      } else {
+        onboardingCompleted = prefs.getBool('fix9ja_onboarding_completed') ?? false;
+      }
+    } catch (_) {}
+
+    // Only play startup anthem for brand-new unauthenticated visitors going to onboarding
+    if (user == null && !onboardingCompleted) {
       audio.startAnthem();
     }
 
-    // Clean initial splash delay
-    await Future.delayed(const Duration(milliseconds: 2200));
+    // Smooth splash display duration
+    await Future.delayed(const Duration(milliseconds: 1800));
 
     if (!mounted) return;
 
     if (user != null) {
-      // Returning authenticated user: stop anthem and route straight to feed
+      // Logged-in user: skip onboarding completely and route straight to Feed
+      audio.stopAnthem();
+      context.go(RoutePaths.feed);
+    } else if (onboardingCompleted) {
+      // Returning user who already completed onboarding: skip onboarding and go to Feed
       audio.stopAnthem();
       context.go(RoutePaths.feed);
     } else {
@@ -55,56 +71,99 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         height: double.infinity,
         decoration: const BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0.0, -0.06),
-            radius: 1.05,
+            center: Alignment(0.0, -0.08),
+            radius: 1.1,
             colors: [
-              Color(0xFF00A859), // Sharp Vivid Nigerian Flag Green Highlight
+              Color(0xFF00A859), // Vivid Nigerian Flag Green Highlight
               Color(0xFF008751), // Official Nigerian Flag Green
-              Color(0xFF006B3E), // Deep Rich Nigerian Flag Green Edge
+              Color(0xFF00643B), // Deep Forest Nigerian Green Edge
             ],
-            stops: [0.0, 0.58, 1.0],
+            stops: [0.0, 0.55, 1.0],
           ),
         ),
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // Subtle concentric civic signal rings behind the emblem
+            // Subtle concentric civic signal rings
             Container(
               width: 340,
               height: 340,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  width: 1.2,
+                  color: Colors.white.withValues(alpha: 0.10),
+                  width: 1.5,
                 ),
               ),
             ),
             Container(
-              width: 240,
-              height: 240,
+              width: 260,
+              height: 260,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.04),
+                color: Colors.white.withValues(alpha: 0.05),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  width: 1.2,
+                  color: Colors.white.withValues(alpha: 0.16),
+                  width: 1.5,
                 ),
               ),
             ),
 
-            // Standalone Crisp Pure-White Fix9ja Emblem in the center
-            Image.asset(
-              'assets/images/fix9ja_icon_white.png',
-              width: 150,
-              height: 150,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.campaign_rounded,
-                size: 96,
-                color: Colors.white,
-              ),
+            // Real Full-Color Fix9ja Logo inside an Executive Pure-White Emblem Card
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(
+                      color: const Color(0xFFA7F3D0),
+                      width: 3,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.22),
+                        blurRadius: 28,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Image.asset(
+                    'assets/images/fix9ja_logo.png',
+                    width: 210,
+                    height: 82,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, __, ___) => const Icon(
+                      Icons.campaign_rounded,
+                      size: 72,
+                      color: Color(0xFF008751),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.24),
+                    ),
+                  ),
+                  child: const Text(
+                    'See It  •  Report It  •  Watch It Get Fixed',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+              ],
             ),
 
             // Minimal Executive Footer pinned at bottom
@@ -120,21 +179,21 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: 32,
-                        height: 2.5,
+                        width: 36,
+                        height: 3,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.75),
+                          color: Colors.white.withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       Text(
                         'NIGERIA CIVIC INFRASTRUCTURE NETWORK',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white.withValues(alpha: 0.85),
+                          color: Colors.white.withValues(alpha: 0.90),
                           letterSpacing: 1.4,
                         ),
                       ),

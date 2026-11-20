@@ -354,8 +354,14 @@ export default function HomePage() {
               {/* 2. Social Post Composer Card (Facebook / Instagram Style with Vector SVGs) */}
               <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-2xs">
                 <div className="flex items-center space-x-3.5">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#008751] to-emerald-500 text-white font-bold flex items-center justify-center text-sm shrink-0">
-                    <Icon name="user" className="w-5 h-5 text-white" />
+                  <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-tr from-[#008751] to-emerald-500 text-white font-bold flex items-center justify-center text-sm shrink-0 ring-2 ring-[#008751]/20">
+                    {user?.avatar ? (
+                      <img src={user.avatar} alt={user.name || 'You'} className="w-full h-full object-cover" />
+                    ) : user?.name ? (
+                      <span>{user.name.charAt(0).toUpperCase()}</span>
+                    ) : (
+                      <Icon name="user" className="w-5 h-5 text-white" />
+                    )}
                   </div>
                   <Link
                     href="/report/new"

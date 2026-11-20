@@ -8,6 +8,9 @@ abstract class AppFailure extends Equatable {
 
   @override
   List<Object?> get props => [message, statusCode];
+
+  @override
+  String toString() => message;
 }
 
 class NetworkFailure extends AppFailure {

@@ -15,6 +15,7 @@ import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/offline_banner.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -267,6 +268,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final notifState = ref.watch(notificationsProvider);
     final authState = ref.watch(authNotifierProvider);
     final offlineQueue = ref.watch(offlineReportQueueProvider);
+
+    ref.listen<NotificationsState>(notificationsProvider, (prev, next) {
+      if (prev != null &&
+          next.unreadCount > prev.unreadCount &&
+          next.notifications.isNotEmpty) {
+        final latest = next.notifications.first;
+        showPhoneTopNotificationBanner(
+          context,
+          title: latest.title,
+          body: latest.message,
+          playSound: () => ref.read(audioServiceProvider).playNotificationSound(),
+        );
+      }
+    });
 
     final reports = feedState.filteredReports;
     final isStaff = authState.isStaff;
@@ -1418,7 +1433,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 videoUrl: report.videoUrl!,
                 coverImageUrl: report.coverImage,
                 isLive: report.isLive,
-                height: 210,
+                height: 215,
+                reportId: report.id,
+                title: report.title,
+                reporterName: report.reporterName,
+                publicArea: report.publicArea,
+                createdAt: report.createdAt,
+                updatedAt: report.updatedAt,
               ),
             ] else if (report.coverImage != null && report.coverImage!.isNotEmpty) ...[
               const SizedBox(height: 10),

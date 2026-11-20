@@ -12,6 +12,7 @@ import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/staff_composer_sheet.dart';
 import '../../../staff/presentation/controllers/staff_controller.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -48,7 +49,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     final text = _replyingTo != null ? '@${_replyingTo!.userName} $rawText' : rawText;
 
     ref.read(reportDetailProvider(widget.reportId).notifier).postComment(text);
-    ref.read(audioServiceProvider).playClickSound();
+    ref.read(audioServiceProvider).playNotificationSound();
+    showPhoneTopNotificationBanner(
+      context,
+      title: 'Civic Comment Posted',
+      message: text,
+    );
 
     _commentController.clear();
     setState(() => _replyingTo = null);
@@ -439,6 +445,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           coverImageUrl: report.coverImage,
                           isLive: report.isLive,
                           height: 235,
+                          reportId: report.id,
+                          title: report.title,
+                          reporterName: report.reporterName,
+                          publicArea: report.publicArea,
+                          createdAt: report.createdAt,
+                          updatedAt: report.updatedAt,
                         ),
                         const SizedBox(height: 14),
                       ],

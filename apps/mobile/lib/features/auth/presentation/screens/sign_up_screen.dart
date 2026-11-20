@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/fix9ja_text_field.dart';
 import '../controllers/auth_controller.dart';
 
@@ -26,7 +27,6 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   @override
   void initState() {
     super.initState();
-    // In accordance with Requirement 17: Stop anthem once user reaches the SignUp screen
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(audioServiceProvider).stopAnthem();
     });
@@ -51,9 +51,33 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
     if (name.isEmpty || email.isEmpty || password.isEmpty) {
       ref.read(audioServiceProvider).playErrorSound();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Please fill in your name, email, and password.')),
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Incomplete Registration',
+        message: 'Please fill in your full name, email address, and password.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (!email.contains('@')) {
+      ref.read(audioServiceProvider).playErrorSound();
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Invalid Email Address',
+        message: 'Please provide a valid email address to register your account.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (password.length < 6) {
+      ref.read(audioServiceProvider).playErrorSound();
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Password Too Short',
+        message: 'Your password must be at least 6 characters long.',
+        isError: true,
       );
       return;
     }
@@ -69,17 +93,23 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     if (!mounted) return;
 
     if (success) {
-      ref.read(audioServiceProvider).playSuccessSound();
+      ref.read(audioServiceProvider).playNotificationSound();
+      showPhoneTopNotificationBanner(
+        context,
+        title: 'Account Created Successfully!',
+        message: 'Welcome to Fix9ja, $name. You can now report issues and go live.',
+      );
       context.go(RoutePaths.feed);
     } else {
       ref.read(audioServiceProvider).playErrorSound();
       final err =
-          ref.read(authNotifierProvider).errorMessage ?? 'Registration failed.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(err),
-          backgroundColor: AppColors.accentRed,
-        ),
+          ref.read(authNotifierProvider).errorMessage ?? 'Could not create your account. Please try again.';
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Registration Error',
+        message: err,
+        isError: true,
+        buttonLabel: 'Try Again',
       );
     }
   }
@@ -104,8 +134,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             children: [
               Center(
                 child: Image.asset(
-                  'assets/images/fix9ja_icon.png',
-                  height: 56,
+                  'assets/images/fix9ja_logo.png',
+                  height: 58,
                   errorBuilder: (_, __, ___) => const Icon(
                     Icons.campaign_rounded,
                     size: 48,
@@ -113,7 +143,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               const Text(
                 'Create Citizen Account',
                 style: TextStyle(
@@ -125,7 +155,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Join thousands of verified Nigerians improving roads, power, sanitation, and water.',
+                'Join verified Nigerians improving roads, power, drainage, and sanitation.',
                 style: TextStyle(
                   fontSize: 14,
                   color: AppColors.textSecondaryLight,

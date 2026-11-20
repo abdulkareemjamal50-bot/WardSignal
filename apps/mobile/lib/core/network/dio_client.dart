@@ -106,28 +106,37 @@ class DioClient {
         case DioExceptionType.badResponse:
           final statusCode = error.response?.statusCode;
           final responseData = error.response?.data;
+          final serverMsg = responseData is Map
+              ? (responseData['error'] ?? responseData['detail'] ?? responseData['message'])?.toString()
+              : null;
 
           if (statusCode == 401) {
-            return const AuthFailure('Session expired or invalid credentials.');
+            return AuthFailure(serverMsg ?? 'Incorrect email or password. Please verify your credentials.');
           }
 
-          if (statusCode == 400 && responseData is Map<String, dynamic>) {
-            // Check for Django REST validation errors
-            final detail = responseData['detail'] ?? responseData['error'] ?? responseData['message'];
+          if (statusCode == 403) {
+            return AuthFailure(serverMsg ?? 'You are not authorized to perform this action.', 403);
+          }
+
+          if (statusCode == 409) {
+            return ValidationFailure(serverMsg ?? 'An account or record with these details already exists.');
+          }
+
+          if (statusCode == 400) {
             return ValidationFailure(
-              detail?.toString() ?? 'Validation error occurred.',
-              fieldErrors: responseData,
+              serverMsg ?? 'Please check your input and try again.',
+              fieldErrors: responseData is Map<String, dynamic> ? responseData : null,
             );
           }
 
           if (statusCode != null && statusCode >= 500) {
-            return ServerFailure('Server encounter an error. Please try again later.', statusCode: statusCode);
+            return ServerFailure(serverMsg ?? 'Server encountered an error. Please try again later.', statusCode: statusCode);
           }
 
-          final message = responseData is Map && responseData['detail'] != null
-              ? responseData['detail'].toString()
-              : (error.response?.statusMessage ?? 'An error occurred.');
-          return ServerFailure(message, statusCode: statusCode);
+          return ServerFailure(
+            serverMsg ?? (error.response?.statusMessage ?? 'An error occurred.'),
+            statusCode: statusCode,
+          );
 
         case DioExceptionType.cancel:
           return const ServerFailure('Request was cancelled.');

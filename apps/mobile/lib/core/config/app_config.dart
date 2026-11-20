@@ -20,7 +20,7 @@ class AppConfig {
       ];
 
   // Default active base URL: starts with LAN host so wireless mobile connects instantly
-  static String activeBaseUrl = lanHostUrl;
+  static String activeBaseUrl = 'https://fix9ja-mobile.onrender.com';
 
   // Environment-based or runtime-configured API base URL
   static String get apiBaseUrl {

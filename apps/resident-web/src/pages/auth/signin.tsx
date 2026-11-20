@@ -139,6 +139,34 @@ export default function SignInPage() {
               </div>
             )}
 
+            {/* Pop-Up Error Feedback Modal */}
+            {error && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
+                <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-red-100 text-center space-y-4">
+                  <div className="w-14 h-14 rounded-full bg-red-50 border-2 border-red-200 flex items-center justify-center mx-auto text-red-600">
+                    <Icon name="alert" className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="text-lg font-extrabold text-slate-900">
+                      {error.toLowerCase().includes('password')
+                        ? 'Incorrect Password'
+                        : error.toLowerCase().includes('no fix9ja account')
+                        ? 'Account Not Found'
+                        : 'Sign-In Error'}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{error}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setError('')}
+                    className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition-colors cursor-pointer"
+                  >
+                    Try Again
+                  </button>
+                </div>
+              </div>
+            )}
+
             {roleDetectedMsg && (
               <div className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-[#008751] font-bold flex items-center space-x-2.5 shadow-xs">
                 <Icon name="check-circle" className="w-4 h-4 shrink-0 text-[#008751]" />

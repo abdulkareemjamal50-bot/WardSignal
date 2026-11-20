@@ -1,5 +1,8 @@
 import json
 import uuid
+import base64
+import io
+from PIL import Image
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -11,6 +14,32 @@ from reports.models import Report, Department, ReportComment, ReportReaction
 from .serializers import UserSerializer, AuditLogSerializer
 from .authentication import WardSignalJWTAuthentication, generate_jwt_token
 from .permissions import IsAuthenticatedCustom, IsAdminUserRole, IsStaffOrAdmin
+
+def optimize_avatar_data_uri(raw_avatar):
+    if not raw_avatar or not isinstance(raw_avatar, str):
+        return raw_avatar
+    trimmed = raw_avatar.strip()
+    if not trimmed.startswith('data:image/'):
+        return trimmed
+    try:
+        _, b64_part = trimmed.split(',', 1)
+        img_bytes = base64.b64decode(b64_part)
+        im = Image.open(io.BytesIO(img_bytes)).convert('RGB')
+        w, h = im.size
+        side = min(w, h)
+        left = (w - side) // 2
+        top = (h - side) // 2
+        im = im.crop((left, top, left + side, top + side))
+        if side > 256:
+            im = im.resize((256, 256), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format='JPEG', quality=84, optimize=True)
+        encoded = base64.b64encode(buf.getvalue()).decode('ascii')
+        return f"data:image/jpeg;base64,{encoded}"
+    except Exception as e:
+        print(f"Avatar optimize fallback: {e}")
+        return trimmed
+
 
 def log_audit_event(user_id, action, target_id=None, payload=None):
     try:
@@ -50,7 +79,7 @@ class RegisterView(APIView):
             password=password,
             role='RESIDENT',
             name=name.strip() if name and isinstance(name, str) else None,
-            avatar=avatar,
+            avatar=optimize_avatar_data_uri(avatar),
             phone=phone.strip() if phone and isinstance(phone, str) else None,
             community=community.strip() if community and isinstance(community, str) else 'Fix9ja Nigerian Civic Network',
             bio=bio.strip() if bio and isinstance(bio, str) else None,
@@ -88,8 +117,16 @@ class LoginView(APIView):
             elif '@fix9ja.org' in email:
                 user = User.objects.filter(email=email.replace('@fix9ja.org', '@wardsignal.org')).first()
 
-        if not user or not user.check_password(password):
-            return Response({'error': 'Invalid email or password'}, status=status.HTTP_401_UNAUTHORIZED)
+        if not user:
+            return Response(
+                {'error': 'No Fix9ja account was found for this email address. Please check your email or Sign Up.'},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        if not user.check_password(password):
+            return Response(
+                {'error': 'Incorrect password for this account. Please check your password and try again.'},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
 
         token = generate_jwt_token(user.id, user.role)
         log_audit_event(user.id, 'USER_LOGIN', str(user.id))
@@ -118,7 +155,7 @@ class ProfileView(APIView):
         if 'name' in data and data['name'] is not None:
             user.name = str(data['name']).strip()
         if 'avatar' in data:
-            user.avatar = data['avatar']
+            user.avatar = optimize_avatar_data_uri(data['avatar'])
         if 'phone' in data and data['phone'] is not None:
             user.phone = str(data['phone']).strip()
         if 'community' in data and data['community'] is not None:
@@ -279,7 +316,7 @@ class AdminCreateUserView(APIView):
             password=password,
             role=assigned_role,
             name=name.strip() if name else None,
-            avatar=avatar,
+            avatar=optimize_avatar_data_uri(avatar),
             phone=phone.strip() if phone else None,
             community=community.strip() if community else 'Fix9ja Nigerian Civic Network',
             bio=bio.strip() if bio else None,

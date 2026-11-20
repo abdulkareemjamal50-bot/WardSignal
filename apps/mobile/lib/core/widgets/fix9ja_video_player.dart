@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 import '../config/app_config.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_radius.dart';
+import '../services/audio_service_provider.dart';
+import '../../features/reports/presentation/controllers/report_detail_controller.dart';
+import '../../features/reports/data/models/report_model.dart';
 
 class Fix9jaVideoPlayer extends StatefulWidget {
   final String videoUrl;
@@ -12,6 +17,12 @@ class Fix9jaVideoPlayer extends StatefulWidget {
   final bool isLive;
   final double height;
   final bool autoPlay;
+  final String? reportId;
+  final String? title;
+  final String? reporterName;
+  final String? publicArea;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   const Fix9jaVideoPlayer({
     super.key,
@@ -20,6 +31,12 @@ class Fix9jaVideoPlayer extends StatefulWidget {
     this.isLive = false,
     this.height = 215,
     this.autoPlay = false,
+    this.reportId,
+    this.title,
+    this.reporterName,
+    this.publicArea,
+    this.createdAt,
+    this.updatedAt,
   });
 
   @override
@@ -87,7 +104,7 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
         final commaIdx = raw.indexOf(',');
         final b64 = commaIdx != -1 ? raw.substring(commaIdx + 1) : raw;
         final bytes = base64Decode(b64);
-        final tempFile = File('${Directory.systemTemp.path}/fix9ja_vid_${ raw.hashCode.abs()}.mp4');
+        final tempFile = File('${Directory.systemTemp.path}/fix9ja_vid_${raw.hashCode.abs()}.mp4');
         if (!tempFile.existsSync()) {
           await tempFile.writeAsBytes(bytes, flush: true);
         }
@@ -98,7 +115,6 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
         if (file.existsSync()) {
           ctrl = VideoPlayerController.file(file);
         } else {
-          // Fallback to server sample live video if legacy local cache path was cleared
           final fallbackUrl = '${AppConfig.apiBaseUrl}/media/videos/allen_ikeja_live.mp4';
           ctrl = VideoPlayerController.networkUrl(Uri.parse(fallbackUrl));
         }
@@ -139,6 +155,29 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
     return '$mins:$secs';
   }
 
+  String _formatTimeAgo(DateTime? dt) {
+    if (dt == null) return 'Just now';
+    final diff = DateTime.now().difference(dt.toLocal());
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return DateFormat('dd MMM, hh:mm a').format(dt.toLocal());
+  }
+
+  String _buildFacebookTimeSubtitle() {
+    final created = widget.createdAt?.toLocal();
+    final updated = (widget.updatedAt ?? widget.createdAt)?.toLocal();
+    if (created == null) {
+      return widget.isLive ? 'Live Broadcast • Active now' : 'Video Evidence';
+    }
+    final clockStr = DateFormat('hh:mm a').format(created);
+    final seenAgo = _formatTimeAgo(updated);
+    return widget.isLive
+        ? 'Broadcast $clockStr • Last seen $seenAgo'
+        : 'Recorded $clockStr • Updated $seenAgo';
+  }
+
   void _togglePlayPause() {
     final ctrl = _controller;
     if (ctrl == null || !_initialized) return;
@@ -158,6 +197,34 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
     setState(() {});
   }
 
+  void _openFullscreenPopup() {
+    final ctrl = _controller;
+    if (ctrl != null && _initialized) {
+      if (!ctrl.value.isPlaying) {
+        ctrl.play();
+      }
+    }
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close Fullscreen Video',
+      barrierColor: Colors.black.withValues(alpha: 0.92),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (ctx, anim1, anim2) {
+        return _FullscreenLiveVideoDialog(
+          controller: _controller,
+          initialized: _initialized,
+          isLive: widget.isLive,
+          reportId: widget.reportId,
+          title: widget.title ?? (widget.isLive ? '🔴 Live Civic Broadcast' : 'Civic Video Report'),
+          reporterName: widget.reporterName ?? 'Verified Citizen',
+          publicArea: widget.publicArea ?? 'Nigeria Civic Network',
+          timeSubtitle: _buildFacebookTimeSubtitle(),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = _controller;
@@ -174,10 +241,10 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Video Surface
+            // Video Surface — Tapping pops up Fullscreen Facebook Live Theater View
             if (_initialized && ctrl != null)
               GestureDetector(
-                onTap: _togglePlayPause,
+                onTap: _openFullscreenPopup,
                 child: FittedBox(
                   fit: BoxFit.cover,
                   clipBehavior: Clip.hardEdge,
@@ -220,68 +287,115 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                 ),
               ),
 
-            // Top-Left Badge (Facebook Live Style)
+            // Top-Left Badge (Facebook Live Style + Broadcast Time & Last Seen)
             Positioned(
               top: 10,
               left: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: widget.isLive ? const Color(0xFFDC2626) : Colors.black.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      blurRadius: 6,
+              right: 84,
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: widget.isLive ? const Color(0xFFDC2626) : Colors.black.withValues(alpha: 0.75),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.28),
+                          blurRadius: 6,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: widget.isLive ? Colors.white : const Color(0xFF10B981),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          widget.isLive ? 'LIVE' : 'VIDEO',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: widget.isLive ? Colors.white : const Color(0xFF10B981),
-                        shape: BoxShape.circle,
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        _buildFacebookTimeSubtitle(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      widget.isLive ? 'LIVE BROADCAST' : 'VIDEO REPORT',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
 
-            // Top-Right Mute/Unmute Button
+            // Top-Right Controls: Mute + Fullscreen Expand Button
             if (_initialized)
               Positioned(
                 top: 8,
                 right: 8,
-                child: InkWell(
-                  onTap: _toggleMute,
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      shape: BoxShape.circle,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap: _toggleMute,
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                          size: 15,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                    child: Icon(
-                      _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                      size: 16,
-                      color: Colors.white,
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: _openFullscreenPopup,
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.fullscreen_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
 
@@ -322,7 +436,7 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                       begin: Alignment.bottomCenter,
                       end: Alignment.topCenter,
                       colors: [
-                        Colors.black.withValues(alpha: 0.8),
+                        Colors.black.withValues(alpha: 0.82),
                         Colors.transparent,
                       ],
                     ),
@@ -350,18 +464,34 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                             ),
                           ),
                           const Spacer(),
-                          if (widget.isLive)
-                            const Text(
-                              'Recorded Live on Fix9ja',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
+                          GestureDetector(
+                            onTap: _openFullscreenPopup,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.open_in_full_rounded, color: Colors.white, size: 11),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Watch Fullscreen',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       VideoProgressIndicator(
                         ctrl,
                         allowScrubbing: true,
@@ -376,6 +506,377 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                   ),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FullscreenLiveVideoDialog extends ConsumerStatefulWidget {
+  final VideoPlayerController? controller;
+  final bool initialized;
+  final bool isLive;
+  final String? reportId;
+  final String title;
+  final String reporterName;
+  final String publicArea;
+  final String timeSubtitle;
+
+  const _FullscreenLiveVideoDialog({
+    required this.controller,
+    required this.initialized,
+    required this.isLive,
+    this.reportId,
+    required this.title,
+    required this.reporterName,
+    required this.publicArea,
+    required this.timeSubtitle,
+  });
+
+  @override
+  ConsumerState<_FullscreenLiveVideoDialog> createState() => _FullscreenLiveVideoDialogState();
+}
+
+class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideoDialog> {
+  final TextEditingController _commentController = TextEditingController();
+  bool _isMuted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?.addListener(_onTick);
+  }
+
+  void _onTick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.controller?.removeListener(_onTick);
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  String _formatDuration(Duration d) {
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  void _submitLiveComment() {
+    final text = _commentController.text.trim();
+    if (text.isEmpty || widget.reportId == null) return;
+    ref.read(reportDetailProvider(widget.reportId!).notifier).postComment(text);
+    ref.read(audioServiceProvider).playClickSound();
+    _commentController.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = widget.controller;
+    final isPlaying = ctrl != null && widget.initialized && ctrl.value.isPlaying;
+    final pos = ctrl != null && widget.initialized ? ctrl.value.position : Duration.zero;
+    final dur = ctrl != null && widget.initialized ? ctrl.value.duration : Duration.zero;
+
+    final detailState = widget.reportId != null ? ref.watch(reportDetailProvider(widget.reportId!)) : null;
+    final List<ReportCommentModel> comments = detailState?.report?.comments ?? const [];
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Fullscreen Video Surface
+            if (ctrl != null && widget.initialized)
+              Center(
+                child: AspectRatio(
+                  aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : (16 / 9),
+                  child: GestureDetector(
+                    onTap: () {
+                      if (ctrl.value.isPlaying) {
+                        ctrl.pause();
+                      } else {
+                        ctrl.play();
+                      }
+                      setState(() {});
+                    },
+                    child: VideoPlayer(ctrl),
+                  ),
+                ),
+              ),
+
+            // Top Facebook Live Header Overlay (Broadcaster, Location, Time & Last Seen)
+            Positioned(
+              top: 12,
+              left: 14,
+              right: 14,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: AppColors.primary,
+                      child: Text(
+                        widget.reporterName.isNotEmpty ? widget.reporterName[0].toUpperCase() : 'C',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  widget.reporterName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: widget.isLive ? const Color(0xFFDC2626) : AppColors.primary,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  widget.isLive ? 'LIVE' : 'VIDEO',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${widget.publicArea} • ${widget.timeSubtitle}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      onPressed: () {
+                        if (ctrl == null) return;
+                        _isMuted = !_isMuted;
+                        ctrl.setVolume(_isMuted ? 0.0 : 1.0);
+                        setState(() {});
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Bottom Facebook Live Comments Stream + Video Controls + Live Comment Box
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Title Banner
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      widget.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Recent Real Live Comments Overlay (Zero Dummy Comments)
+                  if (comments.isNotEmpty)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 130),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: comments.length > 4 ? 4 : comments.length,
+                        itemBuilder: (ctx, i) {
+                          final c = comments[comments.length - (comments.length > 4 ? 4 : comments.length) + i];
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.white12),
+                            ),
+                            child: RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${c.userName ?? "Citizen"}: ',
+                                    style: const TextStyle(
+                                      color: Color(0xFF6EE7B7),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: c.content,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                  const SizedBox(height: 8),
+
+                  // Scrubbing Progress Bar & Play/Pause Row
+                  if (ctrl != null && widget.initialized)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              GestureDetector(
+                                onTap: () {
+                                  if (ctrl.value.isPlaying) {
+                                    ctrl.pause();
+                                  } else {
+                                    ctrl.play();
+                                  }
+                                  setState(() {});
+                                },
+                                child: Icon(
+                                  isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
+                                  color: Colors.white,
+                                  size: 28,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${_formatDuration(pos)} / ${_formatDuration(dur)}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const Spacer(),
+                              const Text(
+                                'Full Screen View',
+                                style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          VideoProgressIndicator(
+                            ctrl,
+                            allowScrubbing: true,
+                            colors: const VideoProgressColors(
+                              playedColor: AppColors.primary,
+                              bufferedColor: Colors.white38,
+                              backgroundColor: Colors.white24,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // Live Comment Input Bar (if reportId is provided)
+                  if (widget.reportId != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _commentController,
+                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                            onSubmitted: (_) => _submitLiveComment(),
+                            decoration: InputDecoration(
+                              hintText: 'Write a live comment...',
+                              hintStyle: const TextStyle(color: Colors.white54, fontSize: 12.5),
+                              filled: true,
+                              fillColor: Colors.white.withValues(alpha: 0.14),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: const BorderSide(color: Colors.white24),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: const BorderSide(color: Colors.white24),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: const BorderSide(color: AppColors.primary),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        CircleAvatar(
+                          radius: 21,
+                          backgroundColor: AppColors.primary,
+                          child: IconButton(
+                            icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                            onPressed: _submitLiveComment,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),

@@ -103,6 +103,20 @@ function formatTimeAgo(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('en-NG', { month: 'short', day: 'numeric' });
 }
 
+function formatFacebookLiveMeta(createdAt?: string, updatedAt?: string, isLive?: boolean): string {
+  if (!createdAt) return isLive ? 'Live Broadcast • Active now' : 'Recorded Video';
+  try {
+    const dt = new Date(createdAt);
+    const timeStr = dt.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
+    const seenAgo = formatTimeAgo(updatedAt || createdAt);
+    return isLive
+      ? `Broadcast ${timeStr} • Last seen ${seenAgo}`
+      : `Recorded ${timeStr} • Last seen ${seenAgo}`;
+  } catch {
+    return 'Broadcast on Fix9ja';
+  }
+}
+
 function extractImageUrls(report: any): string[] {
   const urls: string[] = [];
   if (Array.isArray(report.imageUrls)) {
@@ -364,12 +378,15 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
   const reporterName = report.reporterName || 'Community Resident';
   const reporterInitial = reporterName.charAt(0).toUpperCase();
-
-  const canDelete = Boolean(
+  const isMyPost = Boolean(
     user &&
     (user.id === report.reporterId ||
-      ['ADMIN', 'SUPERADMIN', 'MODERATOR'].includes(user.role))
+      (user.name && report.reporterName && user.name.toLowerCase() === report.reporterName.toLowerCase()))
   );
+  const effectiveReporterAvatar = isMyPost ? (user?.avatar || report.reporterAvatar) : report.reporterAvatar;
+
+  // Strictly Admin-only post deletion as required
+  const canDelete = Boolean(user && ['ADMIN', 'SUPERADMIN'].includes(user.role));
 
   const handleDeletePost = async () => {
     if (!window.confirm('Are you sure you want to delete this community post? This cannot be undone.')) {
@@ -411,9 +428,9 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-2 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 group/story"
               title={`Tap to view ${reporterName}'s active status update`}
             >
-              {report.reporterAvatar ? (
+              {effectiveReporterAvatar ? (
                 <img
-                  src={report.reporterAvatar}
+                  src={effectiveReporterAvatar}
                   alt={reporterName}
                   className="w-10 h-10 rounded-full object-cover border-2 border-white"
                 />
@@ -429,9 +446,9 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             </button>
           ) : (
             <div className="p-0.5 rounded-full border border-slate-200 shrink-0">
-              {report.reporterAvatar ? (
+              {effectiveReporterAvatar ? (
                 <img
-                  src={report.reporterAvatar}
+                  src={effectiveReporterAvatar}
                   alt={reporterName}
                   className="w-10 h-10 rounded-full object-cover"
                 />
@@ -550,27 +567,43 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
       {/* 2. Media Showcase: Video Stream (Live / 5-Min Video) OR Photo Carousel */}
       {report.videoUrl ? (
-        <div className="relative bg-slate-950 w-full">
+        <div className="relative bg-slate-950 w-full group">
           <video
             src={report.videoUrl.startsWith('/media/') ? `http://localhost:8000${report.videoUrl}` : report.videoUrl}
             poster={imageUrls[0]?.startsWith('/media/') ? `http://localhost:8000${imageUrls[0]}` : imageUrls[0]}
             controls
             playsInline
             preload="metadata"
-            className="w-full max-h-[500px] object-contain mx-auto"
+            onClick={() => setShowLiveRoom(true)}
+            className="w-full max-h-[500px] object-contain mx-auto cursor-pointer"
           />
-          <div className="absolute top-3.5 left-3.5 flex items-center space-x-2 pointer-events-none">
-            {Boolean(report.isLive) ? (
-              <div className="px-3 py-1 rounded-full bg-red-600/95 backdrop-blur-xs text-white text-xs font-semibold flex items-center space-x-1.5 shadow-sm">
-                <Icon name="radio" className="w-3.5 h-3.5 text-white" />
-                <span>Live Community Broadcast</span>
+          <div className="absolute top-3.5 left-3.5 right-3.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div className="flex items-center space-x-2">
+              {Boolean(report.isLive) ? (
+                <div className="px-3 py-1 rounded-full bg-red-600/95 backdrop-blur-xs text-white text-[11px] font-extrabold flex items-center space-x-1.5 shadow-sm">
+                  <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                  <span>LIVE BROADCAST</span>
+                </div>
+              ) : (
+                <div className="px-3 py-1 rounded-full bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold flex items-center space-x-1.5">
+                  <Icon name="video" className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Video Report</span>
+                </div>
+              )}
+              <div className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-xs text-white/95 text-[11px] font-semibold">
+                {formatFacebookLiveMeta(report.createdAt, report.updatedAt, Boolean(report.isLive))}
               </div>
-            ) : (
-              <div className="px-3 py-1 rounded-full bg-black/70 backdrop-blur-xs text-white text-xs font-semibold flex items-center space-x-1.5">
-                <Icon name="video" className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Video Report</span>
-              </div>
-            )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowLiveRoom(true)}
+              className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-[11px] font-extrabold shadow-md flex items-center space-x-1.5 transition-transform hover:scale-105 cursor-pointer"
+              title="Pop up in Mobile App / Fullscreen Live Viewer"
+            >
+              <Icon name="phone" className="w-3.5 h-3.5 text-white" />
+              <span>Pop Up Mobile Live View</span>
+            </button>
           </div>
         </div>
       ) : (
@@ -976,12 +1009,16 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               const cName = c.userName || 'Community Member';
               const cInitial = cName.charAt(0).toUpperCase();
               const isCommentLiked = Boolean(likedComments[c.id]);
+              const isMyComment = Boolean(
+                user && (user.id === c.userId || (user.name && cName.toLowerCase() === user.name.toLowerCase()))
+              );
+              const effectiveCommentAvatar = isMyComment ? (user?.avatar || c.userAvatar) : c.userAvatar;
 
               return (
                 <div key={c.id} className="flex items-start space-x-2.5 group">
-                  {c.userAvatar ? (
+                  {effectiveCommentAvatar ? (
                     <img
-                      src={c.userAvatar}
+                      src={effectiveCommentAvatar}
                       alt={cName}
                       className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5"
                     />
@@ -1021,13 +1058,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                       >
                         Reply
                       </button>
-                      {/* Delete comment: allowed for comment author or staff/admin */}
-                      {Boolean(
-                        user &&
-                        (user.id === c.userId ||
-                         c.userName === user.name ||
-                         ['ADMIN', 'SUPERADMIN', 'MODERATOR', 'STAFF'].includes(user.role))
-                      ) && (
+                      {/* Delete comment: strictly Admin only */}
+                      {Boolean(user && ['ADMIN', 'SUPERADMIN'].includes(user.role)) && (
                         <button
                           type="button"
                           onClick={() => handleDeleteComment(c.id)}

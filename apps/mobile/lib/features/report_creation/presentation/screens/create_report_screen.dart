@@ -11,6 +11,7 @@ import '../../../../core/constants/app_radius.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/fix9ja_text_field.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
@@ -229,15 +230,23 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
     }
 
     if (_titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please provide a report title.')),
+      ref.read(audioServiceProvider).playErrorSound();
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Report Title Required',
+        message: 'Please provide a short defect summary or title for this civic report.',
+        isError: true,
       );
       return;
     }
 
     if (_selectedCategoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select an infrastructure category.')),
+      ref.read(audioServiceProvider).playErrorSound();
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Category Required',
+        message: 'Please select an infrastructure category before submitting.',
+        isError: true,
       );
       return;
     }
@@ -270,9 +279,14 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         isLive: _isLive,
       );
 
-      audio.playSuccessSound();
+      audio.playNotificationSound();
 
       if (!mounted) return;
+      showPhoneTopNotificationBanner(
+        context,
+        title: 'New Civic Report Logged',
+        message: 'Report "${created.title}" has been dispatched to the municipal queue.',
+      );
 
       // Refresh feeds
       ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);

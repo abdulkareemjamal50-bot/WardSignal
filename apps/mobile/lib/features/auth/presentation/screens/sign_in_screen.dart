@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/fix9ja_text_field.dart';
 import '../controllers/auth_controller.dart';
 
@@ -40,8 +41,22 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
     if (email.isEmpty || password.isEmpty) {
       ref.read(audioServiceProvider).playErrorSound();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your email and password.')),
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Missing Credentials',
+        message: 'Please enter both your email address and your password to sign in.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (!email.contains('@')) {
+      ref.read(audioServiceProvider).playErrorSound();
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Invalid Email Format',
+        message: 'Please enter a valid email address (for example: name@example.com).',
+        isError: true,
       );
       return;
     }
@@ -51,27 +66,31 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     if (!mounted) return;
 
     if (success) {
-      ref.read(audioServiceProvider).playSuccessSound();
+      ref.read(audioServiceProvider).playNotificationSound();
       final user = ref.read(authNotifierProvider).user;
 
-      if (user != null && (user.role == 'ADMIN' || user.role == 'SUPERADMIN')) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Welcome Administrator. System management tools remain web-only.'),
-            duration: Duration(seconds: 4),
-          ),
-        );
-      }
+      showPhoneTopNotificationBanner(
+        context,
+        title: 'Welcome back, ${user?.name ?? "Citizen"}!',
+        message: 'You are signed in to the Fix9ja Nigerian Civic Infrastructure Network.',
+      );
 
       context.go(RoutePaths.feed);
     } else {
       ref.read(audioServiceProvider).playErrorSound();
-      final err = ref.read(authNotifierProvider).errorMessage ?? 'Invalid email or password.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(err),
-          backgroundColor: AppColors.accentRed,
-        ),
+      final err = ref.read(authNotifierProvider).errorMessage ??
+          'Incorrect email or password. Please verify your credentials and try again.';
+      final isPasswordErr = err.toLowerCase().contains('password');
+      final isNoAccount = err.toLowerCase().contains('no fix9ja account') || err.toLowerCase().contains('not found');
+
+      await showFix9jaFeedbackPopup(
+        context,
+        title: isPasswordErr
+            ? 'Incorrect Password'
+            : (isNoAccount ? 'Account Not Found' : 'Sign-In Failed'),
+        message: err,
+        isError: true,
+        buttonLabel: 'Try Again',
       );
     }
   }
@@ -85,7 +104,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go(RoutePaths.onboarding),
+          onPressed: () => context.go(RoutePaths.feed),
         ),
       ),
       body: SafeArea(
@@ -96,8 +115,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             children: [
               Center(
                 child: Image.asset(
-                  'assets/images/fix9ja_icon.png',
-                  height: 64,
+                  'assets/images/fix9ja_logo.png',
+                  height: 62,
                   errorBuilder: (_, __, ___) => const Icon(
                     Icons.campaign_rounded,
                     size: 56,
@@ -105,7 +124,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
               const Text(
                 'Welcome Back',
                 style: TextStyle(
@@ -117,14 +136,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Sign in to report defects, follow updates, and verify works in your Nigerian community.',
+                'Sign in to report defects, stream live updates, and track verified repairs in your community.',
                 style: TextStyle(
                   fontSize: 14,
                   color: AppColors.textSecondaryLight,
                   height: 1.5,
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
               Fix9jaTextField(
                 label: 'Email Address',
                 hintText: 'e.g. resident@fix9ja.ng or staff@fix9ja.ng',

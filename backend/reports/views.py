@@ -462,9 +462,8 @@ class ReportDetailDeleteView(APIView):
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
         user = request.user
-        is_privileged = user.role in ['ADMIN', 'SUPERADMIN', 'MODERATOR']
-        if not is_privileged and report.reporter_id != user.id:
-            return Response({'error': 'You are not authorized to delete this report'}, status=status.HTTP_403_FORBIDDEN)
+        if user.role not in ['ADMIN', 'SUPERADMIN']:
+            return Response({'error': 'Security Policy: Only System Administrators are authorized to delete posts.'}, status=status.HTTP_403_FORBIDDEN)
 
         report_id_str = str(report.id)
         report.delete()
@@ -765,11 +764,8 @@ class ReportCommentDeleteView(APIView):
             return Response({'error': 'Comment not found'}, status=status.HTTP_404_NOT_FOUND)
 
         user = request.user
-        is_privileged = user.role in ['ADMIN', 'SUPERADMIN', 'MODERATOR', 'STAFF']
-        is_owner = comment.user_id and str(comment.user_id) == str(user.id)
-
-        if not is_privileged and not is_owner:
-            return Response({'error': 'You are not authorized to delete this comment'}, status=status.HTTP_403_FORBIDDEN)
+        if user.role not in ['ADMIN', 'SUPERADMIN']:
+            return Response({'error': 'Security Policy: Only System Administrators are authorized to delete comments.'}, status=status.HTTP_403_FORBIDDEN)
 
         comment.delete()
 
