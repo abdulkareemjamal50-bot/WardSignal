@@ -13,31 +13,11 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animController;
-  late final Animation<double> _fadeAnim;
-  late final Animation<double> _scaleAnim;
-
+class _SplashScreenState extends ConsumerState<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
-    );
-    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _scaleAnim = Tween<double>(begin: 0.90, end: 1.0).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeOutBack),
-    );
-    _animController.forward();
     _initializeApp();
-  }
-
-  @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
   }
 
   Future<void> _initializeApp() async {
@@ -94,22 +74,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         height: double.infinity,
         color: const Color(0xFF006B3F),
         child: Center(
-          child: FadeTransition(
-            opacity: _fadeAnim,
-            child: ScaleTransition(
-              scale: _scaleAnim,
-              child: Image.asset(
-                'assets/images/fix9ja_icon.png',
-                width: 122,
-                height: 122,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (_, __, ___) => const Icon(
-                  Icons.location_on_rounded,
-                  size: 96,
-                  color: Colors.white,
-                ),
-              ),
+          child: Image.asset(
+            'assets/images/fix9ja_splash_icon.png',
+            width: 128,
+            height: 128,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            errorBuilder: (_, __, ___) => const Icon(
+              Icons.location_on_rounded,
+              size: 96,
+              color: Colors.white,
             ),
           ),
         ),

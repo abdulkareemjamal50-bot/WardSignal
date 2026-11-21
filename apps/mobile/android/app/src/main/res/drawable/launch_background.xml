@@ -3,4 +3,9 @@
     <item>
         <color android:color="#006B3F" />
     </item>
+    <item>
+        <bitmap
+            android:gravity="center"
+            android:src="@drawable/splash_real_logo" />
+    </item>
 </layer-list>
