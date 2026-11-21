@@ -269,20 +269,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final authState = ref.watch(authNotifierProvider);
     final offlineQueue = ref.watch(offlineReportQueueProvider);
 
-    ref.listen<NotificationsState>(notificationsProvider, (prev, next) {
-      if (prev != null &&
-          next.unreadCount > prev.unreadCount &&
-          next.notifications.isNotEmpty) {
-        final latest = next.notifications.first;
-        showPhoneTopNotificationBanner(
-          context,
-          title: latest.title,
-          body: latest.message,
-          playSound: () => ref.read(audioServiceProvider).playNotificationSound(),
-        );
-      }
-    });
-
+  ref.listen<NotificationsState>(notificationsProvider, (prev, next) {
+  if (prev != null &&
+      next.unreadCount > prev.unreadCount &&
+      next.notifications.isNotEmpty) {
+    final latest = next.notifications.first;
+    showPhoneTopNotificationBanner(
+      context,
+      title: latest.title,
+      message: latest.message,
+    );
+  }
+});
     final reports = feedState.filteredReports;
     final isStaff = authState.isStaff;
 
