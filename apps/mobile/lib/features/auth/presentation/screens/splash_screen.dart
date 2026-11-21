@@ -13,19 +13,46 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen> {
+class _SplashScreenState extends ConsumerState<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController;
+  late final Animation<double> _fadeAnim;
+  late final Animation<double> _scaleAnim;
+
   @override
   void initState() {
     super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
+    _scaleAnim = Tween<double>(begin: 0.92, end: 1.0).animate(
+      CurvedAnimation(parent: _animController, curve: Curves.easeOutBack),
+    );
+    _animController.forward();
     _initializeApp();
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
   }
 
   Future<void> _initializeApp() async {
     final audio = ref.read(audioServiceProvider);
-    await audio.init();
 
-    // Ensure stored authentication session & user profile are fully restored first
-    await ref.read(authNotifierProvider.notifier).checkSession();
+    // Run audio init, session restore (with fast timeout), and crisp 850ms splash in parallel
+    await Future.wait([
+      audio.init().catchError((_) {}),
+      ref
+          .read(authNotifierProvider.notifier)
+          .checkSession()
+          .timeout(const Duration(milliseconds: 1100), onTimeout: () {}),
+      Future.delayed(const Duration(milliseconds: 850)),
+    ]);
+
     final authState = ref.read(authNotifierProvider);
     final user = authState.user;
 
@@ -39,25 +66,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       }
     } catch (_) {}
 
-    // Only play startup anthem for brand-new unauthenticated visitors going to onboarding
-    if (user == null && !onboardingCompleted) {
-      audio.startAnthem();
-    }
-
-    // Smooth splash display duration
-    await Future.delayed(const Duration(milliseconds: 1800));
-
     if (!mounted) return;
 
-    if (user != null) {
-      // Logged-in user: skip onboarding completely and route straight to Feed
-      audio.stopAnthem();
-      context.go(RoutePaths.feed);
-    } else if (onboardingCompleted) {
-      // Returning user who already completed onboarding: skip onboarding and go to Feed
+    if (user != null || onboardingCompleted) {
       audio.stopAnthem();
       context.go(RoutePaths.feed);
     } else {
+      audio.startAnthem();
       context.go(RoutePaths.onboarding);
     }
   }
@@ -71,12 +86,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         height: double.infinity,
         decoration: const BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0.0, -0.08),
-            radius: 1.1,
+            center: Alignment(0.0, -0.06),
+            radius: 1.05,
             colors: [
-              Color(0xFF00A859), // Vivid Nigerian Flag Green Highlight
-              Color(0xFF008751), // Official Nigerian Flag Green
-              Color(0xFF00643B), // Deep Forest Nigerian Green Edge
+              Color(0xFF00A859),
+              Color(0xFF008751),
+              Color(0xFF00643B),
             ],
             stops: [0.0, 0.55, 1.0],
           ),
@@ -86,8 +101,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           children: [
             // Subtle concentric civic signal rings
             Container(
-              width: 340,
-              height: 340,
+              width: 320,
+              height: 320,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
@@ -97,8 +112,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
               ),
             ),
             Container(
-              width: 260,
-              height: 260,
+              width: 245,
+              height: 245,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: Colors.white.withValues(alpha: 0.05),
@@ -109,64 +124,76 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
               ),
             ),
 
-            // Real Full-Color Fix9ja Logo inside an Executive Pure-White Emblem Card
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(
-                      color: const Color(0xFFA7F3D0),
-                      width: 3,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 28,
-                        offset: const Offset(0, 12),
+            // Animated Real Full-Color Fix9ja Logo Card
+            FadeTransition(
+              opacity: _fadeAnim,
+              child: ScaleTransition(
+                scale: _scaleAnim,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 28,
+                        vertical: 20,
                       ),
-                    ],
-                  ),
-                  child: Image.asset(
-                    'assets/images/fix9ja_logo.png',
-                    width: 210,
-                    height: 82,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
-                    errorBuilder: (_, __, ___) => const Icon(
-                      Icons.campaign_rounded,
-                      size: 72,
-                      color: Color(0xFF008751),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: const Color(0xFFA7F3D0),
+                          width: 2.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.20),
+                            blurRadius: 24,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: Image.asset(
+                        'assets/images/fix9ja_logo.png',
+                        width: 205,
+                        height: 80,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.campaign_rounded,
+                          size: 72,
+                          color: Color(0xFF008751),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.24),
+                        ),
+                      ),
+                      child: const Text(
+                        'See It  •  Report It  •  Watch It Get Fixed',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
-                  ),
-                  child: const Text(
-                    'See It  •  Report It  •  Watch It Get Fixed',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
 
-            // Minimal Executive Footer pinned at bottom
+            // Minimal Executive Footer
             Positioned(
               left: 24,
               right: 24,
