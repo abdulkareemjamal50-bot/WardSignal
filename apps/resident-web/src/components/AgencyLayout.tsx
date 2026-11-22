@@ -95,8 +95,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   }, [user, isStaffOrAdmin]);
 
   const adminNavItems: { label: string; path: string; icon: IconName }[] = [
-    { label: 'Admin Overview', path: '/agency/admin', icon: 'shield' },
-    { label: 'Staff Dashboard', path: '/agency/dashboard', icon: 'map' },
+    { label: 'Admin Dashboard', path: '/agency/admin', icon: 'shield' },
     { label: 'All Reports', path: '/agency/reports', icon: 'inbox' },
     { label: 'Moderation & Duplicates', path: '/agency/moderation', icon: 'layers' },
     { label: 'Analytics', path: '/agency/analytics', icon: 'chart' },
@@ -106,12 +105,12 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   ];
 
   const staffNavItems: { label: string; path: string; icon: IconName }[] = [
-    { label: 'Staff Dashboard', path: '/agency/dashboard', icon: 'map' },
-    { label: 'All Reports', path: '/agency/reports', icon: 'inbox' },
-    { label: 'Moderation & Duplicates', path: '/agency/moderation', icon: 'layers' },
-    { label: 'Analytics', path: '/agency/analytics', icon: 'chart' },
-    { label: 'Staff & Users', path: '/agency/team', icon: 'users' },
-    { label: 'Platform Settings', path: '/agency/settings', icon: 'cog' }
+    { label: 'Staff Dashboard', path: '/staff/dashboard', icon: 'map' },
+    { label: 'All Reports', path: '/staff/reports', icon: 'inbox' },
+    { label: 'Moderation & Duplicates', path: '/staff/moderation', icon: 'layers' },
+    { label: 'Analytics', path: '/staff/analytics', icon: 'chart' },
+    { label: 'Staff & Users', path: '/staff/team', icon: 'users' },
+    { label: 'Platform Settings', path: '/staff/settings', icon: 'cog' }
   ];
 
   const navItems = isAdmin ? adminNavItems : staffNavItems;
