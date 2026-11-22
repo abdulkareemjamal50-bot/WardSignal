@@ -2,26 +2,28 @@ class AppConfig {
   static const String appName = 'Fix9ja';
   static const String appVersion = '1.0.0';
 
-  // Wi-Fi LAN host IP (reaches host PC when phone is wireless on local network)
-  static const String lanHostUrl = 'http://192.168.1.17:8000';
-  // Loopback / USB ADB reverse URL
-  static const String usbLoopbackUrl = 'http://192.168.1.17:8000';
-  // Alternative LAN IP
-  static const String altLanUrl = 'http://192.168.1.19:8000';
-  // Standard Android emulator alias
-  static const String emulatorUrl = 'http://10.0.2.2:8000';
+  /// Build-time environment ('production' by default; pass --dart-define=ENV=development for local LAN dev)
+  static const String environment = String.fromEnvironment(
+    'ENV',
+    defaultValue: 'production',
+  );
+
+  static bool get isProduction => environment.toLowerCase() != 'development';
+
+  // Production Render Django REST Backend
   static const String productionApiUrl = 'https://fix9ja-mobile.onrender.com';
 
-  // Candidate URLs for automated discovery and fallback
-  static List<String> get candidateUrls => [
-        lanHostUrl,
-        usbLoopbackUrl,
-        altLanUrl,
-        emulatorUrl,
-      ];
+  // Local development URLs (used ONLY when --dart-define=ENV=development)
+  static const String lanHostUrl = 'http://192.168.1.17:8000';
+  static const String altLanUrl = 'http://192.168.1.19:8000';
+  static const String emulatorUrl = 'http://10.0.2.2:8000';
 
-  // Default active base URL: starts with LAN host so wireless mobile connects instantly
-  static String activeBaseUrl = 'https://fix9ja-mobile.onrender.com';
+  // Candidate URLs for automated discovery (strictly production-only in production mode)
+  static List<String> get candidateUrls => isProduction
+      ? const [productionApiUrl]
+      : const [lanHostUrl, altLanUrl, emulatorUrl];
+
+  static String activeBaseUrl = isProduction ? productionApiUrl : lanHostUrl;
 
   // Environment-based or runtime-configured API base URL
   static String get apiBaseUrl {
@@ -29,10 +31,10 @@ class AppConfig {
     if (definedUrl.isNotEmpty) {
       return definedUrl;
     }
-    return activeBaseUrl;
+    return isProduction ? productionApiUrl : activeBaseUrl;
   }
 
-  static const Duration connectTimeout = Duration(seconds: 6);
-  static const Duration receiveTimeout = Duration(seconds: 15);
-  static const Duration sendTimeout = Duration(seconds: 15);
+  static const Duration connectTimeout = Duration(seconds: 25);
+  static const Duration receiveTimeout = Duration(seconds: 45);
+  static const Duration sendTimeout = Duration(seconds: 60);
 }

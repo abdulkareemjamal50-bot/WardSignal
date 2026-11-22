@@ -11,6 +11,7 @@ export default function SignInPage() {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [roleDetectedMsg, setRoleDetectedMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -185,14 +186,29 @@ export default function SignInPage() {
               />
 
               <div>
-                <Input
-                  label="Password"
-                  type="password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Enter your password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      className="w-full px-3.5 py-2.5 pr-10 text-xs sm:text-sm text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#147A52]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                    >
+                      <Icon name={showPassword ? 'x' : 'eye'} className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
                 <div className="flex justify-end mt-1.5">
                   <Link href="/auth/forgot" className="text-xs text-[#008751] hover:underline font-semibold">
                     Forgot password?

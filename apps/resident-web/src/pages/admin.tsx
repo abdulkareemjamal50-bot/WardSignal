@@ -240,13 +240,13 @@ export default function AgencyAdminPage() {
             <div className="space-y-3 max-w-2xl">
               <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-[11px] font-extrabold tracking-wider text-emerald-100 border border-white/25 shadow-xs">
                 <Icon name="shield" className="w-3.5 h-3.5 text-emerald-200" />
-                <span>EXECUTIVE SYSTEM ADMINISTRATOR CONSOLE &bull; FULL GOVERNANCE</span>
+                <span>ADMIN WORKSPACE</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">
-                Platform Administration, Staff &amp; Impressions Control
+                Admin Overview
               </h1>
               <p className="text-emerald-100/90 text-xs sm:text-sm leading-relaxed font-medium">
-                Monitor platform-wide citizen impressions, commission or revoke Field Staff &amp; Regular Users under strict anti-fraud controls, and dispatch community defect reports to field officers.
+                Monitor platform reports, manage staff and resident accounts, assign work, and review activity logs.
               </p>
             </div>
 
@@ -256,14 +256,14 @@ export default function AgencyAdminPage() {
                 className="h-10 px-5 bg-white hover:bg-emerald-50 text-[#008751] font-extrabold text-xs rounded-xl shadow-md border border-white/60 transition-all duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <span>+</span>
-                <span>Add Field Staff Officer</span>
+                <span>Add Staff Member</span>
               </button>
               <button
                 onClick={() => handleOpenCreateModal('RESIDENT')}
                 className="h-10 px-5 bg-[#008751] hover:bg-[#006B3F] text-white border border-white/30 font-bold text-xs rounded-xl shadow-md transition-all duration-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <span>+</span>
-                <span>Add Regular User</span>
+                <span>Add Resident</span>
               </button>
             </div>
           </div>
@@ -295,7 +295,7 @@ export default function AgencyAdminPage() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                  Total Platform Impressions
+                  Platform Views
                 </div>
                 <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
                   <AnimatedNumber value={stats?.totalImpressions || 2450} />
@@ -318,7 +318,7 @@ export default function AgencyAdminPage() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                  Authorized Staff &amp; Admins
+                  Staff &amp; Admins
                 </div>
                 <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
                   <AnimatedNumber value={staffMembers.length} />
@@ -329,7 +329,7 @@ export default function AgencyAdminPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3.5 pt-2.5 border-t border-slate-100">
-              <span className="text-[#008751] font-bold">Anti-Fraud Verified</span>
+              <span className="text-[#008751] font-bold">Active team</span>
               <span className="text-slate-500 font-semibold group-hover:text-[#008751]">Manage Staff →</span>
             </div>
           </Card>
@@ -341,7 +341,7 @@ export default function AgencyAdminPage() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                  Registered Regular Users
+                  Registered Residents
                 </div>
                 <div className="text-3xl font-black text-slate-900 mt-2 font-mono">
                   <AnimatedNumber value={residentUsers.length} />
@@ -384,11 +384,11 @@ export default function AgencyAdminPage() {
         {/* Modern Segmented Navigation Tabs */}
         <div className="flex flex-wrap items-center gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-xs">
           {[
-            { id: 'overview', label: 'Impressions & Executive Overview', icon: 'chart' as const },
-            { id: 'staff', label: `All Staff Officers (${staffMembers.length})`, icon: 'shield' as const },
-            { id: 'users', label: `Regular Users (${residentUsers.length})`, icon: 'users' as const },
-            { id: 'assignments', label: `Work Assignments & Pinpoint Map (${reports.length})`, icon: 'map' as const },
-            { id: 'security', label: 'Anti-Fraud Audit & Taxonomies', icon: 'lock' as const }
+            { id: 'overview', label: 'Overview & Charts', icon: 'chart' as const },
+            { id: 'staff', label: `Staff & Admins (${staffMembers.length})`, icon: 'shield' as const },
+            { id: 'users', label: `Residents (${residentUsers.length})`, icon: 'users' as const },
+            { id: 'assignments', label: `Assign Work & Map (${reports.length})`, icon: 'map' as const },
+            { id: 'security', label: 'Audit Log & Categories', icon: 'lock' as const }
           ].map((t) => (
             <button
               key={t.id}
@@ -521,10 +521,10 @@ export default function AgencyAdminPage() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h2 className="text-lg font-black text-slate-900">
-                  Authorized Staff &amp; Officers Directory ({staffMembers.length})
+                  Staff &amp; Admins ({staffMembers.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Only Administrators can create or remove Staff accounts to prevent internal fraud.
+                  Add, edit, or manage staff and administrator accounts.
                 </p>
               </div>
               <button
@@ -532,7 +532,7 @@ export default function AgencyAdminPage() {
                 className="px-4 py-2.5 bg-gradient-to-r from-[#008751] to-[#059669] hover:from-[#00663C] hover:to-[#047857] text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-950/20 active:scale-[0.98] transition-all flex items-center space-x-1.5"
               >
                 <span>+</span>
-                <span>Commission New Staff Officer</span>
+                <span>Add Staff Member</span>
               </button>
             </div>
 
@@ -621,7 +621,7 @@ export default function AgencyAdminPage() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h2 className="text-lg font-black text-slate-900">
-                  Registered Regular Users / Citizens ({residentUsers.length})
+                  Registered Residents / Citizens ({residentUsers.length})
                 </h2>
                 <p className="text-xs text-slate-500">
                   View all community residents, their report submissions, impressions, and manage their access or promote them to Staff.
@@ -855,7 +855,7 @@ export default function AgencyAdminPage() {
             <Card className="lg:col-span-2 p-6 bg-white border border-slate-200 rounded-2xl space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider">
-                  Anti-Fraud Security & Account Audit Log
+                  Activity Audit Log
                 </h2>
                 <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full font-bold">
                   RBAC Protected
@@ -921,10 +921,10 @@ export default function AgencyAdminPage() {
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                 <div>
                   <span className="text-[10px] font-black text-[#008751] uppercase tracking-wider block">
-                    Admin-Only Anti-Fraud Provisioning
+                    Account Setup
                   </span>
                   <h2 className="text-base font-black text-slate-900 mt-0.5">
-                    {accountType === 'STAFF' ? 'Commission Field Staff Officer' : 'Create Regular Citizen User'}
+                    {accountType === 'STAFF' ? 'Add Staff Member' : 'Create Regular Citizen User'}
                   </h2>
                 </div>
                 <button

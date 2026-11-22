@@ -66,11 +66,11 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
       context: context,
       icon: Icons.campaign_rounded,
       accent: AppColors.primary,
-      title: 'Official Public Response',
+      title: 'Official Public Update',
       subtitle: 'Ticket #${_shortId(report.id)} • ${report.title}',
       badgeLabel: '🌐 Official Public Broadcast',
       hint: 'Write an official update for the citizen and community...',
-      buttonLabel: 'Publish Public Response',
+      buttonLabel: 'Publish Public Update',
       historyLabel: 'Published Official Responses',
       quickTemplates: const [
         'Field engineering crew has been dispatched to inspect and resolve this issue.',
@@ -108,12 +108,12 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
       context: context,
       icon: Icons.lock_outline_rounded,
       accent: const Color(0xFFD97706),
-      title: 'Internal Staff Notes',
+      title: 'Internal Internal Notes',
       subtitle: 'Ticket #${_shortId(report.id)} • ${report.title}',
       badgeLabel: '🔒 Restricted • Staff & Agency Only',
       hint: 'Write an internal note (e.g. site measurements, equipment needed, contractor updates)...',
       buttonLabel: 'Save Internal Note',
-      historyLabel: 'Internal Staff Note Log',
+      historyLabel: 'Internal Internal Note Log',
       quickTemplates: const [
         'Verified defect on site; measurements logged for field crew.',
         'Escalated to Works Supervisor for priority equipment dispatch.',
@@ -175,7 +175,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Staff Operations Queue',
+                    'Staff Reports Queue',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -185,7 +185,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                     ),
                   ),
                   Text(
-                    'Municipal Triage & Field Response Desk',
+                    'Review, assign, and update resident reports',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -465,7 +465,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                     ],
                   ),
 
-                  // Latest Public Response preview (if any)
+                  // Latest Public Update preview (if any)
                   if (latestResponse != null) ...[
                     const SizedBox(height: 10),
                     GestureDetector(
@@ -522,7 +522,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                     ),
                   ],
 
-                  // Latest Internal Staff Note preview (if any)
+                  // Latest Internal Internal Note preview (if any)
                   if (latestNote != null) ...[
                     const SizedBox(height: 8),
                     GestureDetector(
@@ -601,7 +601,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                 const SizedBox(width: 6),
                 _buildQuickActionChip(
                   icon: Icons.campaign_rounded,
-                  label: 'Public Response',
+                  label: 'Public Update',
                   count: rep.publicResponses.length,
                   color: AppColors.primary,
                   onTap: () => _openPublicResponseSheet(context, rep),
@@ -609,7 +609,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                 const SizedBox(width: 6),
                 _buildQuickActionChip(
                   icon: Icons.lock_outline_rounded,
-                  label: 'Staff Note',
+                  label: 'Internal Note',
                   count: rep.internalNotes.length,
                   color: const Color(0xFFD97706),
                   onTap: () => _openInternalNoteSheet(context, rep),

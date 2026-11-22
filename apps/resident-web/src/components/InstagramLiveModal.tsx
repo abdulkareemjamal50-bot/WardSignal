@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { api } from '../api/client';
+import { api, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from './Icon';
 
@@ -121,7 +121,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
   const rawVideoUrl = report.videoUrl || liveState?.report?.videoUrl || '';
   const resolvedVideoUrl =
     typeof rawVideoUrl === 'string' && rawVideoUrl.startsWith('/media/')
-      ? `http://localhost:8000${rawVideoUrl}`
+      ? `${API_BASE_URL}${rawVideoUrl}`
       : rawVideoUrl;
 
   const rawCover =
@@ -130,7 +130,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     '/images/awolowo-crater.jpg';
   const resolvedCover =
     typeof rawCover === 'string' && rawCover.startsWith('/media/')
-      ? `http://localhost:8000${rawCover}`
+      ? `${API_BASE_URL}${rawCover}`
       : rawCover;
 
   useEffect(() => {

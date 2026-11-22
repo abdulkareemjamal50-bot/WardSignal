@@ -182,8 +182,15 @@ class ForgotPasswordView(APIView):
     authentication_classes = []
 
     def post(self, request):
+        email = (request.data.get('email') or '').lower().strip()
+        if not email:
+            return Response({'error': 'Please enter your email address.'}, status=status.HTTP_400_BAD_REQUEST)
+        user = User.objects.filter(email=email).first()
+        if not user:
+            return Response({'error': 'No Fix9ja account was found with that email address.'}, status=status.HTTP_404_NOT_FOUND)
         return Response({
-            'message': 'If this email is registered, password reset instructions have been dispatched.'
+            'message': 'Account verified. You can now set a new password.',
+            'email': email,
         })
 
 class ResetPasswordView(APIView):
@@ -191,15 +198,18 @@ class ResetPasswordView(APIView):
     authentication_classes = []
 
     def post(self, request):
-        email = request.data.get('email')
-        new_password = request.data.get('password')
-        if email and new_password and len(new_password) >= 6:
-            user = User.objects.filter(email=email.lower().strip()).first()
-            if user:
-                user.set_password(new_password)
-                user.save()
-                return Response({'message': 'Password has been reset successfully'})
-        return Response({'message': 'Password has been reset successfully'})
+        email = (request.data.get('email') or '').lower().strip()
+        new_password = request.data.get('newPassword') or request.data.get('password')
+        if not email:
+            return Response({'error': 'Email address is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not new_password or len(new_password) < 6:
+            return Response({'error': 'New password must be at least 6 characters.'}, status=status.HTTP_400_BAD_REQUEST)
+        user = User.objects.filter(email=email).first()
+        if not user:
+            return Response({'error': 'No Fix9ja account was found with that email address.'}, status=status.HTTP_404_NOT_FOUND)
+        user.set_password(new_password)
+        user.save()
+        return Response({'message': 'Password has been reset successfully. You can now sign in.'})
 
 class UserListAllView(APIView):
     permission_classes = [IsAdminUserRole]

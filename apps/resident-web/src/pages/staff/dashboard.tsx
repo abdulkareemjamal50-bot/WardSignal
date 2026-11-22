@@ -129,13 +129,13 @@ export default function StaffDashboardPage() {
             <div className="space-y-2.5 max-w-2xl">
               <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-white/20 backdrop-blur-md text-[11px] font-extrabold tracking-wider text-white border border-white/35 shadow-xs">
                 <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping" />
-                <span>FIELD STAFF OPERATIONS &bull; PINPOINT LOCATION GIS</span>
+                <span>STAFF WORKSPACE</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-xs">
-                Field Staff Work Assignments &amp; Pinpoint Incident Map
+                Staff Dashboard
               </h1>
               <p className="text-emerald-100/90 text-xs sm:text-sm leading-relaxed font-medium">
-                Inspect every pinpoint location where residents reported defects on the live GIS map, view your assigned field work, and update on-site repair progress in real time.
+                Review resident reports, assign work, update repair status, and view reported locations on the map.
               </p>
             </div>
 
@@ -171,7 +171,7 @@ export default function StaffDashboardPage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-900 flex items-center space-x-2">
-                  <span>How Staff Operations Works (Plain, Relatable Terms)</span>
+                  <span>How Your Staff Workflow Works</span>
                   <span className="text-[10px] bg-emerald-100 text-[#008751] px-2 py-0.5 rounded-full font-bold">
                     Quick Guide
                   </span>
@@ -274,7 +274,7 @@ export default function StaffDashboardPage() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Pinpoint Map Incidents
+                  Total Reports
                 </div>
                 <div className="text-3xl font-black text-slate-900 mt-1.5 font-mono">
                   <AnimatedNumber value={reports.length} />
@@ -285,8 +285,8 @@ export default function StaffDashboardPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
-              <span className="text-[#008751] font-semibold">All Geotagged Locations</span>
-              <span className="text-slate-400">Show All Pins</span>
+              <span className="text-[#008751] font-semibold">All submitted reports</span>
+              <span className="text-slate-400">View all</span>
             </div>
           </Card>
 
@@ -297,7 +297,7 @@ export default function StaffDashboardPage() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  My Assigned Work
+                  Assigned to Me
                 </div>
                 <div className="text-3xl font-black text-[#008751] mt-1.5 font-mono">
                   <AnimatedNumber value={myAssignedCount} />
@@ -308,7 +308,7 @@ export default function StaffDashboardPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
-              <span className="text-[#008751] font-semibold">Dispatched to Officer</span>
+              <span className="text-[#008751] font-semibold">Your assigned reports</span>
               <span className="text-slate-400">Filter Mine →</span>
             </div>
           </Card>
@@ -320,7 +320,7 @@ export default function StaffDashboardPage() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Awaiting Field Work
+                  New / Unreviewed
                 </div>
                 <div className="text-3xl font-black text-[#008751] mt-1.5 font-mono">
                   <AnimatedNumber value={pendingCount} />
@@ -331,7 +331,7 @@ export default function StaffDashboardPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
-              <span className="text-[#008751] font-semibold">Needs Crew on Site</span>
+              <span className="text-[#008751] font-semibold">Waiting for review</span>
               <span className="text-slate-400">Filter Pending →</span>
             </div>
           </Card>
@@ -343,7 +343,7 @@ export default function StaffDashboardPage() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Work Started / Resolved
+                  In Progress / Resolved
                 </div>
                 <div className="text-3xl font-black text-slate-900 mt-1.5 font-mono">
                   <AnimatedNumber value={inProgressCount} />{' '}
@@ -357,7 +357,7 @@ export default function StaffDashboardPage() {
               </div>
             </div>
             <div className="flex items-center justify-between text-[11px] mt-3 pt-2.5 border-t border-slate-100">
-              <span className="text-[#008751] font-semibold">Live Citizen Progress</span>
+              <span className="text-[#008751] font-semibold">Active & completed</span>
               <span className="text-slate-400">Filter Active →</span>
             </div>
           </Card>
@@ -369,10 +369,10 @@ export default function StaffDashboardPage() {
             <Icon name="map" className="w-5 h-5 text-[#008751]" />
             <div>
               <h2 className="text-sm font-black text-slate-900">
-                Interactive Pinpoint Location Map of Reported Incidents
+                Reported Locations Map
               </h2>
               <p className="text-[11px] text-slate-500">
-                Click any numbered pin on the map or select a report below to zoom into the exact street coordinates and update field work status.
+                Click any pin on the map or select a report below to view details and update its status.
               </p>
             </div>
           </div>
@@ -417,7 +417,7 @@ export default function StaffDashboardPage() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <span className="text-[10px] font-mono font-bold text-[#008751] bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                    PINPOINT LOCATION INSPECTOR
+                    SELECTED REPORT
                   </span>
                   <div className="flex items-center space-x-1.5">
                     <Badge status={selectedPinReport.severity} />
@@ -573,7 +573,7 @@ export default function StaffDashboardPage() {
           <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
               <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider">
-                Reported Pinpoint Locations & Field Work Ledger ({filteredReports.length})
+                Recent Reports ({filteredReports.length})
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Click &ldquo;Focus on Map&rdquo; on any row to zoom directly to that pinpoint area on the interactive map above.

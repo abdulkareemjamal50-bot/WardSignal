@@ -75,6 +75,21 @@ export default function AuthorityDirectoryPage() {
   // Authority Detail Modal / Drawer State
   const [selectedAuthority, setSelectedAuthority] = useState<GovernmentAuthority | null>(null);
 
+  const [directoryRecords, setDirectoryRecords] = useState<GovernmentAuthority[]>(AUTHORITY_DIRECTORY_RECORDS);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem('fix9ja_authorities_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setDirectoryRecords(parsed);
+        }
+      }
+    } catch {}
+  }, []);
+
   // Live Reports State (for Related Reports & Jurisdiction Map — never fabricated)
   const [liveReports, setLiveReports] = useState<any[]>([]);
   const [selectedMapReport, setSelectedMapReport] = useState<any | null>(null);
@@ -107,7 +122,7 @@ export default function AuthorityDirectoryPage() {
 
   // Derived filter options from structured data
   const stateOptions = useMemo(
-    () => Array.from(new Set(AUTHORITY_DIRECTORY_RECORDS.map((a) => a.state))).sort(),
+    () => Array.from(new Set(directoryRecords.map((a) => a.state))).sort(),
     []
   );
 
@@ -115,12 +130,12 @@ export default function AuthorityDirectoryPage() {
     const base =
       selectedState === 'ALL'
         ? AUTHORITY_DIRECTORY_RECORDS
-        : AUTHORITY_DIRECTORY_RECORDS.filter((a) => a.state === selectedState);
+        : directoryRecords.filter((a) => a.state === selectedState);
     return Array.from(new Set(base.map((a) => a.lga))).sort();
   }, [selectedState]);
 
   const authorityTypeOptions = useMemo(
-    () => Array.from(new Set(AUTHORITY_DIRECTORY_RECORDS.map((a) => a.type))),
+    () => Array.from(new Set(directoryRecords.map((a) => a.type))),
     []
   );
 
@@ -133,7 +148,7 @@ export default function AuthorityDirectoryPage() {
 
   const filteredAuthorities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return AUTHORITY_DIRECTORY_RECORDS.filter((auth) => {
+    return directoryRecords.filter((auth) => {
       if (q) {
         const haystack = [
           auth.name,
@@ -229,7 +244,7 @@ export default function AuthorityDirectoryPage() {
   // Real state-level report counts from fetched API data
   const jurisdictionSummary = useMemo(() => {
     return stateOptions.map((st) => {
-      const authoritiesCount = AUTHORITY_DIRECTORY_RECORDS.filter((a) => a.state === st).length;
+      const authoritiesCount = directoryRecords.filter((a) => a.state === st).length;
       const stLower = st.toLowerCase().replace('fct ', '');
       const matchingReports = liveReports.filter((r) =>
         `${r.publicArea || ''} ${r.title || ''}`.toLowerCase().includes(stLower)
@@ -671,7 +686,7 @@ export default function AuthorityDirectoryPage() {
             </div>
             <div className="text-xs font-semibold text-[#66736D] shrink-0">
               Showing <span className="text-[#24352D] font-bold">{filteredAuthorities.length}</span> of{' '}
-              <span className="text-[#24352D] font-bold">{AUTHORITY_DIRECTORY_RECORDS.length}</span> entries
+              <span className="text-[#24352D] font-bold">{directoryRecords.length}</span> entries
             </div>
           </div>
 

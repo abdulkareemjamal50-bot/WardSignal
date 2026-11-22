@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/constants/app_radius.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
@@ -336,12 +337,20 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
       );
     } catch (e) {
       audio.playErrorSound();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Offline / Saved locally: $e'),
-            backgroundColor: AppColors.accentAmber,
-          ),
+      if (!mounted) return;
+      if (e is NetworkFailure) {
+        showFix9jaFeedbackPopup(
+          context,
+          title: 'Saved Offline for Sync',
+          message: 'You appear to be offline or the server is unreachable. Your report has been queued locally and will sync automatically when connected.',
+          isError: false,
+        );
+      } else {
+        showFix9jaFeedbackPopup(
+          context,
+          title: 'Report Submission Failed',
+          message: e.toString(),
+          isError: true,
         );
       }
     } finally {

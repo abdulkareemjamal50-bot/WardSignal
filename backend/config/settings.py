@@ -8,17 +8,36 @@ import dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Load .env file
+# Load .env file for local development
 dotenv.load_dotenv(BASE_DIR / '.env')
 
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-wardsignal-fix9ja-civic-net-2026-secret-key-prod-ready')
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
-ALLOWED_HOSTS = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '*').split(',') if h.strip()]
+IS_PRODUCTION = (
+    os.environ.get('RENDER', '').lower() == 'true'
+    or os.environ.get('DJANGO_ENV', '').lower() == 'production'
+)
 
-# Support REST client requests without trailing slash (matches Next.js Axios client)
+SECRET_KEY = os.environ.get(
+    'SECRET_KEY',
+    'django-insecure-wardsignal-fix9ja-civic-net-2026-secret-key-prod-ready',
+)
+
+if 'DEBUG' in os.environ:
+    DEBUG = os.environ.get('DEBUG', '').lower() == 'true'
+else:
+    DEBUG = not IS_PRODUCTION
+
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,0.0.0.0,fix9ja-mobile.onrender.com').split(',')
+    if h.strip()
+]
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# Support REST client requests without trailing slash
 APPEND_SLASH = False
 
-# Application definition
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -36,8 +55,9 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',  # High priority for CORS headers
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -65,18 +85,28 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-# Database
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
-}
+# Database: use PostgreSQL via DATABASE_URL in production when provided, else SQLite for local dev
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+if DATABASE_URL:
+    import dj_database_url
 
-# Custom User Model
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=DATABASE_URL,
+            conn_max_age=600,
+            ssl_require=IS_PRODUCTION,
+        )
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
+
 AUTH_USER_MODEL = 'core.User'
 
-# Password Hashers - Prioritizes NodeScryptPasswordHasher for 100% existing account compatibility
 PASSWORD_HASHERS = [
     'core.hashers.NodeScryptPasswordHasher',
     'django.contrib.auth.hashers.PBKDF2PasswordHasher',
@@ -91,11 +121,10 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
         'OPTIONS': {
             'min_length': 6,
-        }
+        },
     },
 ]
 
-# REST Framework Configuration
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'core.authentication.WardSignalJWTAuthentication',
@@ -110,13 +139,30 @@ REST_FRAMEWORK = {
     ),
 }
 
-# CORS Configuration
-CORS_ALLOW_ALL_ORIGINS = True  # Allows localhost:3000, 3001 and local devices
+# CORS & CSRF Configuration
+_default_cors = [
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'https://fix9ja-web.onrender.com',
+    'https://fix9ja.onrender.com',
+    'https://fix9ja-mobile.onrender.com',
+]
+_env_cors = [
+    o.strip()
+    for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',')
+    if o.strip()
+]
+CORS_ALLOWED_ORIGINS = _env_cors if _env_cors else _default_cors
+CORS_ALLOW_ALL_ORIGINS = (
+    os.environ.get('CORS_ALLOW_ALL_ORIGINS', '').lower() == 'true'
+    if IS_PRODUCTION
+    else True
+)
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^http://localhost:\d+$",
-    r"^http://127\.0\.0\.1:\d+$",
-    r"^http://0\.0\.0\.0:\d+$",
+    r'^http://localhost:\d+$',
+    r'^http://127\.0\.0\.1:\d+$',
+    r'^https://[a-zA-Z0-9-]+\.onrender\.com$',
 ]
 CORS_ALLOW_HEADERS = [
     'accept',
@@ -130,20 +176,30 @@ CORS_ALLOW_HEADERS = [
     'x-requested-with',
 ]
 
-# Internationalization
+CSRF_TRUSTED_ORIGINS = [
+    'https://fix9ja-mobile.onrender.com',
+    'https://fix9ja-web.onrender.com',
+    'https://fix9ja.onrender.com',
+]
+
+# HTTPS / Proxy security headers in production
+if IS_PRODUCTION:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'Africa/Lagos'
 USE_I18N = True
 USE_TZ = True
 
-# Static & Media Files
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# Large payload support (matches Express 100mb limit for live streams & image uploads)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 104857600
 FILE_UPLOAD_MAX_MEMORY_SIZE = 104857600
 

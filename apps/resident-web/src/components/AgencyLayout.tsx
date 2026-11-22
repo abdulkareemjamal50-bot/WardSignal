@@ -14,7 +14,7 @@ interface AgencyLayoutProps {
 
 export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   children,
-  title = 'Fix9ja Staff & Admin Portal',
+  title = 'Fix9ja Staff & Admin Workspace',
   adminOnly = false
 }) => {
   const router = useRouter();
@@ -95,23 +95,23 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   }, [user, isStaffOrAdmin]);
 
   const adminNavItems: { label: string; path: string; icon: IconName }[] = [
-    { label: 'Admin Console', path: '/agency/admin', icon: 'shield' },
-    { label: 'Area Map & Pins', path: '/agency/dashboard', icon: 'map' },
-    { label: 'All Reports Queue', path: '/agency/reports', icon: 'inbox' },
-    { label: 'Same-Area Reports', path: '/agency/moderation', icon: 'layers' },
-    { label: 'SLA & Charts', path: '/agency/analytics', icon: 'chart' },
+    { label: 'Admin Overview', path: '/agency/admin', icon: 'shield' },
+    { label: 'Staff Dashboard', path: '/agency/dashboard', icon: 'map' },
+    { label: 'All Reports', path: '/agency/reports', icon: 'inbox' },
+    { label: 'Moderation & Duplicates', path: '/agency/moderation', icon: 'layers' },
+    { label: 'Analytics', path: '/agency/analytics', icon: 'chart' },
     { label: 'Staff & Users', path: '/agency/team', icon: 'users' },
-    { label: 'Activity Audit Log', path: '/agency/audit', icon: 'document' },
-    { label: 'Agency Settings', path: '/agency/settings', icon: 'cog' }
+    { label: 'Audit Log', path: '/agency/audit', icon: 'document' },
+    { label: 'Platform Settings', path: '/agency/settings', icon: 'cog' }
   ];
 
   const staffNavItems: { label: string; path: string; icon: IconName }[] = [
-    { label: 'Map & My Reports', path: '/agency/dashboard', icon: 'map' },
-    { label: 'All Reports Queue', path: '/agency/reports', icon: 'inbox' },
-    { label: 'Same-Area Reports', path: '/agency/moderation', icon: 'layers' },
-    { label: 'Work Progress Charts', path: '/agency/analytics', icon: 'chart' },
-    { label: 'Staff Directory', path: '/agency/team', icon: 'users' },
-    { label: 'My Profile & Alerts', path: '/agency/settings', icon: 'cog' }
+    { label: 'Staff Dashboard', path: '/agency/dashboard', icon: 'map' },
+    { label: 'All Reports', path: '/agency/reports', icon: 'inbox' },
+    { label: 'Moderation & Duplicates', path: '/agency/moderation', icon: 'layers' },
+    { label: 'Analytics', path: '/agency/analytics', icon: 'chart' },
+    { label: 'Staff & Users', path: '/agency/team', icon: 'users' },
+    { label: 'Platform Settings', path: '/agency/settings', icon: 'cog' }
   ];
 
   const navItems = isAdmin ? adminNavItems : staffNavItems;

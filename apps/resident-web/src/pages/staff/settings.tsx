@@ -3,15 +3,47 @@ import { AgencyLayout } from '../../components/AgencyLayout';
 import { Card, Button, Input, Badge } from '@design-system/react';
 import { useAuth } from '../../context/AuthContext';
 import { Icon } from '../../components/Icon';
+import {
+  AUTHORITY_DIRECTORY_RECORDS,
+  GovernmentAuthority,
+  VerificationStatus,
+} from '../../data/authorities';
 
-export default function AgencySettingsPage() {
+const STORAGE_SETTINGS_KEY = 'fix9ja_platform_settings_v1';
+const STORAGE_AUTHORITIES_KEY = 'fix9ja_authorities_v1';
+
+export default function PlatformSettingsPage() {
   const { user, updateUser } = useAuth();
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = user ? ['ADMIN', 'SUPERADMIN'].includes(user.role) : false;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'system'>(isAdmin ? 'system' : 'profile');
+  const [activeTab, setActiveTab] = useState<'platform' | 'authorities' | 'profile'>(
+    isAdmin ? 'platform' : 'profile'
+  );
 
-  // Personal Profile State (Both Admin & Staff)
+  // A. Platform Information
+  const [platformName, setPlatformName] = useState('Fix9ja');
+  const [platformDescription, setPlatformDescription] = useState(
+    'Community civic infrastructure reporting and public progress tracking platform.'
+  );
+  const [supportContact, setSupportContact] = useState('support@fix9ja.org');
+  const [defaultArea, setDefaultArea] = useState('Nigeria (36 States & FCT)');
+
+  // B. Report Workflow & D. Internal Demonstration Targets
+  const [defaultPriority, setDefaultPriority] = useState('MEDIUM');
+  const [residentNotifications, setResidentNotifications] = useState(true);
+  const [staffNotifications, setStaffNotifications] = useState(true);
+  const [demoReviewHours, setDemoReviewHours] = useState('24');
+  const [demoResolutionDays, setDemoResolutionDays] = useState('7');
+
+  // E. Connected Authority Directory (Admin)
+  const [authorities, setAuthorities] = useState<GovernmentAuthority[]>(AUTHORITY_DIRECTORY_RECORDS);
+  const [editingAuthId, setEditingAuthId] = useState<string | null>(null);
+  const [authPhone, setAuthPhone] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authStatus, setAuthStatus] = useState<VerificationStatus>('NOT_VERIFIED');
+
+  // F. Personal Profile & Photo
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [communityZone, setCommunityZone] = useState('');
@@ -19,57 +51,58 @@ export default function AgencySettingsPage() {
   const [avatarPreview, setAvatarPreview] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Field Officer Operational Preferences
-  const [onDutyShift, setOnDutyShift] = useState(true);
-  const [autoZoomPinpoint, setAutoZoomPinpoint] = useState(true);
-  const [broadcastWorkProgress, setBroadcastWorkProgress] = useState(true);
-
-  // System-Wide Platform Configuration (Admin Only)
-  const [lgaName, setLgaName] = useState('Abuja FCT / Nationwide Public Works');
-  const [activeCommunity, setActiveCommunity] = useState('Fix9ja Nigerian Civic Network');
-  const [triageSlaHours, setTriageSlaHours] = useState('24');
-  const [resolutionSlaDays, setResolutionSlaDays] = useState('7');
-  const [emergencyPhone, setEmergencyPhone] = useState('+234 1 800 9273');
-  const [smsAlertsEnabled, setSmsAlertsEnabled] = useState(true);
-  const [autoRouteEnabled, setAutoRouteEnabled] = useState(true);
-  const [sameAreaAlertEnabled, setSameAreaAlertEnabled] = useState(true);
-
   const [saveSuccess, setSaveSuccess] = useState('');
 
   useEffect(() => {
     if (user) {
-      setFullName(user.name || (user.role === 'ADMIN' ? 'Chief Operations Administrator' : 'Field Operations Officer'));
-      setPhone(user.phone || '+234 803 400 1200');
-      setCommunityZone(user.community || 'Ikoyi / Victoria Island Community');
+      setFullName(user.name || (isAdmin ? 'Platform Administrator' : 'Staff Member'));
+      setPhone(user.phone || '');
+      setCommunityZone(user.community || 'Nigeria');
       setBio(
         user.bio ||
-          (user.role === 'ADMIN'
-            ? 'Executive System Administrator overseeing platform governance, staff assignments, and community SLA compliance.'
-            : 'Field Operations Inspector responsible for pinpoint location assessment, road & drainage triage, and on-site repair verification.')
+          (isAdmin
+            ? 'Platform Administrator overseeing reports, staff assignments, and community updates.'
+            : 'Staff member reviewing resident reports, assigning work, and posting status updates.')
       );
       setAvatarPreview(user.avatar || '');
-      setActiveTab(user.role === 'ADMIN' ? 'system' : 'profile');
+      setActiveTab(isAdmin ? 'platform' : 'profile');
     }
 
     if (typeof window !== 'undefined') {
-      const savedSys = localStorage.getItem('wardsignal_system_settings');
-      if (savedSys) {
-        try {
-          const parsed = JSON.parse(savedSys);
-          if (parsed.lgaName) setLgaName(parsed.lgaName);
-          if (parsed.activeCommunity) setActiveCommunity(parsed.activeCommunity);
-          if (parsed.triageSlaHours) setTriageSlaHours(parsed.triageSlaHours);
-          if (parsed.resolutionSlaDays) setResolutionSlaDays(parsed.resolutionSlaDays);
-          if (parsed.emergencyPhone) setEmergencyPhone(parsed.emergencyPhone);
-          if (parsed.smsAlertsEnabled !== undefined) setSmsAlertsEnabled(parsed.smsAlertsEnabled);
-          if (parsed.autoRouteEnabled !== undefined) setAutoRouteEnabled(parsed.autoRouteEnabled);
-          if (parsed.sameAreaAlertEnabled !== undefined) setSameAreaAlertEnabled(parsed.sameAreaAlertEnabled);
-        } catch (e) {
-          // ignore
+      try {
+        const saved = localStorage.getItem(STORAGE_SETTINGS_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.platformName) setPlatformName(parsed.platformName);
+          if (parsed.platformDescription) setPlatformDescription(parsed.platformDescription);
+          if (parsed.supportContact) setSupportContact(parsed.supportContact);
+          if (parsed.defaultArea) setDefaultArea(parsed.defaultArea);
+          if (parsed.defaultPriority) setDefaultPriority(parsed.defaultPriority);
+          if (parsed.residentNotifications !== undefined)
+            setResidentNotifications(parsed.residentNotifications);
+          if (parsed.staffNotifications !== undefined)
+            setStaffNotifications(parsed.staffNotifications);
+          if (parsed.demoReviewHours) setDemoReviewHours(parsed.demoReviewHours);
+          if (parsed.demoResolutionDays) setDemoResolutionDays(parsed.demoResolutionDays);
         }
+
+        const savedAuth = localStorage.getItem(STORAGE_AUTHORITIES_KEY);
+        if (savedAuth) {
+          const parsedAuth = JSON.parse(savedAuth);
+          if (Array.isArray(parsedAuth) && parsedAuth.length > 0) {
+            setAuthorities(parsedAuth);
+          }
+        }
+      } catch {
+        // ignore storage parse errors
       }
     }
-  }, [user]);
+  }, [user, isAdmin]);
+
+  const showToast = (msg: string) => {
+    setSaveSuccess(msg);
+    setTimeout(() => setSaveSuccess(''), 4500);
+  };
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -81,9 +114,7 @@ export default function AgencySettingsPage() {
     const reader = new FileReader();
     reader.onload = (ev) => {
       const result = ev.target?.result as string;
-      if (result) {
-        setAvatarPreview(result);
-      }
+      if (result) setAvatarPreview(result);
     };
     reader.readAsDataURL(file);
   };
@@ -97,62 +128,81 @@ export default function AgencySettingsPage() {
         phone: phone.trim(),
         community: communityZone.trim(),
         bio: bio.trim(),
-        avatar: avatarPreview || undefined
+        avatar: avatarPreview || undefined,
       });
-      setSaveSuccess('Your personal profile, photo, and operational preferences have been saved to the database.');
-      setTimeout(() => setSaveSuccess(''), 4500);
+      showToast('Your profile and photo have been saved across the platform.');
     } finally {
       setSavingProfile(false);
     }
   };
 
-  const handleSaveSystemConfig = (e: React.FormEvent) => {
+  const handleSavePlatformSettings = (e: React.FormEvent) => {
     e.preventDefault();
     if (typeof window !== 'undefined') {
       localStorage.setItem(
-        'wardsignal_system_settings',
+        STORAGE_SETTINGS_KEY,
         JSON.stringify({
-          lgaName,
-          activeCommunity,
-          triageSlaHours,
-          resolutionSlaDays,
-          emergencyPhone,
-          smsAlertsEnabled,
-          autoRouteEnabled,
-          sameAreaAlertEnabled
+          platformName,
+          platformDescription,
+          supportContact,
+          defaultArea,
+          defaultPriority,
+          residentNotifications,
+          staffNotifications,
+          demoReviewHours,
+          demoResolutionDays,
         })
       );
     }
-    setSaveSuccess('System-wide municipal SLA, routing, and same-area notification settings saved.');
-    setTimeout(() => setSaveSuccess(''), 4500);
+    showToast('Platform settings saved successfully.');
+  };
+
+  const handleStartEditAuthority = (auth: GovernmentAuthority) => {
+    setEditingAuthId(auth.id);
+    setAuthPhone(auth.phone || '');
+    setAuthEmail(auth.email || '');
+    setAuthStatus(auth.verificationStatus);
+  };
+
+  const handleSaveAuthority = (id: string) => {
+    const updated = authorities.map((a) => {
+      if (a.id !== id) return a;
+      const isNowVerified = authStatus === 'VERIFIED' && (authPhone.trim() || authEmail.trim());
+      return {
+        ...a,
+        phone: authPhone.trim() || null,
+        email: authEmail.trim() || null,
+        verificationStatus: authStatus,
+        isDemo: !isNowVerified,
+        verifiedAt: isNowVerified ? new Date().toISOString() : null,
+      };
+    });
+    setAuthorities(updated);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_AUTHORITIES_KEY, JSON.stringify(updated));
+    }
+    setEditingAuthId(null);
+    showToast('Authority directory entry updated and synced with Contact & LGAs.');
   };
 
   return (
-    <AgencyLayout
-      title={
-        isAdmin
-          ? 'System & Administrator Settings — Fix9ja'
-          : 'Field Officer Profile & Shift Preferences — Fix9ja'
-      }
-    >
-      <div className="space-y-6 max-w-4xl mx-auto animate-fade-in">
+    <AgencyLayout title="Platform Settings — Fix9ja">
+      <div className="space-y-6 max-w-5xl mx-auto p-4 sm:p-6 lg:p-8">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
-          <div>
-            <div className="flex items-center space-x-2.5">
-              <span className="p-2 rounded-xl bg-emerald-50 text-[#008751]">
-                <Icon name="cog" className="w-5 h-5" />
-              </span>
-              <div>
-                <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                  {isAdmin ? 'System Configuration & Admin Profile' : 'Field Officer Profile & Shift Settings'}
-                </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {isAdmin
-                    ? 'Manage municipal SLA thresholds, same-area resident alerts, and your Administrator profile.'
-                    : 'Update your Field Officer identity, profile photo, assigned community zone, and on-duty shift preferences.'}
-                </p>
-              </div>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-[#EAF4EE] text-[#147A52] flex items-center justify-center shrink-0">
+              <Icon name="cog" className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[#24352D] tracking-tight">
+                Platform Settings
+              </h1>
+              <p className="text-xs text-[#66736D] mt-0.5">
+                {isAdmin
+                  ? 'Manage platform details, report workflow, connected LGA directory, and your profile.'
+                  : 'Update your staff name, profile photo, and contact details.'}
+              </p>
             </div>
           </div>
 
@@ -160,391 +210,428 @@ export default function AgencySettingsPage() {
         </div>
 
         {saveSuccess && (
-          <div className="p-4 rounded-xl bg-emerald-50 text-[#008751] border border-emerald-200 text-xs font-bold flex items-center justify-between shadow-sm animate-scale-in">
+          <div className="p-4 rounded-xl bg-[#EAF4EE] text-[#147A52] border border-[#147A52]/25 text-xs font-bold flex items-center justify-between">
             <div className="flex items-center space-x-2">
-              <Icon name="check-circle" className="w-4 h-4 shrink-0" />
+              <Icon name="checkCircle" className="w-4 h-4 shrink-0" />
               <span>{saveSuccess}</span>
             </div>
-            <button onClick={() => setSaveSuccess('')} className="text-slate-400 hover:text-slate-600">✕</button>
+            <button onClick={() => setSaveSuccess('')} className="text-[#147A52] font-bold px-2">
+              ✕
+            </button>
           </div>
         )}
 
-        {/* Role-Aware Tab Bar */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {/* Simple Tab Bar */}
+        <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-2xl border border-slate-200">
           {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('system')}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all ${
-                activeTab === 'system'
-                  ? 'bg-[#008751] text-white shadow-md shadow-[#008751]/20'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <Icon name="shield" className="w-4 h-4" />
-              <span>Platform & Municipal Rules (Admin Only)</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('platform')}
+                className={`h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors ${
+                  activeTab === 'platform'
+                    ? 'bg-[#147A52] text-white'
+                    : 'text-[#24352D] hover:bg-[#EAF4EE]'
+                }`}
+              >
+                <Icon name="cog" className="w-4 h-4" />
+                <span>Platform &amp; Workflow</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('authorities')}
+                className={`h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors ${
+                  activeTab === 'authorities'
+                    ? 'bg-[#147A52] text-white'
+                    : 'text-[#24352D] hover:bg-[#EAF4EE]'
+                }`}
+              >
+                <Icon name="landmark" className="w-4 h-4" />
+                <span>Contact &amp; LGA Directory</span>
+              </button>
+            </>
           )}
 
           <button
             type="button"
             onClick={() => setActiveTab('profile')}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all ${
+            className={`h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors ${
               activeTab === 'profile'
-                ? 'bg-[#008751] text-white shadow-md shadow-[#008751]/20'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                ? 'bg-[#147A52] text-white'
+                : 'text-[#24352D] hover:bg-[#EAF4EE]'
             }`}
           >
             <Icon name="user" className="w-4 h-4" />
-            <span>{isAdmin ? 'My Administrator Profile & Photo' : 'My Field Officer Profile & Shift Settings'}</span>
+            <span>My Profile &amp; Photo</span>
           </button>
         </div>
 
-        {/* TAB A: PERSONAL PROFILE & SHIFT PREFERENCES (Default for Staff, Tab 2 for Admin) */}
-        {activeTab === 'profile' && (
-          <form onSubmit={handleSaveProfile} className="space-y-6 animate-slide-up">
-            {/* Avatar & Officer Identity Card */}
-            <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl space-y-5">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div className="flex items-center space-x-4">
-                  <div className="relative">
-                    {avatarPreview ? (
-                      <img
-                        src={avatarPreview}
-                        alt={fullName}
-                        className="w-20 h-20 rounded-2xl object-cover border-2 border-[#008751] shadow-md"
-                      />
-                    ) : (
-                      <div className="w-20 h-20 rounded-2xl bg-[#008751] text-white font-black text-2xl flex items-center justify-center shadow-md">
-                        {(fullName || user?.email || 'O').charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="absolute -bottom-1.5 -right-1.5 p-1.5 rounded-full bg-slate-900 text-white hover:bg-[#008751] shadow-md transition-colors"
-                      title="Upload profile photo"
-                    >
-                      <Icon name="camera" className="w-3.5 h-3.5" />
-                    </button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAvatarUpload}
-                      className="hidden"
-                    />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-black text-slate-900">{fullName || user?.email}</h2>
-                    <p className="text-xs text-slate-500 font-mono">{user?.email}</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="px-3 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#008751] border border-emerald-200 text-[11px] font-bold transition-colors"
-                      >
-                        Upload New Photo
-                      </button>
-                      {avatarPreview && (
-                        <button
-                          type="button"
-                          onClick={() => setAvatarPreview('')}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 text-[11px] font-semibold transition-colors"
-                        >
-                          Remove Photo
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
+        {/* TAB 1: PLATFORM & WORKFLOW (Admin Only) */}
+        {activeTab === 'platform' && isAdmin && (
+          <form onSubmit={handleSavePlatformSettings} className="space-y-6">
+            {/* A. Platform Information */}
+            <Card className="p-6 bg-white border border-slate-200 rounded-2xl space-y-4">
+              <h2 className="text-sm font-bold text-[#24352D] border-b border-slate-100 pb-2">
+                A. Platform Information
+              </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <Input
-                  label="Officer / Administrator Full Name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  label="Platform Name"
+                  value={platformName}
+                  onChange={(e) => setPlatformName(e.target.value)}
                   required
                 />
-
                 <Input
-                  label="Official Dispatch Phone Number"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+234 803..."
+                  label="Support Contact Email"
+                  value={supportContact}
+                  onChange={(e) => setSupportContact(e.target.value)}
+                  required
                 />
-
                 <Input
-                  label="Assigned Community Sector / Jurisdiction"
-                  value={communityZone}
-                  onChange={(e) => setCommunityZone(e.target.value)}
-                  placeholder="e.g. Ikoyi / Victoria Island Community"
+                  label="Default Operating Area"
+                  value={defaultArea}
+                  onChange={(e) => setDefaultArea(e.target.value)}
                 />
+                <Input
+                  label="Platform Description"
+                  value={platformDescription}
+                  onChange={(e) => setPlatformDescription(e.target.value)}
+                />
+              </div>
+            </Card>
 
+            {/* B. Report Workflow */}
+            <Card className="p-6 bg-white border border-slate-200 rounded-2xl space-y-4">
+              <h2 className="text-sm font-bold text-[#24352D] border-b border-slate-100 pb-2">
+                B. Report Workflow
+              </h2>
+              <div className="space-y-3 text-xs">
                 <div>
+                  <div className="text-[11px] font-bold text-slate-700 mb-1.5">
+                    Available Report Statuses
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      'Submitted',
+                      'Under Review',
+                      'Needs Information',
+                      'Acknowledged',
+                      'Assigned',
+                      'In Progress',
+                      'Resolved',
+                      'Closed',
+                      'Rejected',
+                      'Reopened',
+                    ].map((st) => (
+                      <span
+                        key={st}
+                        className="px-2.5 py-1 rounded-lg bg-[#EAF4EE] text-[#147A52] border border-[#147A52]/20 font-semibold"
+                      >
+                        {st}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="max-w-xs">
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Account Role & Clearance (RBAC Enforced)
+                    Default Report Priority
                   </label>
-                  <input
-                    type="text"
-                    disabled
-                    value={`${user?.role || 'STAFF'} — ${isAdmin ? 'Full Executive Governance' : 'Field Operations & Pinpoint GIS'}`}
-                    className="w-full px-3 py-2 text-xs bg-slate-100 border border-slate-200 rounded-xl text-slate-500 font-mono font-bold cursor-not-allowed"
-                  />
+                  <select
+                    value={defaultPriority}
+                    onChange={(e) => setDefaultPriority(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-semibold"
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="CRITICAL">Critical</option>
+                  </select>
                 </div>
               </div>
-
-              <div className="text-xs">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Field Specialization & Operational Bio
-                </label>
-                <textarea
-                  rows={3}
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#008751]"
-                />
-              </div>
             </Card>
 
-            {/* Field Shift & GIS Map Preferences */}
-            <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl space-y-4">
-              <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider pb-2 border-b border-slate-100 flex items-center space-x-2">
-                <Icon name="map-pin" className="w-4 h-4 text-[#008751]" />
-                <span>Field Shift & Pinpoint GIS Map Preferences</span>
+            {/* C. Notifications */}
+            <Card className="p-6 bg-white border border-slate-200 rounded-2xl space-y-3 text-xs">
+              <h2 className="text-sm font-bold text-[#24352D] border-b border-slate-100 pb-2">
+                C. Notifications
               </h2>
-
-              <div className="space-y-3 text-xs">
-                <label className="flex items-center space-x-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-emerald-50/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={onDutyShift}
-                    onChange={(e) => setOnDutyShift(e.target.checked)}
-                    className="w-4 h-4 text-[#008751] rounded focus:ring-[#008751]"
-                  />
-                  <div>
-                    <span className="font-bold text-slate-900 block">
-                      Active On-Duty Field Status (Available for Task Assignment)
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Allows the Administrator to assign new pinpoint location incidents to your queue.
-                    </span>
-                  </div>
-                </label>
-
-                <label className="flex items-center space-x-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-emerald-50/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={autoZoomPinpoint}
-                    onChange={(e) => setAutoZoomPinpoint(e.target.checked)}
-                    className="w-4 h-4 text-[#008751] rounded focus:ring-[#008751]"
-                  />
-                  <div>
-                    <span className="font-bold text-slate-900 block">
-                      Smooth Auto-Zoom on Pinpoint GIS Map Selection
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Automatically flies the Leaflet map to exact street GPS coordinates when you click a report.
-                    </span>
-                  </div>
-                </label>
-
-                <label className="flex items-center space-x-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-emerald-50/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={broadcastWorkProgress}
-                    onChange={(e) => setBroadcastWorkProgress(e.target.checked)}
-                    className="w-4 h-4 text-[#008751] rounded focus:ring-[#008751]"
-                  />
-                  <div>
-                    <span className="font-bold text-slate-900 block">
-                      Broadcast Real-Time &ldquo;Work Has Begun&rdquo; Status to Area Residents
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      When you click &ldquo;Start Field Work&rdquo;, residents reporting in that same area immediately see that work is underway.
-                    </span>
-                  </div>
-                </label>
-              </div>
-            </Card>
-
-            {!isAdmin && (
-              <div className="p-4 rounded-2xl bg-slate-900 text-slate-200 text-xs flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <Icon name="lock" className="w-5 h-5 text-amber-400 shrink-0" />
-                  <span>
-                    System-wide SLA rules, department routing, and staff account creation are restricted to System Administrators (<strong>ADMIN</strong>).
+              <label className="flex items-center space-x-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={residentNotifications}
+                  onChange={(e) => setResidentNotifications(e.target.checked)}
+                  className="w-4 h-4 text-[#147A52] rounded"
+                />
+                <div>
+                  <span className="font-bold text-[#24352D] block">
+                    Resident Status Notifications
+                  </span>
+                  <span className="text-[11px] text-[#66736D]">
+                    Notify residents when staff review, assign, or resolve their report.
                   </span>
                 </div>
+              </label>
+
+              <label className="flex items-center space-x-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={staffNotifications}
+                  onChange={(e) => setStaffNotifications(e.target.checked)}
+                  className="w-4 h-4 text-[#147A52] rounded"
+                />
+                <div>
+                  <span className="font-bold text-[#24352D] block">Staff Notifications</span>
+                  <span className="text-[11px] text-[#66736D]">
+                    Notify staff when new reports arrive, work is assigned, or a resident reopens a report.
+                  </span>
+                </div>
+              </label>
+            </Card>
+
+            {/* D. Internal Demonstration Targets */}
+            <Card className="p-6 bg-white border border-slate-200 rounded-2xl space-y-4">
+              <div>
+                <h2 className="text-sm font-bold text-[#24352D]">
+                  D. Internal Demonstration Targets
+                </h2>
+                <p className="text-[11px] text-[#66736D] mt-0.5">
+                  Internal demonstration targets for staff workflow only — these are not official government SLAs or guaranteed repair times.
+                </p>
               </div>
-            )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Target First Review Time (Hours)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="168"
+                    value={demoReviewHours}
+                    onChange={(e) => setDemoReviewHours(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Target Follow-Up Window (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="60"
+                    value={demoResolutionDays}
+                    onChange={(e) => setDemoResolutionDays(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+            </Card>
 
             <div className="flex justify-end">
               <Button
                 type="submit"
                 size="md"
-                loading={savingProfile}
-                className="bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-md px-6"
+                className="bg-[#147A52] hover:bg-[#0f6141] text-white font-bold px-6"
               >
-                Save Officer Profile & Preferences →
+                Save Platform Settings →
               </Button>
             </div>
           </form>
         )}
 
-        {/* TAB B: SYSTEM-WIDE MUNICIPAL CONFIGURATION (Strictly Admin Only) */}
-        {activeTab === 'system' && isAdmin && (
-          <form onSubmit={handleSaveSystemConfig} className="space-y-6 animate-slide-up">
-            {/* Section 1: Jurisdiction & Identity */}
-            <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl space-y-4">
-              <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider pb-2 border-b border-slate-100 flex items-center space-x-2">
-                <Icon name="globe" className="w-4 h-4 text-[#008751]" />
-                <span>LGA & Community Jurisdiction Parameters (Admin Only)</span>
+        {/* TAB 2: CONNECTED CONTACT & LGA DIRECTORY (Admin Only) */}
+        {activeTab === 'authorities' && isAdmin && (
+          <Card className="p-6 bg-white border border-slate-200 rounded-2xl space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-bold text-[#24352D]">
+                Connected Contact &amp; LGA Authority Directory ({authorities.length})
               </h2>
+              <p className="text-xs text-[#66736D] mt-0.5">
+                Update verified contact details for public works authorities. Changes sync directly with the public Contact &amp; LGAs directory page.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {authorities.map((auth) => {
+                const isEditing = editingAuthId === auth.id;
+                return (
+                  <div
+                    key={auth.id}
+                    className="p-4 rounded-xl border border-slate-200 bg-[#F6F8F7] space-y-3 text-xs"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-[#24352D]">{auth.name}</div>
+                        <div className="text-[11px] text-[#66736D]">
+                          {auth.state} &bull; {auth.lga} &bull; {auth.type}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2.5 py-1 rounded-md bg-white border border-slate-300 text-[11px] font-semibold text-[#24352D]">
+                          {auth.isDemo ? 'Demo / Pilot Data' : 'Verified'} ({auth.verificationStatus})
+                        </span>
+                        {!isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditAuthority(auth)}
+                            className="h-8 px-3 rounded-lg bg-[#147A52] text-white font-bold text-[11px]"
+                          >
+                            Edit Contact
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isEditing && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200">
+                        <Input
+                          label="Verified Phone (Optional)"
+                          placeholder="Leave blank if unverified"
+                          value={authPhone}
+                          onChange={(e) => setAuthPhone(e.target.value)}
+                        />
+                        <Input
+                          label="Verified Email (Optional)"
+                          placeholder="Leave blank if unverified"
+                          value={authEmail}
+                          onChange={(e) => setAuthEmail(e.target.value)}
+                        />
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Verification Status
+                          </label>
+                          <select
+                            value={authStatus}
+                            onChange={(e) => setAuthStatus(e.target.value as VerificationStatus)}
+                            className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-semibold"
+                          >
+                            <option value="NOT_VERIFIED">Not Verified</option>
+                            <option value="REVIEW_DUE">Review Due</option>
+                            <option value="VERIFIED">Verified</option>
+                          </select>
+                        </div>
+                        <div className="sm:col-span-3 flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingAuthId(null)}
+                            className="h-8 px-3 rounded-lg bg-white border border-slate-300 text-[#24352D] font-bold"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveAuthority(auth.id)}
+                            className="h-8 px-4 rounded-lg bg-[#147A52] text-white font-bold"
+                          >
+                            Save Entry
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        )}
+
+        {/* TAB 3: PERSONAL PROFILE & PHOTO */}
+        {activeTab === 'profile' && (
+          <form onSubmit={handleSaveProfile} className="space-y-6">
+            <Card className="p-6 bg-white border border-slate-200 rounded-2xl space-y-5">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
+                <div className="relative">
+                  {avatarPreview ? (
+                    <img
+                      src={avatarPreview}
+                      alt={fullName}
+                      className="w-20 h-20 rounded-2xl object-cover border-2 border-[#147A52]"
+                    />
+                  ) : (
+                    <div className="w-20 h-20 rounded-2xl bg-[#147A52] text-white font-black text-2xl flex items-center justify-center">
+                      {(fullName || user?.email || 'S').charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                  />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-[#24352D]">
+                    {fullName || user?.email}
+                  </h2>
+                  <p className="text-xs text-[#66736D] font-mono">{user?.email}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg bg-[#EAF4EE] text-[#147A52] border border-[#147A52]/25 text-xs font-bold"
+                    >
+                      Upload Profile Photo
+                    </button>
+                    {avatarPreview && (
+                      <button
+                        type="button"
+                        onClick={() => setAvatarPreview('')}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold"
+                      >
+                        Remove Photo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <Input
-                  label="Local Government Area (LGA)"
-                  value={lgaName}
-                  onChange={(e) => setLgaName(e.target.value)}
+                  label="Full Name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                   required
                 />
-
                 <Input
-                  label="Primary Designated Community"
-                  value={activeCommunity}
-                  onChange={(e) => setActiveCommunity(e.target.value)}
-                  required
-                />
-              </div>
-            </Card>
-
-            {/* Section 2: SLA Response Targets */}
-            <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl space-y-4">
-              <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider pb-2 border-b border-slate-100 flex items-center space-x-2">
-                <Icon name="clock" className="w-4 h-4 text-[#008751]" />
-                <span>Service Level Agreement (SLA) Targets</span>
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Initial Triage SLA (Hours)
-                  </label>
-                  <input
-                    type="number"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#008751] font-mono font-bold"
-                    value={triageSlaHours}
-                    onChange={(e) => setTriageSlaHours(e.target.value)}
-                    min="1"
-                    max="72"
-                    required
-                  />
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Time allowed before an unassigned report is flagged as Overdue for Staff review.
-                  </span>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Target Resolution Time (Days)
-                  </label>
-                  <input
-                    type="number"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#008751] font-mono font-bold"
-                    value={resolutionSlaDays}
-                    onChange={(e) => setResolutionSlaDays(e.target.value)}
-                    min="1"
-                    max="30"
-                    required
-                  />
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Standard field engineering SLA for physical repair completion.
-                  </span>
-                </div>
-              </div>
-            </Card>
-
-            {/* Section 3: Same-Area Duplicate Detection & Automated Routing */}
-            <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl space-y-4">
-              <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider pb-2 border-b border-slate-100 flex items-center space-x-2">
-                <Icon name="bell" className="w-4 h-4 text-[#008751]" />
-                <span>Same-Area Resident Notification & Automated Routing</span>
-              </h2>
-
-              <div className="space-y-3 text-xs">
-                <label className="flex items-center space-x-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-emerald-50/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={sameAreaAlertEnabled}
-                    onChange={(e) => setSameAreaAlertEnabled(e.target.checked)}
-                    className="w-4 h-4 text-[#008751] rounded focus:ring-[#008751]"
-                  />
-                  <div>
-                    <span className="font-bold text-slate-800 block">
-                      Real-Time Same-Area Incident & Work Progress Alert for Residents
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Automatically notifies residents if an incident in their area was already reported and shows whether field work has begun.
-                    </span>
-                  </div>
-                </label>
-
-                <label className="flex items-center space-x-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-emerald-50/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={autoRouteEnabled}
-                    onChange={(e) => setAutoRouteEnabled(e.target.checked)}
-                    className="w-4 h-4 text-[#008751] rounded focus:ring-[#008751]"
-                  />
-                  <div>
-                    <span className="font-bold text-slate-800 block">
-                      Automatic Department Dispatch by Defect Category
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Immediately routes Road Pothole reports to Public Works and Drainage reports to Sanitation.
-                    </span>
-                  </div>
-                </label>
-
-                <label className="flex items-center space-x-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-emerald-50/40 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={smsAlertsEnabled}
-                    onChange={(e) => setSmsAlertsEnabled(e.target.checked)}
-                    className="w-4 h-4 text-[#008751] rounded focus:ring-[#008751]"
-                  />
-                  <div>
-                    <span className="font-bold text-slate-800 block">
-                      Citizen SMS & In-App Status Updates
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Sends automated notifications to reporting citizens whenever Staff updates the work status.
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="pt-2 text-xs">
-                <Input
-                  label="Community Works Emergency Hotline"
-                  value={emergencyPhone}
-                  onChange={(e) => setEmergencyPhone(e.target.value)}
+                  label="Phone Number"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                   placeholder="+234..."
                 />
+                <Input
+                  label="Assigned Operating Area"
+                  value={communityZone}
+                  onChange={(e) => setCommunityZone(e.target.value)}
+                />
+                <Input label="Account Role" value={user?.role || 'STAFF'} disabled />
+              </div>
+
+              <div className="text-xs">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Role Notes / Bio
+                </label>
+                <textarea
+                  rows={3}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#147A52]"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  size="md"
+                  loading={savingProfile}
+                  className="bg-[#147A52] hover:bg-[#0f6141] text-white font-bold px-6"
+                >
+                  Save Profile &amp; Photo →
+                </Button>
               </div>
             </Card>
-
-            <div className="flex justify-end space-x-3 pt-2">
-              <Button
-                type="submit"
-                size="md"
-                className="bg-[#008751] hover:bg-[#00663C] text-white font-bold shadow-md px-6"
-              >
-                Save System Configuration →
-              </Button>
-            </div>
           </form>
         )}
       </div>

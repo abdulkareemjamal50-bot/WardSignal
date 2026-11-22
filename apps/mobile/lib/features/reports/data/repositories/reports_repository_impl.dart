@@ -1,3 +1,5 @@
+import 'dart:io';
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/storage/cache_storage_service.dart';
 import '../../../../core/storage/offline_report_queue.dart';
 import '../../domain/repositories/reports_repository.dart';
@@ -122,8 +124,9 @@ class ReportsRepositoryImpl implements IReportsRepository {
       );
       return report;
     } catch (e) {
-      // If network failure, enqueue in offline queue
-      await _offlineQueue.enqueueReport({
+      // Only queue offline for genuine network/connectivity failures — never for 400/401/403/500 server rejections
+      if (e is NetworkFailure || e is SocketException) {
+        await _offlineQueue.enqueueReport({
         'title': title,
         'description': description,
         'categoryId': categoryId,
@@ -135,7 +138,8 @@ class ReportsRepositoryImpl implements IReportsRepository {
         'videoUrl': videoUrl,
         'audioUrl': audioUrl,
         'isLive': isLive,
-      });
+        });
+      }
       rethrow;
     }
   }

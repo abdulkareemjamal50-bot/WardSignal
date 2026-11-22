@@ -12,6 +12,9 @@ export default function ReportDetailPage() {
   const { id } = router.query;
   const [report, setReport] = useState<any | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [verifyComment, setVerifyComment] = useState('');
+  const [submittingVerify, setSubmittingVerify] = useState(false);
+  const [verifyDoneMsg, setVerifyDoneMsg] = useState('');
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
@@ -26,6 +29,28 @@ export default function ReportDetailPage() {
       })
       .finally(() => setLoading(false));
   }, [id]);
+
+  const handleVerifyFix = async (choice: 'YES' | 'NO') => {
+    if (!report) return;
+    setSubmittingVerify(true);
+    try {
+      const note =
+        choice === 'YES'
+          ? `[Verify Fix: YES] Resident confirmed this issue is fixed.${verifyComment.trim() ? ' Note: ' + verifyComment.trim() : ''}`
+          : `[Verify Fix: NO - Still Needs Attention] Resident reported this issue is not yet fixed.${verifyComment.trim() ? ' Note: ' + verifyComment.trim() : ''}`;
+      await api.reports.addComment(report.id, { content: note });
+      setVerifyDoneMsg(
+        choice === 'YES'
+          ? 'Thank you for confirming! Your verification has been recorded.'
+          : 'Thank you for letting us know. Staff have been notified to review this report again.'
+      );
+      setVerifyComment('');
+    } catch {
+      alert('Please sign in to submit verification feedback.');
+    } finally {
+      setSubmittingVerify(false);
+    }
+  };
 
   if (loading && !report && !error) {
     return (
@@ -124,6 +149,54 @@ export default function ReportDetailPage() {
 
           {/* Full Social Report Card (Video, Photos, Multi-Lang Audio, Comments, Share) */}
           <SocialReportCard report={report} />
+
+          {/* Verify the Fix (Shown when report is Resolved or Closed) */}
+          {isFixed && (
+            <Card className="p-5 bg-white border border-[#147A52]/30 rounded-3xl shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#24352D]">Is this issue fixed?</h3>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EAF4EE] text-[#147A52]">
+                  Resident Verification
+                </span>
+              </div>
+              <p className="text-xs text-[#66736D]">
+                Let Fix9ja staff know if the reported problem has actually been resolved in your community.
+              </p>
+              {verifyDoneMsg ? (
+                <div className="p-3 rounded-xl bg-[#EAF4EE] border border-[#147A52]/25 text-xs font-semibold text-[#147A52]">
+                  {verifyDoneMsg}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <textarea
+                    rows={2}
+                    placeholder="Optional comment or details..."
+                    value={verifyComment}
+                    onChange={(e) => setVerifyComment(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#147A52]"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={submittingVerify}
+                      onClick={() => handleVerifyFix('YES')}
+                      className="px-4 py-2 rounded-xl bg-[#147A52] hover:bg-[#0f6141] text-white text-xs font-bold transition-colors"
+                    >
+                      YES — Issue is Fixed
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submittingVerify}
+                      onClick={() => handleVerifyFix('NO')}
+                      className="px-4 py-2 rounded-xl bg-white hover:bg-[#EAF4EE] text-[#24352D] border border-slate-300 text-xs font-bold transition-colors"
+                    >
+                      NO — Still Needs Attention
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
 
           {/* Official Responses from Staff if any */}
           {Array.isArray(report.publicResponses) && report.publicResponses.length > 0 && (

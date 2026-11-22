@@ -7,10 +7,10 @@ const isLocalhost =
     window.location.hostname === '127.0.0.1' ||
     window.location.hostname === '0.0.0.0');
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (isBrowser && !isLocalhost
-    ? 'https://fix9ja.onrender.com'
+    ? 'https://fix9ja-mobile.onrender.com'
     : 'http://localhost:8000');
 
 export const apiClient = axios.create({

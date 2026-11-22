@@ -33,76 +33,76 @@ class DioClient {
       ),
     );
 
-    // Multi-candidate failover interceptor: automatically retries across candidates on connection timeout/failure
-    _dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) {
-          return handler.next(options);
-        },
-        onError: (DioException error, handler) async {
-          if (error.type == DioExceptionType.connectionError ||
-              error.type == DioExceptionType.connectionTimeout) {
-            final isRetried = error.requestOptions.extra['kNetworkRetried'] == true;
-            if (!isRetried) {
-              final candidates = AppConfig.candidateUrls;
-              for (final candidate in candidates) {
-                if (candidate == AppConfig.activeBaseUrl) continue;
-                try {
-                  final probeDio = Dio(
-                    BaseOptions(
-                      connectTimeout: const Duration(milliseconds: 2000),
-                      receiveTimeout: const Duration(milliseconds: 2000),
-                    ),
-                  );
-                  final probeRes = await probeDio.get('$candidate/api/reports/');
-                  if (probeRes.statusCode == 200 ||
-                      probeRes.statusCode == 401 ||
-                      probeRes.statusCode == 404) {
-                    AppConfig.activeBaseUrl = candidate;
-                    _dio.options.baseUrl = candidate;
-                    final path = error.requestOptions.path;
-                    final retryUrl = path.startsWith('http') ? path : '$candidate$path';
-                    final retryOptions = Options(
-                      method: error.requestOptions.method,
-                      headers: error.requestOptions.headers,
-                      responseType: error.requestOptions.responseType,
-                      contentType: error.requestOptions.contentType,
-                      extra: {
-                        ...error.requestOptions.extra,
-                        'kNetworkRetried': true,
-                      },
+    // Development-only LAN failover interceptor; production always targets Render
+    if (!AppConfig.isProduction) {
+      _dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.next(options),
+          onError: (DioException error, handler) async {
+            if (error.type == DioExceptionType.connectionError ||
+                error.type == DioExceptionType.connectionTimeout) {
+              final isRetried = error.requestOptions.extra['kNetworkRetried'] == true;
+              if (!isRetried) {
+                for (final candidate in AppConfig.candidateUrls) {
+                  if (candidate == AppConfig.activeBaseUrl) continue;
+                  try {
+                    final probeDio = Dio(
+                      BaseOptions(
+                        connectTimeout: const Duration(milliseconds: 2000),
+                        receiveTimeout: const Duration(milliseconds: 2000),
+                      ),
                     );
+                    final probeRes = await probeDio.get('$candidate/api/health/');
+                    if (probeRes.statusCode == 200) {
+                      AppConfig.activeBaseUrl = candidate;
+                      _dio.options.baseUrl = candidate;
+                      final path = error.requestOptions.path;
+                      final retryUrl = path.startsWith('http') ? path : '$candidate$path';
+                      final retryOptions = Options(
+                        method: error.requestOptions.method,
+                        headers: error.requestOptions.headers,
+                        responseType: error.requestOptions.responseType,
+                        contentType: error.requestOptions.contentType,
+                        extra: {
+                          ...error.requestOptions.extra,
+                          'kNetworkRetried': true,
+                        },
+                      );
 
-                    final response = await _dio.request(
-                      retryUrl,
-                      data: error.requestOptions.data,
-                      queryParameters: error.requestOptions.queryParameters,
-                      options: retryOptions,
-                    );
-                    return handler.resolve(response);
+                      final response = await _dio.request(
+                        retryUrl,
+                        data: error.requestOptions.data,
+                        queryParameters: error.requestOptions.queryParameters,
+                        options: retryOptions,
+                      );
+                      return handler.resolve(response);
+                    }
+                  } catch (_) {
+                    // candidate unreachable, continue checking next
                   }
-                } catch (_) {
-                  // candidate unreachable, continue checking next
                 }
               }
             }
-          }
-          return handler.next(error);
-        },
-      ),
-    );
+            return handler.next(error);
+          },
+        ),
+      );
+    }
   }
 
   Dio get dio => _dio;
 
   AppFailure handleDioError(dynamic error) {
+    if (error is AppFailure) {
+      return error;
+    }
     if (error is DioException) {
       switch (error.type) {
         case DioExceptionType.connectionTimeout:
         case DioExceptionType.sendTimeout:
         case DioExceptionType.receiveTimeout:
         case DioExceptionType.connectionError:
-          return const NetworkFailure('Unable to connect to Fix9ja server. Please verify your connection.');
+          return const NetworkFailure('Unable to connect to Fix9ja server. Please verify your internet connection.');
         case DioExceptionType.badResponse:
           final statusCode = error.response?.statusCode;
           final responseData = error.response?.data;
@@ -111,7 +111,7 @@ class DioClient {
               : null;
 
           if (statusCode == 401) {
-            return AuthFailure(serverMsg ?? 'Incorrect email or password. Please verify your credentials.');
+            return AuthFailure(serverMsg ?? 'Session expired or invalid credentials. Please sign in again.');
           }
 
           if (statusCode == 403) {
@@ -122,7 +122,7 @@ class DioClient {
             return ValidationFailure(serverMsg ?? 'An account or record with these details already exists.');
           }
 
-          if (statusCode == 400) {
+          if (statusCode == 400 || statusCode == 422) {
             return ValidationFailure(
               serverMsg ?? 'Please check your input and try again.',
               fieldErrors: responseData is Map<String, dynamic> ? responseData : null,
@@ -141,6 +141,9 @@ class DioClient {
         case DioExceptionType.cancel:
           return const ServerFailure('Request was cancelled.');
         default:
+          if (error.error is SocketException) {
+            return const NetworkFailure('No internet connection.');
+          }
           return NetworkFailure(error.message ?? 'Unexpected network error occurred.');
       }
     } else if (error is SocketException) {

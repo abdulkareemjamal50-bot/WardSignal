@@ -31,6 +31,9 @@ export default function StaffReportWorkspacePage() {
   const [submittingResponse, setSubmittingResponse] = useState<boolean>(false);
 
   const [feedbackMsg, setFeedbackMsg] = useState<string>('');
+  const [duplicateState, setDuplicateState] = useState<'NOT_DUPLICATE' | 'POSSIBLE_DUPLICATE' | 'DUPLICATE'>('NOT_DUPLICATE');
+  const [mainReportId, setMainReportId] = useState<string>('');
+  const [savingDuplicate, setSavingDuplicate] = useState<boolean>(false);
 
   const loadData = async (reportId: string) => {
     try {
@@ -64,6 +67,10 @@ export default function StaffReportWorkspacePage() {
   const handleStatusUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id || !newStatus) return;
+    if ((newStatus === 'REJECTED' || newStatus === 'CLOSED') &&
+        !window.confirm(`Are you sure you want to mark this report as ${newStatus}?`)) {
+      return;
+    }
     setUpdatingStatus(true);
     setFeedbackMsg('');
 
@@ -96,6 +103,27 @@ export default function StaffReportWorkspacePage() {
       alert('Failed to update work assignment');
     } finally {
       setUpdatingDept(false);
+    }
+  };
+
+  const handleSaveDuplicateMarker = async () => {
+    if (!id) return;
+    setSavingDuplicate(true);
+    try {
+      const label =
+        duplicateState === 'DUPLICATE'
+          ? `Marked as DUPLICATE${mainReportId.trim() ? ` of report #${mainReportId.trim()}` : ''}`
+          : duplicateState === 'POSSIBLE_DUPLICATE'
+          ? `Marked as POSSIBLE DUPLICATE${mainReportId.trim() ? ` (related to #${mainReportId.trim()})` : ''}`
+          : 'Marked as NOT A DUPLICATE';
+      await api.reports.addInternalNote(id as string, label);
+      setFeedbackMsg('Duplicate status recorded in internal notes (report preserved).');
+      const notesData = await api.reports.getInternalNotes(id as string);
+      setInternalNotes(notesData.notes || []);
+    } catch {
+      alert('Could not save duplicate marker');
+    } finally {
+      setSavingDuplicate(false);
     }
   };
 
@@ -382,11 +410,49 @@ export default function StaffReportWorkspacePage() {
               </div>
             </Card>
 
+            {/* Duplicate Report Marker (Never deletes duplicate reports) */}
+            <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl space-y-3">
+              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Duplicate Report Check
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Link duplicate submissions to the main report without deleting them.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <select
+                  value={duplicateState}
+                  onChange={(e) => setDuplicateState(e.target.value as any)}
+                  className="px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold"
+                >
+                  <option value="NOT_DUPLICATE">Not a duplicate</option>
+                  <option value="POSSIBLE_DUPLICATE">Possible duplicate</option>
+                  <option value="DUPLICATE">Duplicate (link to main report)</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Main Report ID (optional)"
+                  value={mainReportId}
+                  onChange={(e) => setMainReportId(e.target.value)}
+                  className="px-3 py-2 bg-white border border-slate-300 rounded-xl"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={savingDuplicate}
+                onClick={handleSaveDuplicateMarker}
+                className="text-xs font-bold"
+              >
+                Save Duplicate Status
+              </Button>
+            </Card>
+
             {/* Public Broadcast Statement */}
             <Card className="p-6 bg-white border-l-4 border-l-[#008751] border border-slate-200/80 shadow-sm rounded-2xl">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-1 flex items-center">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#008751] mr-2"></span>
-                Send Public Update to Residents
+                Public Response (Visible to Residents)
               </h2>
               <p className="text-[11px] text-slate-500 mb-4">
                 This message will show on the report card in the Community Feed.
@@ -420,7 +486,7 @@ export default function StaffReportWorkspacePage() {
               <div className="flex justify-between items-center mb-2">
                 <h2 className="text-xs font-bold text-amber-900 uppercase tracking-wider flex items-center">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500 mr-2"></span>
-                  Staff Internal Notes
+                  Internal Staff Notes (Staff Only — Residents Cannot See)
                 </h2>
                 <span className="text-[10px] uppercase font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
                   Staff Only

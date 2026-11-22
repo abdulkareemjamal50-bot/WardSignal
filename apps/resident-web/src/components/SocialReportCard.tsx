@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { api } from '../api/client';
+import { api, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon, IconName } from './Icon';
 import { InstagramLiveModal } from './InstagramLiveModal';
@@ -570,8 +570,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       {report.videoUrl ? (
         <div className="relative bg-slate-950 w-full group">
           <video
-            src={report.videoUrl.startsWith('/media/') ? `http://localhost:8000${report.videoUrl}` : report.videoUrl}
-            poster={imageUrls[0]?.startsWith('/media/') ? `http://localhost:8000${imageUrls[0]}` : imageUrls[0]}
+            src={report.videoUrl.startsWith('/media/') ? `${API_BASE_URL}${report.videoUrl}` : report.videoUrl}
+            poster={imageUrls[0]?.startsWith('/media/') ? `${API_BASE_URL}${imageUrls[0]}` : imageUrls[0]}
             controls
             playsInline
             preload="metadata"
