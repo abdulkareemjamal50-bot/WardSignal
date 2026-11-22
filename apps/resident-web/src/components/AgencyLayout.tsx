@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { Icon, IconName } from './Icon';
 import { api } from '../api/client';
 
@@ -19,6 +20,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
 }) => {
   const router = useRouter();
   const { user, logout, isLoading } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [liveAlerts, setLiveAlerts] = useState<any[]>([]);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
@@ -284,6 +286,19 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
 
         {/* Bottom Quick Switch & Sign Out */}
         <div className="p-3.5 border-t border-[#0D4D3A] bg-[#041F17]/60 text-xs space-y-1.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-100 bg-white/10 hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center space-x-2">
+              <Icon name={isDark ? 'sun' : 'moon'} className="w-4 h-4 text-amber-300" />
+              <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+            </div>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15">
+              {isDark ? 'ON' : 'OFF'}
+            </span>
+          </button>
           <Link
             href="/"
             className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-200 bg-white/10 hover:bg-white/15 border border-white/15 transition-colors"
@@ -320,12 +335,22 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
             {isAdmin ? 'ADMIN' : 'STAFF'}
           </span>
         </Link>
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="p-2 rounded-xl bg-white/10 text-white border border-white/15"
-        >
-          <Icon name={sidebarOpen ? 'x' : 'layers'} className="w-4 h-4" />
-        </button>
+        <div className="flex items-center space-x-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="p-2 rounded-xl bg-white/10 text-amber-300 border border-white/15"
+          >
+            <Icon name={isDark ? 'sun' : 'moon'} className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="p-2 rounded-xl bg-white/10 text-white border border-white/15"
+          >
+            <Icon name={sidebarOpen ? 'x' : 'layers'} className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Mobile Sidebar Dropdown */}

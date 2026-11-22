@@ -2,6 +2,7 @@ import React from 'react';
 import '../styles/globals.css';
 import type { AppProps } from 'next/app';
 import { AuthProvider } from '../context/AuthContext';
+import { ThemeProvider } from '../context/ThemeContext';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -60,9 +61,11 @@ class AppErrorBoundary extends React.Component<
 export default function MyApp({ Component, pageProps }: AppProps) {
   return (
     <AppErrorBoundary>
-      <AuthProvider>
-        <Component {...pageProps} />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <Component {...pageProps} />
+        </AuthProvider>
+      </ThemeProvider>
     </AppErrorBoundary>
   );
 }

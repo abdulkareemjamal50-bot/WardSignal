@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { Icon, IconName } from './Icon';
 
 export const Navbar: React.FC = () => {
   const { user, logout, isStaffOrAdmin, isAdmin } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -62,7 +64,16 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* 3. Right: Spacious Action Controls */}
-          <div className="hidden md:flex items-center space-x-4 shrink-0">
+          <div className="hidden md:flex items-center space-x-3 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2.5 rounded-full border border-slate-200 text-slate-600 hover:text-[#008751] hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <Icon name={isDark ? 'sun' : 'moon'} className="w-4 h-4" />
+            </button>
 
             <Link
               href="/report/new"
@@ -123,7 +134,16 @@ export const Navbar: React.FC = () => {
           </div>
 
           {/* Mobile Actions & Menu Trigger */}
-          <div className="md:hidden flex items-center space-x-3">
+          <div className="md:hidden flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 rounded-full border border-slate-200 text-slate-600 hover:text-[#008751]"
+            >
+              <Icon name={isDark ? 'sun' : 'moon'} className="w-4 h-4" />
+            </button>
             <Link
               href="/report/new"
               className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-full bg-[#008751] text-white text-xs font-semibold"
