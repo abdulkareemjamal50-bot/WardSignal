@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../../components/Layout';
@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 
 export default function SignInPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { user, isLoading, login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -16,24 +16,31 @@ export default function SignInPage() {
   const [roleDetectedMsg, setRoleDetectedMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleRoleBasedRedirect = (user: any, token: string) => {
-    const redirectParam = (router.query.redirect as string);
-    if (['ADMIN', 'SUPERADMIN'].includes(user.role)) {
+  const handleRoleBasedRedirect = (loggedInUser: any) => {
+    const redirectParam = router.query.redirect as string;
+    if (['ADMIN', 'SUPERADMIN'].includes(loggedInUser.role)) {
       setRoleDetectedMsg('Welcome back! Opening Admin Command Center...');
-      router.push(redirectParam || '/agency/admin');
+      router.replace(redirectParam || '/agency/admin');
       return;
     }
-    if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role)) {
+    if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(loggedInUser.role)) {
       setRoleDetectedMsg('Welcome back! Opening Field Staff Workspace...');
-      router.push(redirectParam || '/agency/dashboard');
+      router.replace(redirectParam || '/staff/dashboard');
       return;
     }
     setRoleDetectedMsg('Welcome back! Opening Community Dashboard...');
-    router.push(redirectParam || '/resident/dashboard');
+    router.replace(redirectParam || '/resident/dashboard');
   };
+
+  useEffect(() => {
+    if (!isLoading && user && !loading && !error) {
+      handleRoleBasedRedirect(user);
+    }
+  }, [isLoading, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
     setRoleDetectedMsg('');
 
@@ -44,10 +51,15 @@ export default function SignInPage() {
 
     setLoading(true);
     try {
-      const { user, token } = await login(email.trim(), password);
-      handleRoleBasedRedirect(user, token);
+      const { user: loggedInUser } = await login(email.trim(), password);
+      setError('');
+      handleRoleBasedRedirect(loggedInUser);
     } catch (err: any) {
-      const msg = err.response?.data?.error || 'Incorrect email or password. Please try again.';
+      const msg =
+        err.response?.data?.error ||
+        (!err.response
+          ? 'Unable to connect to the Fix9ja server right now. Please wait a moment and try again.'
+          : 'Sign-in failed. Please check your details and try again.');
       setError(msg);
       setLoading(false);
     }

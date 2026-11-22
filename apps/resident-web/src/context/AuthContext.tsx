@@ -17,8 +17,6 @@ export interface User {
   createdAt?: string;
 }
 
-export type AuthPortal = 'RESIDENT' | 'STAFF' | 'ADMIN';
-
 interface AuthContextType {
   user: User | null;
   token: string | null;
@@ -27,7 +25,7 @@ interface AuthContextType {
   isAdmin: boolean;
   isResident: boolean;
   isStaffOrAdmin: boolean;
-  login: (email: string, pass: string, portal?: AuthPortal) => Promise<{ user: User; token: string }>;
+  login: (email: string, pass: string) => Promise<{ user: User; token: string }>;
   register: (
     email: string,
     pass: string,
@@ -35,56 +33,7 @@ interface AuthContextType {
     extra?: { avatar?: string; phone?: string; community?: string; bio?: string }
   ) => Promise<void>;
   updateUser: (data: Partial<User>) => Promise<void>;
-  logout: (portal?: AuthPortal | unknown) => void;
-}
-
-const STORAGE_KEYS: Record<AuthPortal, { token: string; user: string }> = {
-  RESIDENT: { token: 'wardsignal_token', user: 'wardsignal_user' },
-  STAFF: { token: 'fix9ja_staff_token', user: 'fix9ja_staff_user' },
-  ADMIN: { token: 'fix9ja_admin_token', user: 'fix9ja_admin_user' }
-};
-
-function detectPortalFromPath(pathname?: string): AuthPortal {
-  const path = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
-  if (path.startsWith('/admin') || path.startsWith('/agency/admin')) return 'ADMIN';
-  if (path.startsWith('/staff')) return 'STAFF';
-  if (path.startsWith('/agency')) {
-    if (typeof window !== 'undefined') {
-      if (localStorage.getItem(STORAGE_KEYS.ADMIN.token)) return 'ADMIN';
-      if (localStorage.getItem(STORAGE_KEYS.STAFF.token)) return 'STAFF';
-    }
-    return 'STAFF';
-  }
-  return 'RESIDENT';
-}
-
-function readScopedSession(portal: AuthPortal): { token: string | null; user: User | null; activePortal: AuthPortal } {
-  if (typeof window === 'undefined') return { token: null, user: null, activePortal: portal };
-  const tryOrder: AuthPortal[] =
-    portal === 'ADMIN'
-      ? ['ADMIN', 'RESIDENT']
-      : portal === 'STAFF'
-      ? ['STAFF', 'RESIDENT']
-      : ['RESIDENT', 'STAFF', 'ADMIN'];
-
-  for (const scope of tryOrder) {
-    const keys = STORAGE_KEYS[scope];
-    const t = localStorage.getItem(keys.token);
-    const u = localStorage.getItem(keys.user);
-    if (t && u) {
-      try {
-        const parsed: User = JSON.parse(u);
-        if (scope === 'RESIDENT' && portal === 'ADMIN' && !['ADMIN', 'SUPERADMIN'].includes(parsed.role)) {
-          continue;
-        }
-        if (scope === 'RESIDENT' && portal === 'STAFF' && !['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN'].includes(parsed.role)) {
-          continue;
-        }
-        return { token: t, user: parsed, activePortal: scope };
-      } catch {}
-    }
-  }
-  return { token: null, user: null, activePortal: portal };
+  logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -142,14 +91,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    const portal = detectPortalFromPath();
-    const { token: savedToken, user: parsed, activePortal } = readScopedSession(portal);
+    const savedToken =
+      localStorage.getItem('wardsignal_token') ||
+      localStorage.getItem('wardsignal_staff_token');
+    const savedUser =
+      localStorage.getItem('wardsignal_user') ||
+      localStorage.getItem('wardsignal_staff_user');
 
-    if (savedToken && parsed) {
+    if (savedToken && savedUser) {
       try {
+        setToken(savedToken);
+        const parsed: User = JSON.parse(savedUser);
         const cachedAvatar = getPersistentAvatar(parsed);
         if (cachedAvatar) parsed.avatar = cachedAvatar;
-        setToken(savedToken);
         setUser(parsed);
 
         api.auth
@@ -171,9 +125,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               };
               savePersistentAvatar(merged);
               setUser(merged);
-              const keys = STORAGE_KEYS[activePortal];
-              localStorage.setItem(keys.token, savedToken);
-              localStorage.setItem(keys.user, JSON.stringify(merged));
+              localStorage.setItem('wardsignal_token', savedToken);
+              localStorage.setItem('wardsignal_user', JSON.stringify(merged));
 
               // If server lost or lacked avatar while local storage had it, sync it back to DB
               if (!res.user.avatar && bestAvatar) {
@@ -183,7 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           })
           .catch((err) => {
             if (err?.response?.status === 401) {
-              logout(activePortal);
+              logout();
             }
           })
           .finally(() => setIsLoading(false));
@@ -195,26 +148,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const login = async (email: string, pass: string, portal?: AuthPortal) => {
+  const login = async (email: string, pass: string) => {
     const data = await api.auth.login({ email, password: pass });
     const incomingUser: User = data.user;
     const bestAvatar = incomingUser.avatar || getPersistentAvatar(incomingUser);
     if (bestAvatar) incomingUser.avatar = bestAvatar;
     savePersistentAvatar(incomingUser);
 
-    const targetPortal: AuthPortal =
-      portal ||
-      (['ADMIN', 'SUPERADMIN'].includes(incomingUser.role)
-        ? 'ADMIN'
-        : ['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(incomingUser.role)
-        ? 'STAFF'
-        : 'RESIDENT');
-
-    const keys = STORAGE_KEYS[targetPortal];
     setToken(data.token);
     setUser(incomingUser);
-    localStorage.setItem(keys.token, data.token);
-    localStorage.setItem(keys.user, JSON.stringify(incomingUser));
+    localStorage.setItem('wardsignal_token', data.token);
+    localStorage.setItem('wardsignal_user', JSON.stringify(incomingUser));
+    localStorage.setItem('wardsignal_staff_token', data.token);
+    localStorage.setItem('wardsignal_staff_user', JSON.stringify(incomingUser));
 
     if (!data.user.avatar && bestAvatar) {
       api.auth.updateProfile({ avatar: bestAvatar }).catch(() => {});
@@ -281,20 +227,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const logout = (portal?: AuthPortal | unknown) => {
-    const targetPortal: AuthPortal =
-      typeof portal === 'string' && (portal === 'RESIDENT' || portal === 'STAFF' || portal === 'ADMIN')
-        ? portal
-        : detectPortalFromPath();
-    const keys = STORAGE_KEYS[targetPortal];
-    localStorage.removeItem(keys.token);
-    localStorage.removeItem(keys.user);
-    if (targetPortal === 'STAFF') {
-      localStorage.removeItem('wardsignal_staff_token');
-      localStorage.removeItem('wardsignal_staff_user');
-    }
+  const logout = () => {
     setToken(null);
     setUser(null);
+    localStorage.removeItem('wardsignal_token');
+    localStorage.removeItem('wardsignal_user');
+    localStorage.removeItem('wardsignal_staff_token');
+    localStorage.removeItem('wardsignal_staff_user');
   };
 
   const isStaff = user ? ['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role) : false;
