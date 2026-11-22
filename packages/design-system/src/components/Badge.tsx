@@ -10,7 +10,9 @@ export const Badge: React.FC<BadgeProps> = ({ status = 'SUBMITTED', children, cl
   const norm = status.toUpperCase();
 
   const styles: Record<string, string> = {
-    SUBMITTED: 'bg-blue-50 text-blue-700 border-blue-200',
+    SUBMITTED: 'bg-emerald-50 text-[#147A52] border-emerald-200',
+    UNDER_REVIEW: 'bg-emerald-50 text-[#147A52] border-emerald-200',
+    REOPENED: 'bg-amber-50 text-amber-800 border-amber-200',
     ACKNOWLEDGED: 'bg-purple-50 text-purple-700 border-purple-200',
     INFO_REQUESTED: 'bg-amber-50 text-amber-700 border-amber-200',
     ASSIGNED: 'bg-indigo-50 text-indigo-700 border-indigo-200',

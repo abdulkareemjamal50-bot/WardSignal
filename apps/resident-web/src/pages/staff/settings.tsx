@@ -89,7 +89,7 @@ export default function PlatformSettingsPage() {
         const savedAuth = localStorage.getItem(STORAGE_AUTHORITIES_KEY);
         if (savedAuth) {
           const parsedAuth = JSON.parse(savedAuth);
-          if (Array.isArray(parsedAuth) && parsedAuth.length > 0) {
+          if (Array.isArray(parsedAuth) && parsedAuth.length > 0 && parsedAuth.every((x: any) => x && x.id && x.name)) {
             setAuthorities(parsedAuth);
           }
         }

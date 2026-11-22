@@ -79,6 +79,12 @@ class Fix9jaStatusBadge extends StatelessWidget {
         dotColor = const Color(0xFFEF4444);
         label = 'Rejected';
         break;
+      case 'REOPENED':
+        bg = const Color(0xFFFFEDD5);
+        fg = const Color(0xFFC2410C);
+        dotColor = const Color(0xFFF97316);
+        label = 'Reopened';
+        break;
       default:
         bg = AppColors.primarySoft;
         fg = AppColors.primary;

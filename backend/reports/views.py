@@ -837,48 +837,101 @@ class ReportStatusUpdateView(APIView):
 
     def patch(self, request, id):
         new_status = request.data.get('status')
+        new_severity = request.data.get('severity')
         note = request.data.get('note')
-
-        valid_statuses = [c[0] for c in Report.STATUS_CHOICES]
-        if not new_status or new_status not in valid_statuses:
-            return Response({'error': f"Invalid status. Valid values: {', '.join(valid_statuses)}"}, status=status.HTTP_400_BAD_REQUEST)
 
         report = Report.objects.filter(id=id).first()
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        report.status = new_status
+        valid_statuses = [c[0] for c in Report.STATUS_CHOICES]
+        valid_severities = [c[0] for c in Report.SEVERITY_CHOICES]
+
+        if new_status and new_status not in valid_statuses:
+            return Response({'error': f"Invalid status. Valid values: {', '.join(valid_statuses)}"}, status=status.HTTP_400_BAD_REQUEST)
+        if new_severity and new_severity not in valid_severities:
+            return Response({'error': f"Invalid priority. Valid values: {', '.join(valid_severities)}"}, status=status.HTTP_400_BAD_REQUEST)
+        if not new_status and not new_severity:
+            return Response({'error': 'Provide status or severity to update.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if new_status:
+            report.status = new_status
+        if new_severity:
+            report.severity = new_severity
         report.save()
 
-        ReportStatusHistory.objects.create(
-            report=report,
-            status=new_status,
-            changed_by=request.user,
-            note=note.strip() if note else None
-        )
-
-        log_audit_event(request.user.id, 'STATUS_UPDATED', str(report.id), {'newStatus': new_status, 'note': note})
-
-        # Notify reporter of status update
-        notify_users(
-            [report.reporter],
-            'STATUS_UPDATE',
-            f"Status Update: {new_status.replace('_', ' ').title()}",
-            f"Your report '{report.title}' was updated to {new_status.replace('_', ' ').title()}.{f' Note: {note}' if note else ''}",
-            report=report,
-            actor=request.user
-        )
+        if new_status:
+            ReportStatusHistory.objects.create(
+                report=report,
+                status=new_status,
+                changed_by=request.user,
+                note=note.strip() if note else None
+            )
+            log_audit_event(request.user.id, 'STATUS_UPDATED', str(report.id), {'newStatus': new_status, 'note': note})
+            notify_users(
+                [report.reporter],
+                'STATUS_UPDATE',
+                f"Status Update: {new_status.replace('_', ' ').title()}",
+                f"Your report '{report.title}' was updated to {new_status.replace('_', ' ').title()}.{f' Note: {note}' if note else ''}",
+                report=report,
+                actor=request.user
+            )
+        elif new_severity:
+            log_audit_event(request.user.id, 'PRIORITY_UPDATED', str(report.id), {'newPriority': new_severity})
 
         return Response({
-            'message': 'Status updated successfully',
+            'message': 'Report updated successfully',
             'report': serialize_report(report, is_detail=True, request=request)
         })
 
-    def put(self, request, id):
-        return self.patch(request, id)
+
+class ReportVerifyFixView(APIView):
+    permission_classes = [IsAuthenticatedCustom]
 
     def post(self, request, id):
-        return self.patch(request, id)
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        is_fixed = bool(request.data.get('fixed'))
+        note = (request.data.get('note') or '').strip()
+
+        if is_fixed:
+            ReportStatusHistory.objects.create(
+                report=report,
+                status=report.status,
+                changed_by=request.user,
+                note=f"Resident confirmed issue is fixed.{f' {note}' if note else ''}"
+            )
+            log_audit_event(request.user.id, 'FIX_VERIFIED_YES', str(report.id), {'note': note})
+            return Response({
+                'message': 'Thank you for confirming the issue is fixed.',
+                'report': serialize_report(report, is_detail=True, request=request)
+            })
+        else:
+            report.status = 'REOPENED'
+            report.save()
+            ReportStatusHistory.objects.create(
+                report=report,
+                status='REOPENED',
+                changed_by=request.user,
+                note=f"Resident reported issue still needs attention.{f' {note}' if note else ''}"
+            )
+            log_audit_event(request.user.id, 'REPORT_REOPENED', str(report.id), {'note': note})
+            staff_users = list(User.objects.filter(role__in=['STAFF', 'SUPERVISOR', 'ADMIN', 'SUPERADMIN']))
+            notify_users(
+                staff_users,
+                'REPORT_REOPENED',
+                'Report Reopened by Resident',
+                f"'{report.title}' was reopened because the resident reported it still needs attention.",
+                report=report,
+                actor=request.user
+            )
+            return Response({
+                'message': 'Report has been reopened for staff review.',
+                'report': serialize_report(report, is_detail=True, request=request)
+            })
+
 
 class ReportAssignView(APIView):
     permission_classes = [IsStaffOrAdmin]

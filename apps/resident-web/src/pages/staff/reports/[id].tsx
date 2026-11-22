@@ -16,6 +16,7 @@ export default function StaffReportWorkspacePage() {
 
   // Action states
   const [newStatus, setNewStatus] = useState<string>('');
+  const [newPriority, setNewPriority] = useState<string>('MEDIUM');
   const [statusNote, setStatusNote] = useState<string>('');
   const [updatingStatus, setUpdatingStatus] = useState<boolean>(false);
 
@@ -46,6 +47,7 @@ export default function StaffReportWorkspacePage() {
 
       setReport(repData.report);
       setNewStatus(repData.report.status);
+      setNewPriority(repData.report.severity || 'MEDIUM');
       setSelectedDept(repData.report.departmentId || '');
       setSelectedStaff(repData.report.assignedStaffId || '');
       setDepartments(deptData.departments || []);
@@ -77,6 +79,7 @@ export default function StaffReportWorkspacePage() {
     try {
       await api.reports.updateStatus(id as string, {
         status: newStatus,
+        severity: newPriority,
         note: statusNote.trim() || undefined
       });
       setStatusNote('');
@@ -321,20 +324,38 @@ export default function StaffReportWorkspacePage() {
                     value={newStatus}
                     onChange={(e) => setNewStatus(e.target.value)}
                   >
-                    <option value="SUBMITTED">SUBMITTED (Awaiting Initial Triage)</option>
-                    <option value="ACKNOWLEDGED">ACKNOWLEDGED (Accepted for Assessment)</option>
-                    <option value="INFO_REQUESTED">INFO REQUESTED (Awaiting Citizen Details)</option>
-                    <option value="ASSIGNED">ASSIGNED (Forwarded to Department Crew)</option>
-                    <option value="IN_PROGRESS">IN PROGRESS (Work Underway on Site)</option>
-                    <option value="RESOLVED">RESOLVED (Field Repairs Completed)</option>
-                    <option value="CLOSED">CLOSED (Final Verification Verified)</option>
-                    <option value="REJECTED">REJECTED (Out of Jurisdiction / Invalid)</option>
+                    <option value="SUBMITTED">Submitted (New)</option>
+                    <option value="UNDER_REVIEW">Under Review</option>
+                    <option value="ACKNOWLEDGED">Acknowledged</option>
+                    <option value="INFO_REQUESTED">Needs Information</option>
+                    <option value="ASSIGNED">Assigned</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="RESOLVED">Resolved</option>
+                    <option value="CLOSED">Closed</option>
+                    <option value="REOPENED">Reopened</option>
+                    <option value="REJECTED">Rejected (Invalid / Spam)</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Lifecycle Audit Note (Recorded in Public Timeline)
+                    Report Priority
+                  </label>
+                  <select
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#147A52] font-bold text-slate-800"
+                    value={newPriority}
+                    onChange={(e) => setNewPriority(e.target.value)}
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="CRITICAL">Critical</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Status Update Note (Recorded in Public Timeline)
                   </label>
                   <textarea
                     rows={2}

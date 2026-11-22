@@ -17,7 +17,8 @@ from .views import (
     ReportPublicResponseView,
     ReportSupportView,
     ReportMergeView,
-    ReportFlagView
+    ReportFlagView,
+    ReportVerifyFixView
 )
 
 urlpatterns = [
@@ -37,6 +38,7 @@ urlpatterns = [
     re_path(r'^(?P<id>[^/]+)/support/?$', ReportSupportView.as_view(), name='report-support'),
     re_path(r'^(?P<id>[^/]+)/merge/?$', ReportMergeView.as_view(), name='report-merge'),
     re_path(r'^(?P<id>[^/]+)/flag/?$', ReportFlagView.as_view(), name='report-flag'),
+    re_path(r'^(?P<id>[^/]+)/verify-fix/?$', ReportVerifyFixView.as_view(), name='report-verify-fix'),
     re_path(r'^(?P<id>[^/]+)/?$', ReportDetailDeleteView.as_view(), name='report-detail'),
     re_path(r'^$', ReportListCreateView.as_view(), name='report-list-create'),
 ]

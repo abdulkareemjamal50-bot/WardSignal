@@ -171,8 +171,12 @@ export const api = {
       const res = await apiClient.patch(`/reports/${id}/live-media`, data);
       return res.data;
     },
-    updateStatus: async (id: string, data: { status: string; note?: string }) => {
+    updateStatus: async (id: string, data: { status?: string; severity?: string; note?: string }) => {
       const res = await apiClient.patch(`/reports/${id}/status`, data);
+      return res.data;
+    },
+    verifyFix: async (id: string, data: { fixed: boolean; note?: string }) => {
+      const res = await apiClient.post(`/reports/${id}/verify-fix`, data);
       return res.data;
     },
     assign: async (id: string, data: { assignedStaffId?: string; departmentId?: string }) => {

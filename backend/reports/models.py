@@ -35,6 +35,7 @@ class Report(models.Model):
 
     STATUS_CHOICES = (
         ('SUBMITTED', 'Submitted'),
+        ('UNDER_REVIEW', 'Under Review'),
         ('ACKNOWLEDGED', 'Acknowledged'),
         ('INFO_REQUESTED', 'Info Requested'),
         ('ASSIGNED', 'Assigned'),
@@ -42,6 +43,7 @@ class Report(models.Model):
         ('RESOLVED', 'Resolved'),
         ('CLOSED', 'Closed'),
         ('REJECTED', 'Rejected'),
+        ('REOPENED', 'Reopened'),
     )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

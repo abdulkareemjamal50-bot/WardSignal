@@ -34,11 +34,11 @@ export default function ReportDetailPage() {
     if (!report) return;
     setSubmittingVerify(true);
     try {
-      const note =
-        choice === 'YES'
-          ? `[Verify Fix: YES] Resident confirmed this issue is fixed.${verifyComment.trim() ? ' Note: ' + verifyComment.trim() : ''}`
-          : `[Verify Fix: NO - Still Needs Attention] Resident reported this issue is not yet fixed.${verifyComment.trim() ? ' Note: ' + verifyComment.trim() : ''}`;
-      await api.reports.addComment(report.id, { content: note });
+      const res = await api.reports.verifyFix(report.id, {
+        fixed: choice === 'YES',
+        note: verifyComment.trim() || undefined,
+      });
+      if (res?.report) setReport(res.report);
       setVerifyDoneMsg(
         choice === 'YES'
           ? 'Thank you for confirming! Your verification has been recorded.'

@@ -56,7 +56,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
       'Notification' in window &&
       Notification.permission === 'default'
     ) {
-      Notification.requestPermission().catch(() => {});
+      try { const perm = Notification.requestPermission(); if (perm && typeof perm.catch === 'function') perm.catch(() => {}); } catch {}
     }
 
     const checkLiveBroadcasts = async () => {
@@ -220,7 +220,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
                     'bg-[#008751] border border-emerald-300/40'
                   }`}
                 >
-                  {(user.name || user.email).charAt(0).toUpperCase()}
+                  {(user.name || user.email || 'U').charAt(0).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0 flex-1">
