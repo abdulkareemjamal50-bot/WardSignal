@@ -32,13 +32,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   useEffect(() => {
     if (!isLoading) {
       if (!user) {
-        const loginTarget =
-          adminOnly || router.pathname.startsWith('/admin') || router.pathname.startsWith('/agency/admin')
-            ? '/admin/login'
-            : router.pathname.startsWith('/staff')
-            ? '/staff/login'
-            : '/agency/login';
-        router.push(`${loginTarget}?redirect=${encodeURIComponent(router.asPath)}`);
+        router.push(`/auth/signin?redirect=${encodeURIComponent(router.asPath)}`);
         return;
       }
       if (!isStaffOrAdmin) {
@@ -51,7 +45,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
         return;
       }
     }
-  }, [user, isLoading, router.asPath, router.pathname, isStaffOrAdmin, isAdmin, adminOnly]);
+  }, [user, isLoading, router.asPath, isStaffOrAdmin, isAdmin, adminOnly]);
 
   // Poll for Resident "Go Live" broadcasts & send notification to Staff & Admin
   useEffect(() => {
@@ -302,9 +296,8 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
           </Link>
           <button
             onClick={() => {
-              const targetPortal = isAdmin ? 'ADMIN' : 'STAFF';
-              logout(targetPortal);
-              router.push(targetPortal === 'ADMIN' ? '/admin/login' : '/staff/login');
+              logout();
+              router.push('/auth/signin');
             }}
             className="w-full flex items-center space-x-2 text-left text-slate-300 hover:text-red-400 py-2 px-3.5 rounded-xl hover:bg-white/10 transition-colors text-xs font-semibold"
           >

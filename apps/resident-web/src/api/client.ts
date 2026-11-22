@@ -20,36 +20,7 @@ export const apiClient = axios.create({
   }
 });
 
-function getScopedToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  const path = window.location.pathname || '';
-  if (path.startsWith('/admin') || path.startsWith('/agency/admin')) {
-    return (
-      localStorage.getItem('fix9ja_admin_token') ||
-      localStorage.getItem('wardsignal_token')
-    );
-  }
-  if (path.startsWith('/staff')) {
-    return (
-      localStorage.getItem('fix9ja_staff_token') ||
-      localStorage.getItem('wardsignal_token')
-    );
-  }
-  if (path.startsWith('/agency')) {
-    return (
-      localStorage.getItem('fix9ja_admin_token') ||
-      localStorage.getItem('fix9ja_staff_token') ||
-      localStorage.getItem('wardsignal_token')
-    );
-  }
-  return (
-    localStorage.getItem('wardsignal_token') ||
-    localStorage.getItem('fix9ja_admin_token') ||
-    localStorage.getItem('fix9ja_staff_token')
-  );
-}
-
-// Auto attach scoped JWT token from localStorage if available in browser
+// Auto attach JWT token from localStorage if available in browser
 apiClient.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const url = config.url || '';
@@ -59,7 +30,9 @@ apiClient.interceptors.request.use((config) => {
       url.includes('/auth/forgot-password') ||
       url.includes('/auth/reset-password');
     if (!isPublicAuth) {
-      const token = getScopedToken();
+      const token =
+        localStorage.getItem('wardsignal_token') ||
+        localStorage.getItem('wardsignal_staff_token');
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
