@@ -10,6 +10,7 @@ class AppConfig {
   static const String altLanUrl = 'http://192.168.1.19:8000';
   // Standard Android emulator alias
   static const String emulatorUrl = 'http://10.0.2.2:8000';
+  static const String productionApiUrl = 'https://fix9ja-mobile.onrender.com';
 
   // Candidate URLs for automated discovery and fallback
   static List<String> get candidateUrls => [

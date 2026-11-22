@@ -155,6 +155,7 @@ export default function NewReportPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [categoryId, setCategoryId] = useState<string>('cat-roads');
   const [mediaTab, setMediaTab] = useState<'photo' | 'video' | 'voice' | 'live'>('photo');
+  const [isPhoneViewport, setIsPhoneViewport] = useState<boolean>(false);
 
   const [title, setTitle] = useState<string>('');
   const [description, setDescription] = useState<string>('');
@@ -238,7 +239,8 @@ export default function NewReportPage() {
       })
       .catch(() => {});
 
-    if (router.query.live === '1') {
+    const isPhone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+    if (router.query.live === '1' && isPhone && user) {
       setMediaTab('live');
       setIsLiveReport(true);
     } else if (router.query.mode === 'video') {
@@ -256,12 +258,28 @@ export default function NewReportPage() {
     }
   }, [isStreamingCamera]);
 
-  // Automatically open the Real Camera Preview when entering the "Go Live" tab (like Instagram & Facebook Live)
+  // Detect mobile phone viewport via CSS media query (Go Live camera is phone-only)
   useEffect(() => {
-    if (mediaTab === 'live' && !isStreamingCamera && !videoUrl) {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => {
+      setIsPhoneViewport(mq.matches);
+      if (!mq.matches && mediaTab === 'live') {
+        setMediaTab('photo');
+        setIsLiveReport(false);
+      }
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, [mediaTab]);
+
+  // Automatically open the Real Camera Preview when entering the "Go Live" tab on phone
+  useEffect(() => {
+    if (mediaTab === 'live' && isPhoneViewport && user && !isStreamingCamera && !videoUrl) {
       openRealCameraPreview();
     }
-  }, [mediaTab]);
+  }, [mediaTab, isPhoneViewport, user]);
 
   // Watch browser camera permission changes so the moment the user clicks "Allow" in Chrome's address bar,
   // the real camera connects automatically without needing a page refresh!
@@ -1355,7 +1373,7 @@ export default function NewReportPage() {
               </label>
 
               {/* Media Mode Selector Tabs */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className={`grid gap-2 ${isPhoneViewport && user ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -1404,6 +1422,7 @@ export default function NewReportPage() {
                   <span>Native Voice</span>
                 </button>
 
+                {isPhoneViewport && user && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1419,6 +1438,7 @@ export default function NewReportPage() {
                   <Icon name="radio" className="w-4 h-4" />
                   <span>Go Live</span>
                 </button>
+                )}
               </div>
 
               {/* TAB A: PHOTO UPLOAD */}
@@ -1605,7 +1625,7 @@ export default function NewReportPage() {
               )}
 
               {/* TAB D: INSTAGRAM / FACEBOOK STYLE REAL CAMERA LIVE STREAM */}
-              {mediaTab === 'live' && (
+              {mediaTab === 'live' && isPhoneViewport && Boolean(user) && (
                 <div className="rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 shadow-2xl text-white">
                   {/* Top Instagram/Facebook Live Overlay Bar */}
                   <div className="px-4 py-3 bg-gradient-to-b from-black/90 to-black/40 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">

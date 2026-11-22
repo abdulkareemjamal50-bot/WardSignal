@@ -23,7 +23,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Future<void> _initializeApp() async {
     final audio = ref.read(audioServiceProvider);
 
-    // Start national anthem right from the splash screen without blocking navigation
     audio.init().timeout(const Duration(milliseconds: 400), onTimeout: () {}).then((_) {
       audio.startAnthem();
     }).catchError((_) {});
@@ -52,9 +51,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       } else {
         onboardingCompleted = prefs.getBool('fix9ja_onboarding_completed') ?? false;
       }
-    } catch (_) {
-      // Ensure splash always advances even if storage/network throws
-    }
+    } catch (_) {}
 
     if (!mounted) return;
 
@@ -69,22 +66,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF006B3F),
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        color: const Color(0xFF006B3F),
-        child: Center(
-          child: Image.asset(
-            'assets/images/fix9ja_splash_icon.png',
-            width: 128,
-            height: 128,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.location_on_rounded,
-              size: 96,
-              color: Colors.white,
-            ),
+      body: Center(
+        child: Image.asset(
+          'assets/images/fix9ja_splash_icon.png',
+          width: 88,
+          height: 88,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.location_on_rounded,
+            size: 72,
+            color: Colors.white,
           ),
         ),
       ),

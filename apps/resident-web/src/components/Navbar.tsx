@@ -63,13 +63,6 @@ export const Navbar: React.FC = () => {
 
           {/* 3. Right: Spacious Action Controls */}
           <div className="hidden md:flex items-center space-x-4 shrink-0">
-            <Link
-              href="/report/new?live=1"
-              className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-full bg-red-50 hover:bg-red-100 text-red-600 border border-red-200/80 text-xs font-semibold transition-colors"
-            >
-              <Icon name="radio" className="w-4 h-4 text-red-600" strokeWidth={2.1} />
-              <span>Go Live</span>
-            </Link>
 
             <Link
               href="/report/new"
@@ -171,15 +164,17 @@ export const Navbar: React.FC = () => {
             );
           })}
 
-          <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-3">
-            <Link
-              href="/report/new?live=1"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center justify-center space-x-2 py-2.5 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-semibold"
-            >
-              <Icon name="radio" className="w-4 h-4" />
-              <span>Go Live</span>
-            </Link>
+          <div className={`pt-3 border-t border-slate-100 grid gap-3 ${user ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {user && (
+              <Link
+                href="/report/new?live=1"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-center space-x-2 py-2.5 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-semibold"
+              >
+                <Icon name="radio" className="w-4 h-4" />
+                <span>Go Live</span>
+              </Link>
+            )}
             <Link
               href="/report/new"
               onClick={() => setMobileMenuOpen(false)}

@@ -371,7 +371,7 @@ export default function HomePage() {
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 mt-4 pt-3.5 border-t border-slate-100">
+                <div className={`grid gap-2 mt-4 pt-3.5 border-t border-slate-100 ${user ? 'grid-cols-4 md:grid-cols-3' : 'grid-cols-3'}`}>
                   <Link
                     href="/report/new?mode=photo"
                     className="flex items-center justify-center space-x-2 py-2 rounded-xl hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
@@ -396,13 +396,15 @@ export default function HomePage() {
                     <span>Voice / AI</span>
                   </Link>
 
-                  <Link
-                    href="/report/new?live=1"
-                    className="flex items-center justify-center space-x-2 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-600 transition-colors"
-                  >
-                    <Icon name="radio" className="w-4 h-4 text-red-600" />
-                    <span>Go Live</span>
-                  </Link>
+                  {user && (
+                    <Link
+                      href="/report/new?live=1"
+                      className="md:hidden flex items-center justify-center space-x-2 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-600 transition-colors"
+                    >
+                      <Icon name="radio" className="w-4 h-4 text-red-600" />
+                      <span>Go Live</span>
+                    </Link>
+                  )}
                 </div>
               </div>
 

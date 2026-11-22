@@ -177,9 +177,9 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   return (
     <div className="min-h-screen bg-[#F4F6F8] flex flex-col md:flex-row text-slate-800 antialiased font-sans">
       <Head>
-        <link rel="icon" type="image/png" href="/favicon.png?v=6" />
-        <link rel="shortcut icon" href="/favicon.ico?v=6" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=6" />
+        <link rel="icon" type="image/png" href="/favicon.png?v=7" />
+        <link rel="shortcut icon" href="/favicon.ico?v=7" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=7" />
         <title>{title}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
