@@ -19,17 +19,25 @@ export default function SignInPage() {
   const handleRoleBasedRedirect = (loggedInUser: any) => {
     const redirectParam = router.query.redirect as string;
     if (['ADMIN', 'SUPERADMIN'].includes(loggedInUser.role)) {
-      setRoleDetectedMsg('Welcome back! Opening Admin Command Center...');
-      router.replace(redirectParam || '/agency/admin');
+      setRoleDetectedMsg('Welcome back! Opening Admin Dashboard...');
+      const adminRedirect =
+        redirectParam && (redirectParam.startsWith('/admin') || redirectParam.startsWith('/agency/admin'))
+          ? redirectParam
+          : '/agency/admin';
+      router.replace(adminRedirect);
       return;
     }
     if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(loggedInUser.role)) {
       setRoleDetectedMsg('Welcome back! Opening Field Staff Workspace...');
-      router.replace(redirectParam || '/staff/dashboard');
+      const staffRedirect =
+        redirectParam && (redirectParam.startsWith('/staff') || redirectParam.startsWith('/agency'))
+          ? redirectParam
+          : '/staff/dashboard';
+      router.replace(staffRedirect);
       return;
     }
     setRoleDetectedMsg('Welcome back! Opening Community Dashboard...');
-    router.replace(redirectParam || '/resident/dashboard');
+    router.replace(redirectParam && !redirectParam.startsWith('/staff') && !redirectParam.startsWith('/admin') && !redirectParam.startsWith('/agency') ? redirectParam : '/resident/dashboard');
   };
 
   useEffect(() => {
