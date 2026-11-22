@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_radius.dart';
+import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
@@ -515,11 +516,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final totalEndorsements = myReportsState.activeReports.fold<int>(0, (acc, r) => acc + r.supportCount) +
         myReportsState.resolvedReports.fold<int>(0, (acc, r) => acc + r.supportCount);
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
       appBar: AppBar(
         title: const Text('Profile & Settings', style: TextStyle(fontWeight: FontWeight.w700)),
         actions: [
+          IconButton(
+            icon: Icon(
+              isDark ? Icons.light_mode_rounded : Icons.dark_mode_outlined,
+              color: isDark ? const Color(0xFFFBBF24) : null,
+            ),
+            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            onPressed: () {
+              ref.read(audioServiceProvider).playClickSound();
+              ref.read(themeModeProvider.notifier).toggleTheme();
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.info_outline_rounded),
             onPressed: () => _showAboutDialog(context),
@@ -533,9 +547,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           if (user != null)
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isDark ? AppColors.surfaceDark : Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.05),
@@ -714,10 +728,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             Expanded(
                               child: Text(
                                 user.name ?? 'Citizen Resident',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 19,
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimaryLight,
+                                  color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                                   letterSpacing: -0.3,
                                 ),
                               ),
@@ -887,16 +901,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 12),
           ],
 
-          // Audio & Sensory Preferences
-          _buildSectionHeader('AUDIO & SENSORY FEEDBACK'),
+          // Appearance & Display + Audio Preferences
+          _buildSectionHeader('APPEARANCE & AUDIO'),
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isDark ? AppColors.surfaceDark : Colors.white,
               borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: AppColors.borderLight),
+              border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
             ),
             child: Column(
               children: [
+                SwitchListTile(
+                  secondary: Icon(
+                    isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                    color: isDark ? const Color(0xFFFBBF24) : AppColors.primary,
+                  ),
+                  title: const Text('Dark Mode', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  subtitle: const Text('Switch between light and dark theme across Fix9ja', style: TextStyle(fontSize: 12)),
+                  value: isDark,
+                  activeThumbColor: AppColors.primary,
+                  onChanged: (val) {
+                    ref.read(audioServiceProvider).playClickSound();
+                    ref.read(themeModeProvider.notifier).setDarkMode(val);
+                  },
+                ),
+                const Divider(height: 1),
                 SwitchListTile(
                   secondary: const Icon(Icons.music_note_rounded, color: AppColors.primary),
                   title: const Text('Nigerian National Anthem', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
@@ -942,9 +971,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _buildSectionHeader('OFFLINE STORAGE & CACHE'),
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isDark ? AppColors.surfaceDark : Colors.white,
               borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: AppColors.borderLight),
+              border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
             ),
             child: Column(
               children: [
@@ -1021,9 +1050,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             Container(
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isDark ? AppColors.surfaceDark : Colors.white,
                 borderRadius: AppRadius.radiusMd,
-                border: Border.all(color: AppColors.borderLight),
+                border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
               ),
               child: SwitchListTile(
                 secondary: const Icon(Icons.fingerprint_rounded, color: AppColors.primary),
@@ -1083,12 +1112,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required String value,
     required Color color,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? AppColors.surfaceDark : Colors.white,
         borderRadius: AppRadius.radiusMd,
-        border: Border.all(color: AppColors.borderLight),
+        border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
       ),
       child: Column(
         children: [
@@ -1096,12 +1126,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 6),
           Text(
             value,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimaryLight),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight, fontWeight: FontWeight.w500),
+            style: TextStyle(fontSize: 11, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight, fontWeight: FontWeight.w500),
           ),
         ],
       ),
@@ -1116,12 +1146,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     Color? titleColor,
     required VoidCallback onTap,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? AppColors.surfaceDark : Colors.white,
         borderRadius: AppRadius.radiusMd,
-        border: Border.all(color: AppColors.borderLight),
+        border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
       ),
       child: Material(
         color: Colors.transparent,
@@ -1132,14 +1163,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
-              color: titleColor ?? AppColors.textPrimaryLight,
+              color: titleColor ?? (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
             ),
           ),
           subtitle: Text(
             subtitle,
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+            style: TextStyle(fontSize: 12, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textMutedLight),
+          trailing: Icon(Icons.chevron_right_rounded, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
           onTap: () {
             ref.read(audioServiceProvider).playClickSound();
             onTap();

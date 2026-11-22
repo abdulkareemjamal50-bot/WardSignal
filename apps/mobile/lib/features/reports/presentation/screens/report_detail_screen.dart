@@ -341,7 +341,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     final report = state.report;
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
           report != null ? '#${report.id.substring(0, report.id.length > 8 ? 8 : report.id.length)}' : 'Report Details',

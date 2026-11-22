@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_radius.dart';
+import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/category_pill.dart';
 import '../../../../core/widgets/empty_state_view.dart';
@@ -283,9 +284,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 });
     final reports = feedState.filteredReports;
     final isStaff = authState.isStaff;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
       appBar: AppBar(
         titleSpacing: 16,
         title: Row(
@@ -311,9 +313,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
+                    color: isDark ? AppColors.surfaceDark : Colors.grey.shade100,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.borderLight),
+                    border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -325,17 +327,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           feedState.filters.selectedState == 'All 36 States + FCT'
                               ? (feedState.filters.selectedHub == 'NG All Nigeria' ? 'Nigeria Network' : feedState.filters.selectedHub)
                               : feedState.filters.selectedState,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimaryLight,
+                            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 2),
-                      const Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: AppColors.textMutedLight),
+                      Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
                     ],
                   ),
                 ),
@@ -344,6 +346,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ],
         ),
         actions: [
+          // Dark / Light Mode Toggle
+          IconButton(
+            icon: Icon(
+              isDark ? Icons.light_mode_rounded : Icons.dark_mode_outlined,
+              size: 20,
+              color: isDark ? const Color(0xFFFBBF24) : null,
+            ),
+            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            onPressed: () {
+              ref.read(audioServiceProvider).playClickSound();
+              ref.read(themeModeProvider.notifier).toggleTheme();
+            },
+          ),
           // Filter Button
           IconButton(
             icon: const Icon(Icons.tune_rounded, size: 20),
@@ -1402,10 +1419,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             // Title
             Text(
               report.title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w800,
-                color: AppColors.textPrimaryLight,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? AppColors.textPrimaryDark
+                    : AppColors.textPrimaryLight,
               ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -1417,9 +1436,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               report.description,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: AppColors.textSecondaryLight,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
                 height: 1.35,
               ),
             ),
