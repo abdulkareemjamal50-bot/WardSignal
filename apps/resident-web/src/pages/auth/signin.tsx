@@ -28,9 +28,9 @@ export default function SignInPage() {
       return;
     }
     if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(loggedInUser.role)) {
-      setRoleDetectedMsg('Welcome back! Opening Field Staff Workspace...');
+      setRoleDetectedMsg('Welcome back! Opening Staff Dashboard...');
       const staffRedirect =
-        redirectParam && (redirectParam.startsWith('/staff') || redirectParam.startsWith('/agency'))
+        redirectParam && redirectParam.startsWith('/staff/')
           ? redirectParam
           : '/staff/dashboard';
       router.replace(staffRedirect);
