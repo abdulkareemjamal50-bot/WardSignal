@@ -352,6 +352,62 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
               icon: const Icon(Icons.share_outlined),
               onPressed: () => _openShareSheet(context, report),
             ),
+          if (report != null &&
+              currentUser != null &&
+              (currentUser.id == report.reporterId || isStaff))
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.accentRed),
+              tooltip: 'Delete Post',
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Delete Post?'),
+                    content: const Text(
+                      'Are you sure you want to delete this uploaded post? This action cannot be undone.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          try {
+                            final dio = ref.read(dioClientProvider).dio;
+                            await dio.delete('/reports/${report.id}');
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Post deleted.'),
+                                backgroundColor: AppColors.primary,
+                              ),
+                            );
+                            Navigator.of(context).maybePop(true);
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not delete post. Please try again.'),
+                                backgroundColor: AppColors.accentRed,
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text(
+                          'Delete',
+                          style: TextStyle(
+                            color: AppColors.accentRed,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
         ],
       ),
       body: state.isLoading && report == null

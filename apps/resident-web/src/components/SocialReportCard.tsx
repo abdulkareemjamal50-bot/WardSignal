@@ -386,8 +386,10 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   );
   const effectiveReporterAvatar = isMyPost ? (user?.avatar || report.reporterAvatar) : report.reporterAvatar;
 
-  // Strictly Admin-only post deletion as required
-  const canDelete = Boolean(user && ['ADMIN', 'SUPERADMIN'].includes(user.role));
+  // Allow post/live-video owner as well as Staff and Admin to delete
+  const canDelete = Boolean(
+    user && (isMyPost || ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN'].includes(user.role))
+  );
 
   const handleDeletePost = async () => {
     if (!window.confirm('Are you sure you want to delete this community post? This cannot be undone.')) {

@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Layout } from '../components/Layout';
 import { Card, Input } from '@design-system/react';
 
@@ -29,7 +29,7 @@ export default function FAQPage() {
     },
     {
       category: 'Tracking & SLAs',
-      q: 'What is the standard SLA for municipal inspection?',
+      q: 'How long does it take for the local team to check a report?',
       a: 'Fix9ja targets initial triage by municipal inspectors within 24 hours of filing. Emergency hazard markers are dispatched within 12 hours, while standard road repairs or drainage clearing are assigned to contractor work orders within 5 business days.'
     },
     {
@@ -59,11 +59,11 @@ export default function FAQPage() {
             Frequently Asked Questions
           </h1>
           <p className="text-xs text-slate-500 leading-relaxed mb-6">
-            Clear guidelines on filing municipal defect reports, tracking repair SLAs, and understanding civic data privacy.
+            Clear answers on how to report local issues, follow repair progress, and protect your privacy.
           </p>
 
           <Input
-            placeholder="🔍 Search questions (e.g. emergency, SLA, privacy, account)..."
+            placeholder="🔍 Search questions (e.g. emergency, response time, privacy, account)..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -116,7 +116,7 @@ export default function FAQPage() {
         <div className="mt-12 p-6 bg-emerald-50/60 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4 text-xs">
           <div>
             <strong className="text-slate-900 block font-bold text-sm mb-1">Still have questions?</strong>
-            <span className="text-slate-600">Our municipal civic desk is available to assist community residents.</span>
+            <span className="text-slate-600">Our local support team is ready to help community residents.</span>
           </div>
           <a
             href="/contact"

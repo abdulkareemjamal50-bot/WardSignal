@@ -741,7 +741,7 @@ export default function HomePage() {
                     <div>
                       <div className="font-bold text-slate-900">2. Track Progress &amp; Public Transparency</div>
                       <p className="text-slate-500 mt-0.5 leading-relaxed">
-                        Follow status updates, official municipal responses, and verified resolution proofs across your community.
+                        Follow status updates, official local responses, and verified repair proofs across your community.
                       </p>
                     </div>
                   </div>
@@ -769,6 +769,10 @@ export default function HomePage() {
         <InstagramLiveModal
           report={activeLiveModalReport}
           onClose={() => setActiveLiveModalReport(null)}
+          onDelete={(deletedId) => {
+            setReports((prev) => prev.filter((r) => r.id !== deletedId));
+            setActiveLiveModalReport(null);
+          }}
         />
       )}
     </Layout>

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { Layout } from '../components/Layout';
@@ -30,7 +30,7 @@ export default function NotificationsPage() {
               reportId: rep.id,
               reportTitle: rep.title,
               type: 'SUBMISSION_CONFIRMED',
-              title: 'Report Received by Municipal Desk',
+              title: 'Report Received by Local Team',
               message: `Your report "${rep.title}" has been registered in the LGA database under reference #${rep.id.slice(0, 8)}.`,
               date: rep.createdAt,
               status: 'SUBMITTED',
@@ -100,7 +100,7 @@ export default function NotificationsPage() {
             </div>
             <h3 className="text-sm font-bold text-slate-900 mb-1">No Alerts Pending</h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4 leading-relaxed">
-              When municipal agencies triage, assign, or repair your reported defects, live status alerts will arrive here.
+              When local teams check, assign, or fix your reported issues, live updates will show here.
             </p>
             <Link href="/report/new">
               <Button size="sm" className="bg-[#008751] text-white font-bold">Lodge a Report</Button>

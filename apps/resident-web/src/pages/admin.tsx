@@ -174,7 +174,7 @@ export default function AgencyAdminPage() {
   const handleChangeRole = async (targetUserId: string, updatedRole: string) => {
     try {
       await api.users.updateRole(targetUserId, updatedRole, newDeptId || undefined);
-      showToast(`Updated account clearance role to ${updatedRole}.`);
+      showToast(`Updated account role to ${updatedRole}.`);
       await loadAdminData();
     } catch (err: any) {
       showToast(err.response?.data?.error || 'Failed to update role', true);
@@ -217,7 +217,7 @@ export default function AgencyAdminPage() {
           <div className="w-16 h-16 rounded-3xl bg-amber-50 text-[#008751] flex items-center justify-center mx-auto mb-4 text-2xl shadow-inner">
             🛡️
           </div>
-          <h2 className="text-xl font-black text-slate-900 mb-2">Administrator Clearance Required</h2>
+          <h2 className="text-xl font-black text-slate-900 mb-2">Admin Access Required</h2>
           <p className="text-xs text-slate-500 mb-6 leading-relaxed">
             Staff and resident accounts are not permitted to access System Administration to prevent unauthorized provisioning and maintain civic data integrity.
           </p>
@@ -232,7 +232,7 @@ export default function AgencyAdminPage() {
   }
 
   return (
-    <AgencyLayout title="System Administrator Command Center — Fix9ja" adminOnly={true}>
+    <AgencyLayout title="Admin Dashboard — Fix9ja" adminOnly={true}>
       <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
         {/* Executive Admin Banner — Fix9ja Dark Forest Emerald Theme */}
         <div className="hero-emerald-dark rounded-3xl p-6 sm:p-8 text-white relative overflow-hidden border border-emerald-500/40 shadow-2xl">
@@ -508,7 +508,7 @@ export default function AgencyAdminPage() {
                     })}
                   </div>
                 ) : (
-                  <div className="py-12 text-center text-xs text-slate-400">No category telemetry yet.</div>
+                  <div className="py-12 text-center text-xs text-slate-400">No category reports yet.</div>
                 )}
               </Card>
             </div>
@@ -544,7 +544,7 @@ export default function AgencyAdminPage() {
                     <th className="px-4 py-3.5">Badge &amp; Department</th>
                     <th className="px-4 py-3.5">Assigned Work</th>
                     <th className="px-4 py-3.5">Impressions / Actions</th>
-                    <th className="px-4 py-3.5">Clearance Role</th>
+                    <th className="px-4 py-3.5">Role</th>
                     <th className="px-4 py-3.5 text-right">Admin Controls</th>
                   </tr>
                 </thead>
@@ -563,7 +563,7 @@ export default function AgencyAdminPage() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="font-semibold text-slate-800">{st.departmentName || 'Municipal Operations'}</div>
+                        <div className="font-semibold text-slate-800">{st.departmentName || 'Local Operations'}</div>
                         <div className="text-[10px] text-slate-400 font-mono">
                           {st.employeeCode || 'WS-STF-100'} &bull; {st.position || 'Field Inspector'}
                         </div>
@@ -644,7 +644,7 @@ export default function AgencyAdminPage() {
                     <th className="px-4 py-3.5">Community District</th>
                     <th className="px-4 py-3.5">Reports Logged</th>
                     <th className="px-4 py-3.5">Impressions Generated</th>
-                    <th className="px-4 py-3.5">Role / Clearance</th>
+                    <th className="px-4 py-3.5">Account Role</th>
                     <th className="px-4 py-3.5 text-right">Admin Actions</th>
                   </tr>
                 </thead>
@@ -885,7 +885,7 @@ export default function AgencyAdminPage() {
             <div className="space-y-6">
               <Card className="p-6 bg-white border border-slate-200 rounded-2xl">
                 <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider mb-3">
-                  Active Municipal Departments ({departments.length})
+                  Active Local Departments ({departments.length})
                 </h3>
                 <div className="space-y-2">
                   {departments.map((d) => (
@@ -987,7 +987,7 @@ export default function AgencyAdminPage() {
                   <>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Assigned Municipal Department
+                        Assigned Local Department
                       </label>
                       <select
                         value={newDeptId}
@@ -1010,7 +1010,7 @@ export default function AgencyAdminPage() {
 
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Clearance Level
+                        Account Role
                       </label>
                       <select
                         value={newRole}

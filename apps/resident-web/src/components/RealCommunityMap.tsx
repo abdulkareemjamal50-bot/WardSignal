@@ -304,7 +304,7 @@ export const RealCommunityMap: React.FC<RealCommunityMapProps> = ({
           </div>
           <div className="flex items-center space-x-1.5">
             <span className="w-3 h-3 rounded-full bg-amber-500 border border-white"></span>
-            <span className="text-[11px] font-semibold">Under Agency Triage</span>
+            <span className="text-[11px] font-semibold">Being Checked by Staff</span>
           </div>
           <div className="flex items-center space-x-1.5">
             <span className="w-3 h-3 rounded-full bg-[#008751] border border-white"></span>

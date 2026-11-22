@@ -35,7 +35,7 @@ export default function StaffAnalyticsPage() {
   const resolutionRate = total > 0 ? Math.round((resolvedCount / total) * 100) : 0;
 
   return (
-    <AgencyLayout title="Operations Analytics & SLA — Fix9ja Staff">
+    <AgencyLayout title="Reports & Response Time — Fix9ja Staff">
       <div className="space-y-8 max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm animate-fade-in">
@@ -45,7 +45,7 @@ export default function StaffAnalyticsPage() {
                 <Icon name="chart" className="w-5 h-5" />
               </span>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                Municipal Operations, Impressions &amp; SLA Analytics
+                Local Work Summary, Views &amp; Response Time
               </h1>
             </div>
             <p className="text-xs text-slate-500 mt-1">
@@ -89,7 +89,7 @@ export default function StaffAnalyticsPage() {
           </Card>
 
           <Card className="p-5 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
-            <span className="text-[11px] font-bold uppercase text-[#008751] tracking-wider">Active Municipal Units</span>
+            <span className="text-[11px] font-bold uppercase text-[#008751] tracking-wider">Active Local Teams</span>
             <div className="text-3xl font-black text-[#008751] mt-2 font-mono">
               <AnimatedNumber value={4} />
             </div>
@@ -152,7 +152,7 @@ export default function StaffAnalyticsPage() {
           <Card className="p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Service Level Agreement (SLA) Adherence
+                Response Time Target Progress
               </h2>
               <span className="text-[10px] bg-emerald-50 text-[#008751] font-bold px-2 py-0.5 rounded-full border border-emerald-200">
                 98.2% On-Target
@@ -162,7 +162,7 @@ export default function StaffAnalyticsPage() {
             <div className="space-y-4 text-xs">
               <div className="space-y-1.5">
                 <div className="flex justify-between font-bold text-slate-700">
-                  <span>Initial Triage Assessment (&lt; 24h)</span>
+                  <span>First Staff Check (&lt; 24h)</span>
                   <span className="text-[#008751] font-mono">100%</span>
                 </div>
                 <AnimatedProgressBar percentage={100} delayMs={100} />

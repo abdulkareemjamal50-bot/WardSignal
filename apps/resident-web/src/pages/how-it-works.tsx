@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { Button, Card } from '@design-system/react';
@@ -21,7 +21,7 @@ export default function HowItWorksPage() {
     },
     {
       step: '03',
-      title: 'Agency Triage & Dispatch',
+      title: 'Staff Check & Assignment',
       desc: 'Municipal inspectors and community desk officers review the ticket, verify jurisdiction, acknowledge receipt, and assign specialized crews.',
       image: '/images/streetlight.jpg',
       badge: 'Step 3: Verification'

@@ -25,7 +25,7 @@ export default function ReportsIndex() {
   return (
     <Layout title="Redirecting to Reports — Fix9ja">
       <div className="py-24 text-center text-xs text-slate-500 font-medium">
-        Loading reports according to your clearance...
+        Loading reports for your account...
       </div>
     </Layout>
   );

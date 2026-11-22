@@ -1,10 +1,10 @@
-﻿import React from 'react';
+import React from 'react';
 import { Layout } from '../components/Layout';
 import { Card } from '@design-system/react';
 
 export default function AboutPage() {
   return (
-    <Layout title="About Fix9ja — Municipal Infrastructure Accountability">
+    <Layout title="About Fix9ja — Local Community Accountability">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto mb-12">
@@ -72,11 +72,11 @@ export default function AboutPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs text-slate-600">
             <div className="border-l-2 border-[#008751] pl-4">
               <strong className="text-slate-900 block font-bold mb-1">1. Complete Transparency</strong>
-              All verified municipal defect cases are visible on public maps with verified status histories and contractor updates.
+              All verified local problem reports show on the public map with clear status history and repair updates.
             </div>
             <div className="border-l-2 border-blue-500 pl-4">
-              <strong className="text-slate-900 block font-bold mb-1">2. Verifiable SLA Targets</strong>
-              Target initial triage within 24 hours, emergency warnings within 12 hours, and field works within 5 business days.
+              <strong className="text-slate-900 block font-bold mb-1">2. Clear Response Times</strong>
+              We aim to check new reports within 24 hours, urgent dangers within 12 hours, and finish repairs within 5 working days.
             </div>
             <div className="border-l-2 border-purple-500 pl-4">
               <strong className="text-slate-900 block font-bold mb-1">3. Citizen Privacy & Safety</strong>

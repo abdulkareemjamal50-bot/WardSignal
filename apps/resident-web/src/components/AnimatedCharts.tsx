@@ -403,7 +403,7 @@ export const AnimatedColumnChart: React.FC<{
 }> = ({
   items,
   title = 'Field Dispatch & Category Breakdown',
-  subtitle = 'Animated comparison across municipal operational sectors'
+  subtitle = 'Compare reports across local work teams'
 }) => {
   const [mounted, setMounted] = useState(false);
 

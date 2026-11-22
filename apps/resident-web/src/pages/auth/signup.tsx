@@ -106,7 +106,7 @@ export default function SignUpPage() {
                 Give Your Street a Voice in Seconds.
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-                Snap photos, stream live video, or attach a voice note so municipal engineers can fix roads, drainage, power, and water issues faster.
+                Snap photos, stream live video, or attach a voice note so local teams can fix roads, drainage, power, and water problems faster.
               </p>
             </div>
 

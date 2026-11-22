@@ -1326,7 +1326,7 @@ export default function NewReportPage() {
                   3. Defect Severity Stage
                 </label>
                 <span className="text-xs text-slate-500 font-medium">
-                  Select priority level for municipal field dispatch
+                  Select how urgent this issue is for the local team
                 </span>
               </div>
 

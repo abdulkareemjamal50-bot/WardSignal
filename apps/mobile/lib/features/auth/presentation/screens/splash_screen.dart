@@ -66,18 +66,86 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF006B3F),
-      body: Center(
-        child: Image.asset(
-          'assets/images/fix9ja_splash_icon.png',
-          width: 88,
-          height: 88,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          errorBuilder: (_, __, ___) => const Icon(
-            Icons.location_on_rounded,
-            size: 72,
-            color: Colors.white,
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0.0, -0.1),
+            radius: 1.15,
+            colors: [
+              Color(0xFF008751),
+              Color(0xFF006B3F),
+              Color(0xFF00482A),
+            ],
+            stops: [0.0, 0.55, 1.0],
           ),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Center Logo Badge (Small, sleek, Snapchat-proportioned)
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                  BoxShadow(
+                    color: const Color(0xFF34D399).withValues(alpha: 0.18),
+                    blurRadius: 32,
+                    spreadRadius: 4,
+                  ),
+                ],
+              ),
+              child: Image.asset(
+                'assets/images/fix9ja_splash_icon.png',
+                width: 68,
+                height: 68,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.location_on_rounded,
+                  size: 52,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+
+            // Subtle Professional Footer Signature
+            Positioned(
+              bottom: 44,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Fix9ja',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'NIGERIA COMMUNITY NETWORK',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.8,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

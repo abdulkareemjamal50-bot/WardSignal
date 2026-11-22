@@ -218,7 +218,7 @@ export default function StaffModerationPage() {
                         ? `🚜 Already Reported in ${selectedReport.publicArea || 'This Area'} — Engineering Field Work Has Begun!`
                         : isResolved
                         ? `✅ Already Reported in ${selectedReport.publicArea || 'This Area'} — Repair Work Completed & Verified!`
-                        : `⏳ Already Reported in ${selectedReport.publicArea || 'This Area'} — Logged in Triage Queue (Work Not Yet Started)`}
+                        : `⏳ Already Reported in ${selectedReport.publicArea || 'This Area'} — Waiting for Staff Check (Work Not Yet Started)`}
                     </div>
                   </div>
 

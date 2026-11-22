@@ -381,7 +381,7 @@ export default function ProfilePage() {
               <div>
                 <h2 className="text-base font-bold text-slate-900 mb-1 flex items-center space-x-2">
                   <span>🏘️</span>
-                  <span>Primary Community & Neighborhood Jurisdiction</span>
+                  <span>Your Community & Local Area</span>
                 </h2>
                 <p className="text-xs text-slate-500">
                   Select your residential or business community to receive localized infrastructure defect bulletins and repair schedules.
@@ -405,13 +405,13 @@ export default function ProfilePage() {
                 </select>
                 <div className="mt-3 flex items-center space-x-2 text-[11px] text-emerald-800 font-medium">
                   <span>✓</span>
-                  <span>Your defect submissions will automatically route to municipal crews serving {community}.</span>
+                  <span>Your reports will automatically go to the local team serving {community}.</span>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50">
-                  <h4 className="text-xs font-bold text-slate-900 mb-1">Community Response SLA</h4>
+                  <h4 className="text-xs font-bold text-slate-900 mb-1">Community Response Time</h4>
                   <p className="text-[11px] text-slate-500 leading-relaxed">
                     Local government public works target initial physical inspection within 24–48 hours for acknowledged high-priority defects in your community.
                   </p>
@@ -533,7 +533,7 @@ export default function ProfilePage() {
           {/* Persistent Action Bar */}
           <div className="sticky bottom-4 z-30 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-slate-200 shadow-xl flex flex-col sm:flex-row justify-between items-center gap-3">
             <div className="text-xs text-slate-500 text-center sm:text-left">
-              Changes sync immediately to your local device and the municipal civic registry.
+              Changes save immediately to your phone/computer and your Fix9ja account.
             </div>
 
             <div className="flex items-center space-x-3 w-full sm:w-auto">

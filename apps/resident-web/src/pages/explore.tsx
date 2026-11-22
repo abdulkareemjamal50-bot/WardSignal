@@ -159,7 +159,7 @@ export default function ExploreReportsPage() {
         {loading ? (
           <div className="py-28 text-center">
             <div className="w-10 h-10 border-4 border-[#008751] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-            <p className="text-xs text-slate-400 font-medium">Loading community defect telemetry...</p>
+            <p className="text-xs text-slate-400 font-medium">Loading community reports...</p>
           </div>
         ) : reports.length === 0 ? (
           <div className="py-24 text-center text-slate-400 text-xs bg-white rounded-3xl border border-slate-200 p-8">

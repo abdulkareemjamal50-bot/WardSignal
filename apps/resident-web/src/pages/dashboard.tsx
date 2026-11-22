@@ -81,7 +81,7 @@ export default function ResidentDashboard() {
             <div className="flex items-center space-x-3">
               <span className="text-xl">🏛️</span>
               <div>
-                <strong className="block text-emerald-950 font-black">Field Staff Clearance Detected ({user.role})</strong>
+                <strong className="block text-emerald-950 font-black">Staff Account Signed In ({user.role})</strong>
                 You are commissioned for field inspection and council operations.
               </div>
             </div>
@@ -144,7 +144,7 @@ export default function ResidentDashboard() {
             <div className="flex justify-between items-start">
               <div>
                 <div className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">
-                  Active / Under Triage
+                  Active / Under Review
                 </div>
                 <div className="text-3xl font-black text-amber-600 mt-2 font-mono">
                   {counts.inProgress}

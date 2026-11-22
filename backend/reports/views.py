@@ -462,8 +462,10 @@ class ReportDetailDeleteView(APIView):
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
         user = request.user
-        if user.role not in ['ADMIN', 'SUPERADMIN']:
-            return Response({'error': 'Security Policy: Only System Administrators are authorized to delete posts.'}, status=status.HTTP_403_FORBIDDEN)
+        is_owner = bool(report.reporter_id and str(report.reporter_id) == str(user.id))
+        is_staff_or_admin = user.role in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
+        if not (is_owner or is_staff_or_admin):
+            return Response({'error': 'You can only delete your own uploaded posts or live videos.'}, status=status.HTTP_403_FORBIDDEN)
 
         report_id_str = str(report.id)
         report.delete()
@@ -764,8 +766,10 @@ class ReportCommentDeleteView(APIView):
             return Response({'error': 'Comment not found'}, status=status.HTTP_404_NOT_FOUND)
 
         user = request.user
-        if user.role not in ['ADMIN', 'SUPERADMIN']:
-            return Response({'error': 'Security Policy: Only System Administrators are authorized to delete comments.'}, status=status.HTTP_403_FORBIDDEN)
+        is_comment_owner = bool(comment.user_id and str(comment.user_id) == str(user.id))
+        is_staff_or_admin = user.role in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
+        if not (is_comment_owner or is_staff_or_admin):
+            return Response({'error': 'You can only delete your own comments.'}, status=status.HTTP_403_FORBIDDEN)
 
         comment.delete()
 

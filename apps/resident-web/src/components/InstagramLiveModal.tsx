@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 interface InstagramLiveModalProps {
   report: any;
   onClose: () => void;
+  onDelete?: (reportId: string) => void;
 }
 
 function formatAgo(dateStr?: string) {
@@ -33,7 +34,7 @@ function formatClock(dateStr?: string) {
   }
 }
 
-export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, onClose }) => {
+export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, onClose, onDelete }) => {
   const { user } = useAuth();
   const [liveState, setLiveState] = useState<any | null>(null);
   const [viewersCount, setViewersCount] = useState<number>(0);
@@ -239,6 +240,23 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
   const areaName = report.publicArea || report.location?.publicArea || 'Nigerian Community';
   const broadcastClock = formatClock(report.createdAt);
   const lastSeenAgo = formatAgo(report.updatedAt || report.createdAt);
+  const canDeleteLive = Boolean(
+    user &&
+      (isMyPost || ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN'].includes(user.role))
+  );
+
+  const handleDeleteLive = async () => {
+    if (!window.confirm('Are you sure you want to delete this live video post? This cannot be undone.')) {
+      return;
+    }
+    try {
+      await api.reports.delete(report.id);
+      if (onDelete) onDelete(report.id);
+      onClose();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Could not delete live video. Please try again.');
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/88 backdrop-blur-md p-2 sm:p-4 animate-fade-in">
@@ -268,6 +286,17 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
           <Icon name="layers" className="w-3.5 h-3.5" />
           <span>Full Screen Theater</span>
         </button>
+        {canDeleteLive && (
+          <button
+            type="button"
+            onClick={handleDeleteLive}
+            className="px-2.5 py-1 rounded-full bg-red-700 hover:bg-red-800 text-white font-bold flex items-center space-x-1 cursor-pointer"
+            title="Delete this live video"
+          >
+            <Icon name="trash" className="w-3.5 h-3.5" />
+            <span>Delete Live</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}

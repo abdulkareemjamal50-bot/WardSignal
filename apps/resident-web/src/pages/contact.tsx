@@ -961,7 +961,7 @@ export default function AuthorityDirectoryPage() {
                   <div className="flex items-center gap-2">
                     <Icon name="layers" className="w-4 h-4 text-[#147A52]" />
                     <h3 className="text-sm font-bold text-[#24352D]">
-                      Jurisdiction Coverage
+                      Area Covered
                     </h3>
                   </div>
                   <span className="text-[11px] font-semibold text-[#66736D]">
@@ -1078,7 +1078,7 @@ export default function AuthorityDirectoryPage() {
             {/* Jurisdiction & Responsibilities */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="p-3.5 rounded-xl bg-[#F6F8F7] border border-slate-200 space-y-1">
-                <div className="font-semibold text-[#66736D]">Jurisdiction</div>
+                <div className="font-semibold text-[#66736D]">Area Covered</div>
                 <div className="font-bold text-[#24352D]">
                   {selectedAuthority.state} — {selectedAuthority.lga}
                 </div>

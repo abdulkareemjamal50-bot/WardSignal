@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { Layout } from '../../components/Layout';
@@ -148,7 +148,7 @@ export default function ReportDetailPage() {
           </Card>
 
           {/* Full Social Report Card (Video, Photos, Multi-Lang Audio, Comments, Share) */}
-          <SocialReportCard report={report} />
+          <SocialReportCard report={report} onDelete={() => router.push('/')} />
 
           {/* Verify the Fix (Shown when report is Resolved or Closed) */}
           {isFixed && (

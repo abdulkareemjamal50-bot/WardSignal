@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { Button, Card, Badge } from '@design-system/react';
@@ -44,7 +44,7 @@ export default function CategoriesPage() {
     'Public Facilities & Parks': {
       image: '/images/fixed-road.jpg',
       icon: '🏛️',
-      dept: 'Municipal Facilities Board'
+      dept: 'Local Works & Facilities Team'
     }
   };
 
