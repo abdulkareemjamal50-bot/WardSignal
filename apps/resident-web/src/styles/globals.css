@@ -288,3 +288,172 @@ body {
 .leaflet-popup-tip {
   background: white !important;
 }
+
+/* ============================================================================
+   FIX9JA PROFESSIONAL DARK MODE ENGINE
+   Adapts all Resident, Staff, and Admin surfaces, cards, forms, and typography
+   ============================================================================ */
+html.dark,
+html.dark body {
+  background-color: #0B1410 !important;
+  color: #F1F5F9 !important;
+  color-scheme: dark;
+}
+
+/* Primary Page & Section Backgrounds */
+html.dark .bg-\[\#F8FCF9\],
+html.dark .bg-\[\#F4F6F8\],
+html.dark .bg-\[\#F6F8F7\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-gray-50 {
+  background-color: #0B1410 !important;
+}
+
+/* Elevated Cards, Headers, Modals & Containers */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80 {
+  background-color: #12201A !important;
+}
+
+/* Secondary / Soft Tinted Containers & Table Headers */
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80,
+html.dark .bg-gray-100,
+html.dark .bg-\[\#EAF4EE\],
+html.dark .bg-\[\#EAF4EE\]\/70,
+html.dark .bg-\[\#EAF4EE\]\/60,
+html.dark .bg-\[\#EAF4EE\]\/50,
+html.dark .bg-\[\#EAF4EE\]\/40,
+html.dark .bg-\[\#EAF8EF\],
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-emerald-50\/50 {
+  background-color: #172A22 !important;
+}
+
+/* Soft Status & Accent Backgrounds in Dark Mode */
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/60 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/80,
+html.dark .bg-sky-50 {
+  background-color: rgba(59, 130, 246, 0.14) !important;
+}
+html.dark .bg-purple-50,
+html.dark .bg-indigo-50 {
+  background-color: rgba(139, 92, 246, 0.14) !important;
+}
+html.dark .bg-red-50,
+html.dark .bg-rose-50 {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+}
+html.dark .bg-orange-50 {
+  background-color: rgba(249, 115, 22, 0.15) !important;
+}
+
+/* Keep Brand Logo Pills Crisp */
+html.dark header a img[src="/logo.png"],
+html.dark aside a img[src="/logo.png"] {
+  filter: brightness(1.05);
+}
+
+/* Primary Headings & Dark Text -> Light Crisp Text */
+html.dark .text-slate-900,
+html.dark .text-slate-950,
+html.dark .text-gray-900,
+html.dark .text-\[\#24352D\],
+html.dark .text-\[\#0F172A\] {
+  color: #F1F5F9 !important;
+}
+
+html.dark .text-slate-800,
+html.dark .text-gray-800,
+html.dark .text-slate-700,
+html.dark .text-gray-700 {
+  color: #E2E8F0 !important;
+}
+
+/* Secondary & Muted Text */
+html.dark .text-slate-600,
+html.dark .text-gray-600,
+html.dark .text-slate-500,
+html.dark .text-gray-500,
+html.dark .text-\[\#66736D\] {
+  color: #94A3B8 !important;
+}
+
+html.dark .text-slate-400,
+html.dark .text-gray-400 {
+  color: #64748B !important;
+}
+
+/* Brand Green Text Readability on Dark Surfaces */
+html.dark .text-\[\#008751\],
+html.dark .text-\[\#147A52\],
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900,
+html.dark .text-emerald-950 {
+  color: #34D399 !important;
+}
+
+/* Borders & Dividers */
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-300,
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-gray-300,
+html.dark .border-\[\#DCE5DF\],
+html.dark .border-emerald-100,
+html.dark .border-emerald-200 {
+  border-color: #21382E !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1E332A !important;
+}
+
+/* Form Inputs, Textareas & Selects */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark textarea,
+html.dark select {
+  background-color: #162620 !important;
+  color: #F1F5F9 !important;
+  border-color: #264236 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748B !important;
+}
+
+/* Hover States in Dark Mode */
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-gray-50:hover {
+  background-color: #1A2F26 !important;
+}
+
+/* Leaflet Popups in Dark Mode */
+html.dark .leaflet-popup-content-wrapper,
+html.dark .leaflet-popup-tip {
+  background-color: #12201A !important;
+  color: #F1F5F9 !important;
+  border-color: #21382E !important;
+}
