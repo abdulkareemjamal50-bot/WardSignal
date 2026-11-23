@@ -190,16 +190,12 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
         {/* Brand Header */}
         <div className="h-20 flex items-center px-5 border-b border-[#0D4D3A] bg-[#062E22]/90 backdrop-blur-md">
           <Link
-            href={isAdmin ? '/agency/admin' : '/agency/dashboard'}
+            href={isAdmin ? '/agency/admin' : '/staff/dashboard'}
             className="flex items-center space-x-3 w-full"
           >
-            <div className="bg-white px-3 py-1.5 rounded-xl shadow-md flex items-center justify-center shrink-0">
-              <img src="/logo.png" alt="Fix9ja" className="h-9 w-auto object-contain" />
-            </div>
+            <img src="/logo-dark.png" alt="Fix9ja" className="h-10 w-auto object-contain shrink-0" />
             <span
-              className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ml-auto shrink-0 border shadow-xs tracking-wider ${
-                'bg-white text-[#008751] border-white/60'
-              }`}
+              className="text-[10px] font-extrabold px-2.5 py-1 rounded-full ml-auto shrink-0 border shadow-xs tracking-wider bg-emerald-400/20 text-emerald-200 border-emerald-400/35"
             >
               {isAdmin ? 'ADMIN' : 'STAFF'}
             </span>
@@ -325,13 +321,11 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
       {/* Mobile Top Header */}
       <div className="md:hidden bg-[#062E22] text-white px-4 py-3 flex justify-between items-center border-b border-[#0D4D3A] shadow-xs">
         <Link
-          href={isAdmin ? '/agency/admin' : '/agency/dashboard'}
+          href={isAdmin ? '/agency/admin' : '/staff/dashboard'}
           className="flex items-center space-x-2.5"
         >
-          <div className="bg-white px-2.5 py-1 rounded-xl shadow-xs flex items-center justify-center">
-            <img src="/logo.png" alt="Fix9ja" className="h-7 w-auto object-contain" />
-          </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#008751] border border-white/60">
+          <img src="/logo-dark.png" alt="Fix9ja" className="h-8 w-auto object-contain" />
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/35">
             {isAdmin ? 'ADMIN' : 'STAFF'}
           </span>
         </Link>

@@ -1,8 +1,10 @@
 import React from 'react';
 import Link from 'next/link';
 import { Icon } from './Icon';
+import { useTheme } from '../context/ThemeContext';
 
 export const Footer: React.FC = () => {
+  const { isDark } = useTheme();
   return (
     <footer className="bg-white text-slate-700 pt-14 pb-10 border-t border-slate-200 mt-16 font-sans">
       <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
@@ -12,7 +14,7 @@ export const Footer: React.FC = () => {
           <div className="lg:col-span-5 space-y-4">
             <Link href="/" className="inline-block py-1">
               <img
-                src="/logo.png"
+                src={isDark ? '/logo-dark.png' : '/logo.png'}
                 alt="Fix9ja"
                 className="h-12 sm:h-14 w-auto object-contain"
               />

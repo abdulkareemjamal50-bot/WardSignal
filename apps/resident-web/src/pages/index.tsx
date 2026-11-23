@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { SocialReportCard } from '../components/SocialReportCard';
 import { StoriesBar } from '../components/StoriesBar';
 import { UserStoryGroup } from '../components/StoryViewerModal';
@@ -83,6 +84,7 @@ const STORY_CATEGORIES: {
 
 export default function HomePage() {
   const { user } = useAuth();
+  const { isDark } = useTheme();
   const [reports, setReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -232,7 +234,7 @@ export default function HomePage() {
   return (
     <Layout title="Fix9ja Nigeria — Community Infrastructure Network">
       {/* Clean, Modern Social Civic Header Banner */}
-      <section className="bg-white border-b border-slate-200/80 py-7 sm:py-9">
+      <section className="hero-banner bg-white border-b border-slate-200/80 py-7 sm:py-9">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
@@ -252,11 +254,11 @@ export default function HomePage() {
             </div>
 
             {/* Fix9ja Community Impact Documentary Reel (App-Matched Palette + National Anthem) */}
-            <div className="bg-gradient-to-b from-white to-emerald-50/40 rounded-3xl p-3.5 sm:w-[490px] shrink-0 border border-emerald-200/90 shadow-[0_10px_35px_rgba(0,135,81,0.08)] space-y-2.5">
+            <div className="hero-impact-card bg-gradient-to-b from-white to-emerald-50/40 rounded-3xl p-3.5 sm:w-[490px] shrink-0 border border-emerald-200/90 shadow-[0_10px_35px_rgba(0,135,81,0.08)] space-y-2.5">
               <div className="flex items-center justify-between gap-2 px-1">
                 <div className="flex items-center space-x-2.5 min-w-0">
                   <div className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
-                    <img src="/logo.png" alt="Fix9ja" className="h-5 w-auto object-contain" />
+                    <img src={isDark ? '/logo-dark.png' : '/logo.png'} alt="Fix9ja" className="h-5 w-auto object-contain" />
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-extrabold text-slate-900 truncate flex items-center space-x-1.5">
