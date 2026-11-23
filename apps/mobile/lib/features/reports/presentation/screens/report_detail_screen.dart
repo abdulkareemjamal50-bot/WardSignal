@@ -457,7 +457,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       // Title
                       Text(
                         report.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: AppColors.textPrimaryLight,
@@ -469,12 +469,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       // Location & Date
                       Row(
                         children: [
-                          const Icon(Icons.location_on_outlined, size: 16, color: AppColors.textMutedLight),
+                          Icon(Icons.location_on_outlined, size: 16, color: AppColors.textMutedLight),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               report.publicArea ?? 'Nigeria',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 color: AppColors.textSecondaryLight,
                                 fontWeight: FontWeight.w500,
@@ -488,7 +488,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             report.createdAt != null
                                 ? DateFormat('dd MMM yyyy').format(report.createdAt!.toLocal())
                                 : '',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textMutedLight),
+                            style: TextStyle(fontSize: 12, color: AppColors.textMutedLight),
                           ),
                         ],
                       ),
@@ -538,7 +538,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           children: [
                             Row(
                               children: [
-                                const Expanded(
+                                Expanded(
                                   child: Text(
                                     'Citizen Report Narrative',
                                     style: TextStyle(
@@ -554,7 +554,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                     decoration: BoxDecoration(
-                                      color: _isSpeaking ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+                                      color: _isSpeaking ? const Color(0xFFEFF6FF) : AppColors.backgroundLight,
                                       borderRadius: BorderRadius.circular(20),
                                       border: Border.all(
                                         color: _isSpeaking ? const Color(0xFF3B82F6) : AppColors.borderLight,
@@ -586,7 +586,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             const SizedBox(height: 10),
                             Text(
                               report.description,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 color: AppColors.textSecondaryLight,
                                 height: 1.5,
@@ -603,7 +603,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Civic Endorsements & Reactions',
                               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimaryLight),
                             ),
@@ -684,9 +684,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppColors.surfaceLight,
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: AppColors.borderLight),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.03),
@@ -713,7 +713,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     ),
                                   ),
                                   const SizedBox(width: 10),
-                                  const Expanded(
+                                  Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
@@ -948,7 +948,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppColors.surfaceLight,
                             borderRadius: AppRadius.radiusMd,
                             border: Border.all(color: AppColors.borderLight),
                           ),
@@ -961,7 +961,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 'Start the civic conversation! Share status, updates, or reply below.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
@@ -979,7 +979,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                               margin: const EdgeInsets.only(bottom: 10),
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppColors.surfaceLight,
                                 borderRadius: AppRadius.radiusMd,
                                 border: Border.all(color: AppColors.borderLight),
                                 boxShadow: [
@@ -1028,14 +1028,14 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                   c.createdAt != null
                                                       ? DateFormat('dd MMM, hh:mm a').format(c.createdAt!.toLocal())
                                                       : '',
-                                                  style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                                                  style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
                                                 ),
                                               ],
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
                                               c.content,
-                                              style: const TextStyle(fontSize: 13, height: 1.35, color: AppColors.textPrimaryLight),
+                                              style: TextStyle(fontSize: 13, height: 1.35, color: AppColors.textPrimaryLight),
                                             ),
                                             const SizedBox(height: 8),
                                             // Instagram-style action row
@@ -1068,7 +1068,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                 const SizedBox(width: 12),
                                                 InkWell(
                                                   onTap: () => _shareComment(c),
-                                                  child: const Padding(
+                                                  child: Padding(
                                                     padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                                                     child: Row(
                                                       children: [
@@ -1150,7 +1150,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           ? null
           : Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceLight,
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.08),
@@ -1193,7 +1193,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           ),
                           GestureDetector(
                             onTap: () => setState(() => _replyingTo = null),
-                            child: const Icon(Icons.close_rounded, size: 16, color: AppColors.textSecondaryLight),
+                            child: Icon(Icons.close_rounded, size: 16, color: AppColors.textSecondaryLight),
                           ),
                         ],
                       ),
@@ -1217,7 +1217,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
+                                color: AppColors.surfaceMutedLight,
                                 borderRadius: BorderRadius.circular(16),
                               ),
                               child: Text(emoji, style: const TextStyle(fontSize: 16)),
@@ -1245,18 +1245,18 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             hintText: _replyingTo != null
                                 ? 'Reply to @${_replyingTo!.userName}...'
                                 : 'Add a civic comment...',
-                            hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMutedLight),
+                            hintStyle: TextStyle(fontSize: 13, color: AppColors.textMutedLight),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             isDense: true,
-                            fillColor: const Color(0xFFF8FAFC),
+                            fillColor: AppColors.backgroundLight,
                             filled: true,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20),
-                              borderSide: const BorderSide(color: AppColors.borderLight),
+                              borderSide: BorderSide(color: AppColors.borderLight),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20),
-                              borderSide: const BorderSide(color: AppColors.borderLight),
+                              borderSide: BorderSide(color: AppColors.borderLight),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20),
@@ -1308,7 +1308,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceLight,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.borderLight),
       ),
@@ -1319,7 +1319,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
             children: [
               const Icon(Icons.timeline_rounded, size: 18, color: AppColors.primary),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Report Status & Progression Timeline',
                   style: TextStyle(
@@ -1348,7 +1348,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             height: 3,
                             color: i == 0
                                 ? Colors.transparent
-                                : (isDone ? AppColors.primary : const Color(0xFFE2E8F0)),
+                                : (isDone ? AppColors.primary : AppColors.borderLight),
                           ),
                         ),
                         Container(
@@ -1356,7 +1356,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           height: 28,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: isDone ? AppColors.primary : const Color(0xFFF1F5F9),
+                            color: isDone ? AppColors.primary : AppColors.surfaceMutedLight,
                             border: Border.all(
                               color: isCurrent
                                   ? AppColors.primaryDark
@@ -1375,7 +1375,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             height: 3,
                             color: i == stages.length - 1
                                 ? Colors.transparent
-                                : (i < currentStage ? AppColors.primary : const Color(0xFFE2E8F0)),
+                                : (i < currentStage ? AppColors.primary : AppColors.borderLight),
                           ),
                         ),
                       ],
@@ -1399,7 +1399,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           ),
           if (report.history.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Divider(height: 1, color: AppColors.surfaceMutedLight),
             const SizedBox(height: 14),
             ...report.history.asMap().entries.map((entry) {
               final idx = entry.key;
@@ -1425,7 +1425,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             child: Container(
                               width: 2,
                               margin: const EdgeInsets.symmetric(vertical: 3),
-                              color: const Color(0xFFE2E8F0),
+                              color: AppColors.borderLight,
                             ),
                           ),
                       ],
@@ -1442,7 +1442,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                 Flexible(
                                   child: Text(
                                     h.status.replaceAll('_', ' '),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 12.5,
                                       color: AppColors.textPrimaryLight,
@@ -1456,7 +1456,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       '• ${h.changedByName}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
                                         color: AppColors.textSecondaryLight,
@@ -1470,7 +1470,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                               const SizedBox(height: 3),
                               Text(
                                 h.note!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.4,
                                   color: AppColors.textSecondaryLight,
@@ -1482,7 +1482,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                               h.timestamp != null
                                   ? DateFormat('dd MMM yyyy • hh:mm a').format(h.timestamp!.toLocal())
                                   : '',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textMutedLight,
                               ),
@@ -1560,7 +1560,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           width: 260,
           height: 210,
           color: AppColors.surfaceMutedLight,
-          child: const Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
+          child: Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
         ),
       );
     }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_radius.dart';
+import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/widgets/category_pill.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
@@ -153,9 +154,9 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
     final queueNotifier = ref.read(staffQueueProvider.notifier);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceLight,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 4,
@@ -170,7 +171,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
               child: const Icon(Icons.shield_outlined, color: AppColors.primary, size: 19),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -200,6 +201,21 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: Theme.of(context).brightness == Brightness.dark
+                ? 'Switch to Light Mode'
+                : 'Switch to Dark Mode',
+            icon: Icon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_outlined,
+              size: 20,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFFBBF24)
+                  : null,
+            ),
+            onPressed: () => ref.read(themeModeProvider.notifier).toggleTheme(),
+          ),
           IconButton(
             tooltip: 'Refresh Queue',
             icon: const Icon(Icons.refresh_rounded, size: 21),
@@ -247,18 +263,18 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
             // Search Bar
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surfaceLight,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppColors.borderLight),
               ),
               child: TextField(
                 controller: _searchController,
                 onChanged: (val) => queueNotifier.setSearchQuery(val),
-                style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimaryLight),
+                style: TextStyle(fontSize: 13.5, color: AppColors.textPrimaryLight),
                 decoration: InputDecoration(
                   hintText: 'Search ticket #ID, defect, community, or reporter...',
-                  hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMutedLight),
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppColors.textMutedLight),
+                  hintStyle: TextStyle(fontSize: 13, color: AppColors.textMutedLight),
+                  prefixIcon: Icon(Icons.search_rounded, size: 20, color: AppColors.textMutedLight),
                   suffixIcon: queueState.searchQuery.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear_rounded, size: 18),
@@ -341,9 +357,9 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceLight,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.borderLight),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -375,7 +391,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: AppColors.surfaceMutedLight,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -416,7 +432,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                   // Title
                   Text(
                     rep.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
                       color: AppColors.textPrimaryLight,
@@ -430,7 +446,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                     rep.description,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       height: 1.45,
                       color: AppColors.textSecondaryLight,
@@ -446,7 +462,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                       Expanded(
                         child: Text(
                           rep.publicArea ?? 'Nigeria',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textSecondaryLight,
@@ -460,7 +476,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                         rep.createdAt != null
                             ? DateFormat('dd MMM • hh:mm a').format(rep.createdAt!.toLocal())
                             : '',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                        style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
                       ),
                     ],
                   ),
@@ -584,7 +600,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
           ),
 
           // Divider
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          Divider(height: 1, color: AppColors.surfaceMutedLight),
 
           // Quick Staff Action Buttons Bar (Zero overflow, equal-flex chips)
           Padding(
@@ -675,9 +691,9 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceLight,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppColors.borderLight),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -710,7 +726,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
             const SizedBox(height: 6),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textSecondaryLight,

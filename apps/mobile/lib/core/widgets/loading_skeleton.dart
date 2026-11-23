@@ -43,7 +43,7 @@ class ReportCardSkeleton extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceLight,
         borderRadius: AppRadius.radiusLg,
         border: Border.all(color: AppColors.borderLight),
       ),

@@ -100,8 +100,8 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
     return Container(
       height: MediaQuery.of(context).size.height * 0.85,
       padding: const EdgeInsets.only(top: 14, left: 20, right: 20, bottom: 20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceLight,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
@@ -160,7 +160,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
+                    color: AppColors.surfaceMutedLight,
                     borderRadius: AppRadius.radiusMd,
                     border: Border.all(color: AppColors.borderLight),
                   ),
@@ -198,7 +198,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                       label: Text(hub),
                       selected: isSel,
                       selectedColor: AppColors.primarySoft,
-                      backgroundColor: Colors.grey.shade50,
+                      backgroundColor: AppColors.surfaceMutedLight,
                       labelStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: isSel ? FontWeight.w800 : FontWeight.w500,
@@ -223,7 +223,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                       label: Text(opt['label']!),
                       selected: isSel,
                       selectedColor: AppColors.primarySoft,
-                      backgroundColor: Colors.grey.shade50,
+                      backgroundColor: AppColors.surfaceMutedLight,
                       labelStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: isSel ? FontWeight.w800 : FontWeight.w500,
@@ -248,7 +248,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                           label: const Text('All Categories'),
                           selected: _selectedCategoryId == null,
                           selectedColor: AppColors.primarySoft,
-                          backgroundColor: Colors.grey.shade50,
+                          backgroundColor: AppColors.surfaceMutedLight,
                           labelStyle: TextStyle(
                             fontSize: 12,
                             fontWeight: _selectedCategoryId == null ? FontWeight.w800 : FontWeight.w500,
@@ -267,7 +267,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                             label: Text(cat.name),
                             selected: isSel,
                             selectedColor: AppColors.primarySoft,
-                            backgroundColor: Colors.grey.shade50,
+                            backgroundColor: AppColors.surfaceMutedLight,
                             labelStyle: TextStyle(
                               fontSize: 12,
                               fontWeight: isSel ? FontWeight.w800 : FontWeight.w500,
@@ -322,7 +322,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                                 const SizedBox(height: 2),
                                 Text(
                                   opt['desc']!,
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                                  style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
                                 ),
                               ],
                             ),
@@ -362,7 +362,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
   Widget _buildSectionHeader(String title) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w800,
         color: AppColors.textPrimaryLight,

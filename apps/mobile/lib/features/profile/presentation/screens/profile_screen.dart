@@ -57,7 +57,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Your photo is verified across Fix9ja feed, comments, and reports.',
                 style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryLight),
               ),
@@ -201,7 +201,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'Edit Citizen Profile',
                           style: TextStyle(
                             fontSize: 20,
@@ -216,7 +216,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Update your identity details, community, and contact info verified across Fix9ja.',
                       style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
                     ),
@@ -273,7 +273,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       prefixIcon: const Icon(Icons.location_city_outlined, size: 20),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'Primary State',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimaryLight),
                     ),
@@ -289,11 +289,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         child: DropdownButton<String>(
                           value: selectedState,
                           isExpanded: true,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondaryLight),
+                          icon: Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondaryLight),
                           items: _nigerianStates.map((s) {
                             return DropdownMenuItem<String>(
                               value: s,
-                              child: Text(s, style: const TextStyle(fontSize: 14, color: AppColors.textPrimaryLight)),
+                              child: Text(s, style: TextStyle(fontSize: 14, color: AppColors.textPrimaryLight)),
                             );
                           }).toList(),
                           onChanged: (val) {
@@ -381,7 +381,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondaryLight)),
+            child: Text('Cancel', style: TextStyle(color: AppColors.textSecondaryLight)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -430,7 +430,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const Text('Fix9ja Platform', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
           ],
         ),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -474,14 +474,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       builder: (ctx) => AlertDialog(
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.radiusLg),
         title: const Text('Confirm Sign Out', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-        content: const Text(
+        content: Text(
           'Are you sure you want to sign out of Fix9ja? Any unsynced reports stored in your offline queue will be preserved on device.',
           style: TextStyle(fontSize: 13.5, height: 1.4, color: AppColors.textSecondaryLight),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondaryLight)),
+            child: Text('Cancel', style: TextStyle(color: AppColors.textSecondaryLight)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -549,7 +549,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               decoration: BoxDecoration(
                 color: isDark ? AppColors.surfaceDark : Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
+                border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF0F172A).withValues(alpha: 0.05),
@@ -682,7 +682,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.textPrimaryLight,
-                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              side: BorderSide(color: AppColors.borderLight),
                               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                               minimumSize: const Size(0, 34),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -747,7 +747,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         const SizedBox(height: 3),
                         Text(
                           user.email,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
                             color: AppColors.textSecondaryLight,
                             fontWeight: FontWeight.w500,
@@ -757,7 +757,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           const SizedBox(height: 10),
                           Text(
                             user.bio!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               height: 1.45,
                               color: AppColors.textSecondaryLight,
@@ -773,9 +773,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF8FAFC),
+                                  color: AppColors.backgroundLight,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: AppColors.borderLight),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -799,9 +799,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF8FAFC),
+                                  color: AppColors.backgroundLight,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  border: Border.all(color: AppColors.borderLight),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -837,7 +837,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Sign in or create an account to log defect tickets, vote on fixes, and get alerts.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
@@ -1096,7 +1096,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w800,
           color: AppColors.textMutedLight,

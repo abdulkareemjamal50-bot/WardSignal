@@ -89,7 +89,7 @@ class MyReportsScreen extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       '#${report.id.substring(0, report.id.length > 8 ? 8 : report.id.length)} • ${report.categoryName ?? 'Civic'}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textMutedLight,
@@ -105,7 +105,7 @@ class MyReportsScreen extends ConsumerWidget {
               const SizedBox(height: 10),
               Text(
                 report.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimaryLight,
@@ -116,24 +116,24 @@ class MyReportsScreen extends ConsumerWidget {
                 report.description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
               ),
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMutedLight),
+                  Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMutedLight),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       report.publicArea ?? 'Nigeria',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
                     ),
                   ),
                   Text(
                     report.createdAt != null
                         ? DateFormat('dd MMM yyyy').format(report.createdAt!.toLocal())
                         : '',
-                    style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                    style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
                   ),
                 ],
               ),

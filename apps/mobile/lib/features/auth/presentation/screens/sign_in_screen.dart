@@ -100,7 +100,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final authState = ref.watch(authNotifierProvider);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceLight,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
@@ -125,7 +125,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 ),
               ),
               const SizedBox(height: 22),
-              const Text(
+              Text(
                 'Welcome Back',
                 style: TextStyle(
                   fontSize: 26,
@@ -135,7 +135,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Sign in to report defects, stream live updates, and track verified repairs in your community.',
                 style: TextStyle(
                   fontSize: 14,
@@ -169,7 +169,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text(
+                  Text(
                     "Don't have an account? ",
                     style: TextStyle(color: AppColors.textSecondaryLight, fontSize: 14),
                   ),

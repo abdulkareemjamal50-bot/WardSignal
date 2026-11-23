@@ -152,8 +152,8 @@ Future<T?> showStaffSheet<T>({
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: media.size.height * 0.9),
             child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceLight,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
               ),
               child: Column(
@@ -165,7 +165,7 @@ Future<T?> showStaffSheet<T>({
                       height: 4,
                       margin: const EdgeInsets.only(top: 10, bottom: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppColors.borderLight,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -191,7 +191,7 @@ Future<T?> showStaffSheet<T>({
                             children: [
                               Text(
                                 title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.textPrimaryLight,
@@ -200,7 +200,7 @@ Future<T?> showStaffSheet<T>({
                               const SizedBox(height: 3),
                               Text(
                                 subtitle,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.35,
                                   color: AppColors.textSecondaryLight,
@@ -211,13 +211,13 @@ Future<T?> showStaffSheet<T>({
                         ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.close_rounded, size: 22, color: AppColors.textMutedLight),
+                          icon: Icon(Icons.close_rounded, size: 22, color: AppColors.textMutedLight),
                           onPressed: () => Navigator.of(ctx).pop(),
                         ),
                       ],
                     ),
                   ),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  Divider(height: 1, color: AppColors.surfaceMutedLight),
                   Flexible(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
@@ -231,9 +231,9 @@ Future<T?> showStaffSheet<T>({
                       20,
                       14 + (media.viewInsets.bottom > 0 ? 0 : media.padding.bottom),
                     ),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceLight,
+                      border: Border(top: BorderSide(color: AppColors.surfaceMutedLight)),
                     ),
                     child: actionBuilder(ctx, setSheetState),
                   ),
@@ -291,7 +291,7 @@ Future<void> showStaffComposerSheet({
           const SizedBox(height: 12),
         ],
         if (quickTemplates.isNotEmpty) ...[
-          const Text(
+          Text(
             'QUICK RESPONSE TEMPLATES',
             style: TextStyle(
               fontSize: 10.5,
@@ -317,13 +317,13 @@ Future<void> showStaffComposerSheet({
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: AppColors.backgroundLight,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppColors.borderLight),
                   ),
                   child: Text(
                     tpl,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       color: AppColors.textSecondaryLight,
@@ -342,21 +342,21 @@ Future<void> showStaffComposerSheet({
           maxLength: maxChars,
           textCapitalization: TextCapitalization.sentences,
           onChanged: (_) => setSheetState(() {}),
-          style: const TextStyle(fontSize: 14.5, height: 1.45, color: AppColors.textPrimaryLight),
+          style: TextStyle(fontSize: 14.5, height: 1.45, color: AppColors.textPrimaryLight),
           decoration: InputDecoration(
             hintText: hint,
             hintMaxLines: 3,
-            hintStyle: const TextStyle(fontSize: 13.5, color: AppColors.textMutedLight),
+            hintStyle: TextStyle(fontSize: 13.5, color: AppColors.textMutedLight),
             filled: true,
-            fillColor: const Color(0xFFF8FAFC),
+            fillColor: AppColors.backgroundLight,
             contentPadding: const EdgeInsets.all(14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              borderSide: BorderSide(color: AppColors.borderLight),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              borderSide: BorderSide(color: AppColors.borderLight),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -370,7 +370,7 @@ Future<void> showStaffComposerSheet({
             Expanded(
               child: Text(
                 historyLabel.toUpperCase(),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.6,
@@ -397,11 +397,11 @@ Future<void> showStaffComposerSheet({
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: AppColors.backgroundLight,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppColors.borderLight),
             ),
-            child: const Text(
+            child: Text(
               'No entries recorded for this ticket yet. Use the field above to log the first entry.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12.5, color: AppColors.textMutedLight, height: 1.4),
@@ -476,7 +476,7 @@ Future<void> showStaffStatusSheet({
     bodyBuilder: (ctx, setSheetState) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'SELECT OPERATIONAL STAGE',
           style: TextStyle(
             fontSize: 10.5,
@@ -497,10 +497,10 @@ Future<void> showStaffStatusSheet({
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: isSelected ? color.withValues(alpha: 0.08) : const Color(0xFFF8FAFC),
+                  color: isSelected ? color.withValues(alpha: 0.08) : AppColors.backgroundLight,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: isSelected ? color : const Color(0xFFE2E8F0),
+                    color: isSelected ? color : AppColors.borderLight,
                     width: isSelected ? 1.6 : 1,
                   ),
                 ),
@@ -530,7 +530,7 @@ Future<void> showStaffStatusSheet({
                           ),
                           Text(
                             opt.$3,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               color: AppColors.textSecondaryLight,
                             ),
@@ -550,7 +550,7 @@ Future<void> showStaffStatusSheet({
           );
         }),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'STATUS UPDATE NOTE (VISIBLE TO CITIZEN)',
           style: TextStyle(
             fontSize: 10.5,
@@ -565,20 +565,20 @@ Future<void> showStaffStatusSheet({
           minLines: 2,
           maxLines: 4,
           textCapitalization: TextCapitalization.sentences,
-          style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.textPrimaryLight),
+          style: TextStyle(fontSize: 14, height: 1.4, color: AppColors.textPrimaryLight),
           decoration: InputDecoration(
             hintText: 'e.g. Field crew dispatched to clear drainage channel...',
-            hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMutedLight),
+            hintStyle: TextStyle(fontSize: 13, color: AppColors.textMutedLight),
             filled: true,
-            fillColor: const Color(0xFFF8FAFC),
+            fillColor: AppColors.backgroundLight,
             contentPadding: const EdgeInsets.all(12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              borderSide: BorderSide(color: AppColors.borderLight),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              borderSide: BorderSide(color: AppColors.borderLight),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -588,7 +588,7 @@ Future<void> showStaffStatusSheet({
         ),
         if (history.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'PROGRESSION AUDIT LOG',
             style: TextStyle(
               fontSize: 10.5,
@@ -652,7 +652,7 @@ class StaffEntryCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceLight,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: accent.withValues(alpha: 0.22)),
         boxShadow: [
@@ -689,7 +689,7 @@ class StaffEntryCard extends StatelessWidget {
                             entry.author,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: AppColors.textPrimaryLight,
@@ -719,7 +719,7 @@ class StaffEntryCard extends StatelessWidget {
                     if (entry.createdAt != null)
                       Text(
                         DateFormat('dd MMM yyyy • hh:mm a').format(entry.createdAt!.toLocal()),
-                        style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                        style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
                       ),
                   ],
                 ),
@@ -746,7 +746,7 @@ class StaffEntryCard extends StatelessWidget {
             const SizedBox(height: 10),
             SelectableText(
               entry.content,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 height: 1.5,
                 color: AppColors.textPrimaryLight,

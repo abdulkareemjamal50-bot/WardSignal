@@ -70,9 +70,13 @@ export const Navbar: React.FC = () => {
               onClick={toggleTheme}
               title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="p-2.5 rounded-full border border-slate-200 text-slate-600 hover:text-[#008751] hover:bg-slate-100 transition-colors cursor-pointer"
+              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:text-[#008751] hover:bg-slate-100 transition-colors cursor-pointer"
             >
-              <Icon name={isDark ? 'sun' : 'moon'} className="w-4 h-4" />
+              <Icon
+                name={isDark ? 'sun' : 'moon'}
+                className={`w-4 h-4 ${isDark ? 'text-amber-400' : 'text-slate-600'}`}
+              />
+              <span>{isDark ? 'Light' : 'Dark'}</span>
             </button>
 
             <Link
@@ -205,7 +209,23 @@ export const Navbar: React.FC = () => {
             </Link>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-2 space-y-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700"
+            >
+              <div className="flex items-center space-x-2">
+                <Icon
+                  name={isDark ? 'sun' : 'moon'}
+                  className={`w-4 h-4 ${isDark ? 'text-amber-400' : 'text-slate-600'}`}
+                />
+                <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+              </div>
+              <span className="text-[11px] font-bold text-[#008751]">
+                {isDark ? 'Switch to Light' : 'Switch to Dark'}
+              </span>
+            </button>
             {user ? (
               <button
                 onClick={() => {

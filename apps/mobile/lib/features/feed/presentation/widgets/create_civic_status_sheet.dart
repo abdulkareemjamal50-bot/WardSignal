@@ -137,8 +137,8 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
         right: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 16,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceLight,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
@@ -170,7 +170,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: Colors.grey.shade100,
+              color: AppColors.surfaceMutedLight,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -293,7 +293,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
                     const SizedBox(height: 12),
 
                     // Gradient Color Options
-                    const Text(
+                    Text(
                       'Background Theme:',
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textSecondaryLight),
                     ),
@@ -336,7 +336,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
                       decoration: InputDecoration(
                         hintText: 'Share a quick civic notice or infrastructure alert...',
                         filled: true,
-                        fillColor: Colors.grey.shade50,
+                        fillColor: AppColors.surfaceMutedLight,
                         border: OutlineInputBorder(
                           borderRadius: AppRadius.radiusMd,
                           borderSide: BorderSide(color: Colors.grey.shade200),
@@ -375,7 +375,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
                         height: 180,
                         width: double.infinity,
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade50,
+                          color: AppColors.surfaceMutedLight,
                           borderRadius: AppRadius.radiusLg,
                           border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
                         ),
@@ -427,7 +427,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
                       labelText: 'Community / Neighborhood Location',
                       prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.primary, size: 20),
                       filled: true,
-                      fillColor: Colors.grey.shade50,
+                      fillColor: AppColors.surfaceMutedLight,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       border: OutlineInputBorder(
                         borderRadius: AppRadius.radiusMd,

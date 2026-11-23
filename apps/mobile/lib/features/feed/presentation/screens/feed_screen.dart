@@ -125,9 +125,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     onChanged: (val) => setModalState(() => query = val),
                     decoration: InputDecoration(
                       hintText: 'Search 36 states or FCT...',
-                      prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMutedLight),
+                      prefixIcon: Icon(Icons.search_rounded, color: AppColors.textMutedLight),
                       filled: true,
-                      fillColor: Colors.grey.shade100,
+                      fillColor: AppColors.surfaceMutedLight,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       border: const OutlineInputBorder(
                         borderRadius: AppRadius.radiusMd,
@@ -313,7 +313,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.surfaceDark : Colors.grey.shade100,
+                    color: isDark ? AppColors.surfaceDark : AppColors.surfaceMutedLight,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
                   ),
@@ -536,7 +536,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
+                  color: AppColors.surfaceMutedLight,
                   borderRadius: AppRadius.radiusMd,
                   border: Border.all(color: AppColors.borderLight),
                 ),
@@ -554,7 +554,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       },
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Share an infrastructure issue or update...',
                         style: TextStyle(
@@ -659,7 +659,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               children: [
                 const Icon(Icons.analytics_outlined, size: 18, color: AppColors.primary),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'Community Pulse',
                   style: TextStyle(
                     fontSize: 14.5,
@@ -846,7 +846,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-              Text(desc, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondaryLight)),
+              Text(desc, style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryLight)),
             ],
           ),
         ),
@@ -962,7 +962,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     color: isSel ? AppColors.primary : AppColors.textPrimaryLight,
                   ),
                 ),
-                subtitle: Text(opt['desc']!, style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight)),
+                subtitle: Text(opt['desc']!, style: TextStyle(fontSize: 11, color: AppColors.textMutedLight)),
                 trailing: isSel ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 18) : null,
                 onTap: () {
                   feedNotifier.setSortBy(opt['key']!);
@@ -1003,7 +1003,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 child: Container(
                   height: 44,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.surfaceLight,
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(color: AppColors.borderLight),
                     boxShadow: [
@@ -1019,7 +1019,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     onChanged: (val) => feedNotifier.setSearchQuery(val),
                     decoration: InputDecoration(
                       hintText: 'Search LGA, community, defect...',
-                      hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textMutedLight),
+                      hintStyle: TextStyle(fontSize: 12.5, color: AppColors.textMutedLight),
                       prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppColors.primary),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
@@ -1336,8 +1336,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                           child: Container(
                             padding: const EdgeInsets.all(1.5),
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceLight,
                               shape: BoxShape.circle,
                             ),
                             child: Builder(
@@ -1385,7 +1385,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           Flexible(
                             child: Text(
                               report.reporterName ?? 'Citizen',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13.5,
                                 color: AppColors.textPrimaryLight,
@@ -1400,7 +1400,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ),
                       Text(
                         '${report.publicArea ?? 'Nigeria'} • ${report.categoryName ?? 'Civic'}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.textMutedLight,
                         ),
@@ -1636,11 +1636,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     child: Row(
                       children: [
-                        const Icon(Icons.chat_bubble_outline_rounded, size: 15, color: AppColors.textSecondaryLight),
+                        Icon(Icons.chat_bubble_outline_rounded, size: 15, color: AppColors.textSecondaryLight),
                         const SizedBox(width: 4),
                         Text(
                           '${report.commentsCount} comments',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textSecondaryLight,
@@ -1654,7 +1654,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 InkWell(
                   onTap: () => _openShareSheet(context, report),
                   borderRadius: BorderRadius.circular(8),
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     child: Row(
                       children: [
@@ -1677,7 +1677,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   report.createdAt != null
                       ? DateFormat('dd MMM').format(report.createdAt!.toLocal())
                       : '',
-                  style: const TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                  style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
                 ),
               ],
             ),
@@ -1700,7 +1700,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: hasCount ? const Color(0xFFF3F4F6) : Colors.white,
+          color: hasCount ? AppColors.surfaceMutedLight : AppColors.surfaceLight,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: hasCount ? const Color(0xFFD1D5DB) : AppColors.borderLight,

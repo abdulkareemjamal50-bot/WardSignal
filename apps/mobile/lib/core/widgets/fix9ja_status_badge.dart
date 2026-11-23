@@ -68,7 +68,7 @@ class Fix9jaStatusBadge extends StatelessWidget {
         label = 'Fixed & Verified';
         break;
       case 'CLOSED':
-        bg = const Color(0xFFF3F4F6);
+        bg = AppColors.surfaceMutedLight;
         fg = const Color(0xFF4B5563);
         dotColor = const Color(0xFF9CA3AF);
         label = 'Closed';

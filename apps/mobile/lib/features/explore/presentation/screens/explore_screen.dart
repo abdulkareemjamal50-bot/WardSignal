@@ -114,7 +114,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.surfaceLight,
                   borderRadius: AppRadius.radiusLg,
                   boxShadow: [
                     BoxShadow(
@@ -145,7 +145,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     const SizedBox(height: 6),
                     Text(
                       _selectedReport!.publicArea ?? 'Nigeria',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
                     ),
                     const SizedBox(height: 12),
                     Fix9jaButton(

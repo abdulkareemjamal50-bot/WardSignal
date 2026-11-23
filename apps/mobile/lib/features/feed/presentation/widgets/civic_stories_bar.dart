@@ -92,7 +92,7 @@ class CivicStoriesBar extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 5),
-                    const SizedBox(
+                    SizedBox(
                       width: 66,
                       child: Text(
                         'Your Status',
@@ -153,7 +153,7 @@ class CivicStoriesBar extends ConsumerWidget {
                     child: Text(
                       group.userName.split(' ').first,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimaryLight,

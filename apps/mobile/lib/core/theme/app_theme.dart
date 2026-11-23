@@ -10,21 +10,21 @@ abstract class AppTheme {
       useMaterial3: true,
       brightness: Brightness.light,
       primaryColor: AppColors.primary,
-      scaffoldBackgroundColor: AppColors.backgroundLight,
+      scaffoldBackgroundColor: AppColors.kBackgroundLight,
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
         onPrimary: Colors.white,
         secondary: AppColors.primaryDeep,
         onSecondary: Colors.white,
-        surface: AppColors.surfaceLight,
-        onSurface: AppColors.textPrimaryLight,
+        surface: AppColors.kSurfaceLight,
+        onSurface: AppColors.kTextPrimaryLight,
         error: AppColors.accentRed,
         onError: Colors.white,
       ),
       fontFamily: AppTypography.fontFamily,
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.surfaceLight,
-        foregroundColor: AppColors.textPrimaryLight,
+        backgroundColor: AppColors.kSurfaceLight,
+        foregroundColor: AppColors.kTextPrimaryLight,
         elevation: 0,
         scrolledUnderElevation: 0.5,
         centerTitle: false,
@@ -32,33 +32,33 @@ abstract class AppTheme {
         titleTextStyle: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w700,
-          color: AppColors.textPrimaryLight,
+          color: AppColors.kTextPrimaryLight,
         ),
       ),
       cardTheme: const CardThemeData(
-        color: AppColors.surfaceLight,
+        color: AppColors.kSurfaceLight,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.radiusLg,
-          side: BorderSide(color: AppColors.borderLight, width: 1),
+          side: BorderSide(color: AppColors.kBorderLight, width: 1),
         ),
       ),
       dividerTheme: const DividerThemeData(
-        color: AppColors.borderLight,
+        color: AppColors.kBorderLight,
         thickness: 1,
         space: 1,
       ),
       inputDecorationTheme: const InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surfaceLight,
+        fillColor: AppColors.kSurfaceLight,
         contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: AppRadius.radiusMd,
-          borderSide: BorderSide(color: AppColors.borderLight),
+          borderSide: BorderSide(color: AppColors.kBorderLight),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: AppRadius.radiusMd,
-          borderSide: BorderSide(color: AppColors.borderLight),
+          borderSide: BorderSide(color: AppColors.kBorderLight),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.radiusMd,
@@ -69,7 +69,7 @@ abstract class AppTheme {
           borderSide: BorderSide(color: AppColors.accentRed),
         ),
         hintStyle: TextStyle(
-          color: AppColors.textMutedLight,
+          color: AppColors.kTextMutedLight,
           fontSize: 14,
         ),
       ),
@@ -170,6 +170,9 @@ abstract class AppTheme {
       ),
       dialogTheme: const DialogThemeData(
         backgroundColor: AppColors.surfaceDark,
+      ),
+      popupMenuTheme: const PopupMenuThemeData(
+        color: AppColors.surfaceDark,
       ),
     );
   }

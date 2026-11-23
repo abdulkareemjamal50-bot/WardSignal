@@ -321,7 +321,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
               Text(
                 'Reference #${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)} is now live in the LGA dispatch queue.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
               ),
               const SizedBox(height: 20),
               Fix9jaButton(

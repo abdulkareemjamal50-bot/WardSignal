@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../constants/app_colors.dart';
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   static const _storageKey = 'fix9ja_theme_mode';
@@ -16,17 +17,15 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_storageKey);
-      if (saved == 'dark') {
-        state = ThemeMode.dark;
-        _applySystemOverlay(true);
-      } else {
-        state = ThemeMode.light;
-        _applySystemOverlay(false);
-      }
+      final dark = saved == 'dark';
+      AppColors.isDarkMode = dark;
+      state = dark ? ThemeMode.dark : ThemeMode.light;
+      _applySystemOverlay(dark);
     } catch (_) {}
   }
 
   Future<void> setDarkMode(bool dark) async {
+    AppColors.isDarkMode = dark;
     state = dark ? ThemeMode.dark : ThemeMode.light;
     _applySystemOverlay(dark);
     try {

@@ -25,7 +25,7 @@ Future<void> showFix9jaFeedbackPopup(
     barrierDismissible: true,
     builder: (ctx) => Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceLight,
       surfaceTintColor: Colors.transparent,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
@@ -50,7 +50,7 @@ Future<void> showFix9jaFeedbackPopup(
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 color: AppColors.textPrimaryLight,
@@ -60,7 +60,7 @@ Future<void> showFix9jaFeedbackPopup(
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 color: AppColors.textSecondaryLight,
                 height: 1.45,
@@ -231,7 +231,7 @@ class _TopPhoneNotificationBannerWidgetState extends State<_TopPhoneNotification
                     height: 40,
                     padding: const EdgeInsets.all(5),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.surfaceLight,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Image.asset(

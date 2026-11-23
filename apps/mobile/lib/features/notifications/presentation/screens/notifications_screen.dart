@@ -20,13 +20,13 @@ class NotificationsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceLight,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 0,
         title: Row(
           children: [
-            const Flexible(
+            Flexible(
               child: Text(
                 'Civic Notifications',
                 maxLines: 1,
@@ -186,7 +186,7 @@ class NotificationsScreen extends ConsumerWidget {
                                   const SizedBox(height: 4),
                                   Text(
                                     notif.message,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       color: AppColors.textSecondaryLight,
                                       height: 1.4,
@@ -197,7 +197,7 @@ class NotificationsScreen extends ConsumerWidget {
                                     notif.createdAt != null
                                         ? DateFormat('dd MMM yyyy • hh:mm a').format(notif.createdAt!.toLocal())
                                         : 'Just now',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
                                       color: AppColors.textMutedLight,
                                       fontWeight: FontWeight.w500,
