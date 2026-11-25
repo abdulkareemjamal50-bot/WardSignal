@@ -556,6 +556,11 @@ html.dark select {
   border-color: #264236 !important;
 }
 
+html.dark input.bg-transparent {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
 html.dark select option {
   background-color: #111F19 !important;
   color: #F8FAFC !important;

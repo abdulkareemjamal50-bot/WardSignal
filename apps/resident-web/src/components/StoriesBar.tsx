@@ -237,7 +237,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
   };
 
   return (
-    <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4.5 shadow-2xs">
+    <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 shadow-2xs">
       <div
         className="flex items-center space-x-3.5 sm:space-x-5 overflow-x-auto pb-1 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden select-none"
         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}

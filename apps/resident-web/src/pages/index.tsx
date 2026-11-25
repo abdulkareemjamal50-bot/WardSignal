@@ -414,20 +414,20 @@ export default function HomePage() {
               <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
                 {/* Search & State Selector Row */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-                  <div className="relative flex-1 flex items-center">
-                    <Icon name="search" className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                  <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90 focus-within:bg-white focus-within:border-[#008751] focus-within:ring-2 focus-within:ring-[#008751]/15 transition-all shadow-2xs">
+                    <Icon name="search" className="w-4 h-4 text-[#008751] shrink-0" />
                     <input
                       type="text"
-                      placeholder="Search state, city, LGA, ward, or defect (e.g. Abuja, Port Harcourt, Kano, Ikeja)..."
+                      placeholder="Search state, city, LGA, area, or issue (e.g. Abuja, Lagos, Port Harcourt, Kano, Ikeja)..."
                       value={areaSearch}
                       onChange={(e) => setAreaSearch(e.target.value)}
-                      className="w-full pl-9.5 pr-8 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#008751] focus:ring-2 focus:ring-[#008751]/15 transition-all shadow-2xs"
+                      className="w-full bg-transparent border-0 p-0 text-xs sm:text-[13px] font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
                     />
                     {areaSearch && (
                       <button
                         type="button"
                         onClick={() => setAreaSearch('')}
-                        className="absolute right-2.5 text-slate-400 hover:text-slate-600 p-1 cursor-pointer transition-colors"
+                        className="shrink-0 text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-200/70 cursor-pointer transition-colors"
                         title="Clear search"
                       >
                         <Icon name="x" className="w-3.5 h-3.5" />

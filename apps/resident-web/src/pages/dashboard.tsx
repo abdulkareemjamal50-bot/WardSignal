@@ -12,6 +12,22 @@ export default function ResidentDashboard() {
   const { user, isLoading } = useAuth();
   const [reports, setReports] = useState<any[]>([]);
   const [loadingReports, setLoadingReports] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDeleteReport = async (reportId: string, title: string) => {
+    if (!window.confirm(`Are you sure you want to delete "${title}"? This cannot be undone.`)) {
+      return;
+    }
+    setDeletingId(reportId);
+    try {
+      await api.reports.delete(reportId);
+      setReports((prev) => prev.filter((r) => r.id !== reportId));
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to delete report.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -257,15 +273,25 @@ export default function ResidentDashboard() {
                         {new Date(r.createdAt).toLocaleDateString()}
                       </td>
                       <td className="px-6 py-4 text-right whitespace-nowrap">
-                        <Link href={`/report/${r.id}`}>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-xs hover:border-[#008751] hover:text-[#008751] font-semibold"
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <Link
+                            href={`/report/${r.id}`}
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-slate-200 hover:border-[#008751] bg-white hover:bg-emerald-50/60 text-slate-700 hover:text-[#008751] text-xs font-bold transition-all shadow-2xs"
                           >
-                            Live Tracking →
-                          </Button>
-                        </Link>
+                            <span>Live Tracking</span>
+                            <Icon name="arrowRight" className="w-3.5 h-3.5" />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteReport(r.id, r.title)}
+                            disabled={deletingId === r.id}
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-red-200 hover:border-red-600 bg-red-50/70 hover:bg-red-600 text-red-600 hover:text-white text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+                            title="Delete report"
+                          >
+                            <Icon name="trash" className="w-3.5 h-3.5" />
+                            <span>{deletingId === r.id ? 'Deleting...' : 'Delete'}</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

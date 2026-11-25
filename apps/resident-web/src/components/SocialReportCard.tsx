@@ -812,7 +812,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                   <>
                     <Icon
                       name="heart"
-                      className="w-4.5 h-4.5 text-slate-700 hover:text-rose-600 transition-colors"
+                      className="w-[18px] h-[18px] text-slate-700 hover:text-rose-600 transition-colors"
                       strokeWidth={2}
                     />
                     <span>Endorse</span>
@@ -838,7 +838,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:text-[#008751] hover:bg-slate-100/70 transition-colors cursor-pointer"
               aria-label="Comment on report"
             >
-              <Icon name="comment" className="w-4.5 h-4.5" strokeWidth={1.9} />
+              <Icon name="comment" className="w-[18px] h-[18px]" strokeWidth={1.9} />
               <span>Comment</span>
               {commentsCount > 0 && (
                 <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 font-extrabold">
@@ -936,7 +936,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             <Icon
               name="bookmark"
               fill={bookmarked ? 'currentColor' : 'none'}
-              className="w-4.5 h-4.5"
+              className="w-[18px] h-[18px]"
             />
           </button>
         </div>

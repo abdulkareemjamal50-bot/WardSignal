@@ -198,7 +198,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
         {/* Main Form Wrapping Body + Pinned Footer */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {/* Scrollable / Flexible middle content */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4.5 space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-5 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-start">
               {/* Left Column: Live Story Card Preview */}
               <div className="sm:col-span-5 order-2 sm:order-1">
@@ -374,14 +374,14 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">Area / Landmark</label>
-                  <div className="relative flex items-center">
-                    <Icon name="pin" className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus-within:border-[#008751]">
+                    <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
                     <input
                       type="text"
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
                       placeholder="e.g. Wuse 2 Abuja, Ikeja, Port Harcourt, Kano"
-                      className="w-full pl-7 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#008751]"
+                      className="w-full bg-transparent border-0 p-0 text-xs text-slate-800 focus:outline-none focus:ring-0"
                     />
                   </div>
                 </div>

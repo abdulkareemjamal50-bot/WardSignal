@@ -1247,15 +1247,15 @@ export default function NewReportPage() {
                 2. Community / Street Location
               </label>
               <div className="flex flex-col sm:flex-row gap-2.5">
-                <div className="relative flex-1 flex items-center">
-                  <Icon name="pin" className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus-within:border-[#008751] focus-within:ring-2 focus-within:ring-[#008751]/15 transition-all">
+                  <Icon name="pin" className="w-4 h-4 text-[#008751] shrink-0" />
                   <input
                     type="text"
-                    placeholder="State, LGA, street name, or landmark (e.g. Wuse 2 Abuja, Ikeja Lagos, Trans-Amadi Port Harcourt)"
+                    placeholder="State, LGA, street name, or landmark (e.g. Wuse 2 Abuja, Ikeja Lagos, Port Harcourt)..."
                     value={publicArea}
                     onChange={(e) => setPublicArea(e.target.value)}
                     required
-                    className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#008751]"
+                    className="w-full bg-transparent border-0 p-0 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
                   />
                 </div>
                 <button
