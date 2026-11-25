@@ -1,8 +1,8 @@
 import React from 'react';
 
 /**
- * WardSignal Advanced Social & Civic SVG Icon Library
- * High-precision 24px vector icons inspired by modern social platforms (Instagram, Facebook, X).
+ * Fix9ja Advanced Social & Civic SVG Icon Library + 3D-Gradient Reaction Medallions
+ * High-precision 24px vector icons and modern reaction badges.
  */
 const PATHS: Record<string, string[]> = {
   building2: ['M6 22V4a2 2 0 012-2h8a2 2 0 012 2v18Z', 'M6 12H4a2 2 0 00-2 2v6a2 2 0 002 2h2', 'M18 9h2a2 2 0 012 2v9a2 2 0 01-2 2h-2', 'M10 6h4', 'M10 10h4', 'M10 14h4', 'M10 18h4'],
@@ -97,7 +97,14 @@ const PATHS: Record<string, string[]> = {
   thumbsUp: ['M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5'],
   eye: ['M15 12a3 3 0 11-6 0 3 3 0 016 0z', 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'],
   sun: ['M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z'],
-  moon: ['M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z']
+  moon: ['M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z'],
+  target: ['M12 22a10 10 0 100-20 10 10 0 000 20z', 'M12 18a6 6 0 100-12 6 6 0 000 12z', 'M12 14a2 2 0 100-4 2 2 0 000 4z'],
+  scale: ['M12 3v18', 'M5 7l7-4 7 4', 'M3 13l2-6 2 6a2 2 0 01-4 0z', 'M17 13l2-6 2 6a2 2 0 01-4 0z', 'M8 21h8'],
+  folder: ['M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z'],
+  siren: ['M7 18v-6a5 5 0 0110 0v6', 'M5 18h14a1 1 0 011 1v2H4v-2a1 1 0 011-1z', 'M12 2v2', 'M4.93 4.93l1.41 1.41', 'M19.07 4.93l-1.41 1.41', 'M2 12h2', 'M20 12h2'],
+  clap: ['M11 4.5l1.5-1.5a1.8 1.8 0 012.5 2.5L12 8.5', 'M8 7.5l3.5-3.5a1.8 1.8 0 012.5 2.5L10.5 10', 'M6.5 11l4.5-4.5a1.8 1.8 0 012.5 2.5L9 13.5', 'M8 14.5l4.5-4.5a1.8 1.8 0 012.5 2.5l-4 4a5 5 0 01-7 0 5 5 0 010-7l2.5-2.5'],
+  arrowLeft: ['M10 19l-7-7m0 0l7-7m-7 7h18'],
+  arrowUpRight: ['M7 17L17 7', 'M7 7h10v10']
 };
 
 export type IconName = keyof typeof PATHS;
@@ -130,6 +137,146 @@ export const Icon: React.FC<IconProps> = ({
       {paths.map((d, i) => (
         <path key={i} d={d} />
       ))}
+    </svg>
+  );
+};
+
+export type ReactionKind = 'LOVE' | 'LIKE' | 'FIRE' | 'CLAP' | 'BULB' | 'ALERT' | string;
+
+export function normalizeReactionKind(input?: string | null): 'LOVE' | 'LIKE' | 'FIRE' | 'CLAP' | 'BULB' | 'ALERT' {
+  const raw = (input || '').trim().toUpperCase();
+  if (raw === 'LIKE' || raw === '👍' || raw === 'ENDORSE') return 'LIKE';
+  if (raw === 'FIRE' || raw === '🔥' || raw === 'URGENT') return 'FIRE';
+  if (raw === 'CLAP' || raw === '👏' || raw === 'COMMEND' || raw === 'BRAVO' || raw === '🙌') return 'CLAP';
+  if (raw === 'BULB' || raw === '💡' || raw === 'INSIGHT') return 'BULB';
+  if (raw === 'ALERT' || raw === '🚨' || raw === 'CRITICAL' || raw === '⚠️') return 'ALERT';
+  return 'LOVE';
+}
+
+interface ReactionBadgeProps {
+  type: ReactionKind;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+}
+
+/**
+ * Fix9ja Professional 3D-Gradient Vector Reaction Medallion
+ * Replaces flat OS text emojis with high-contrast vector reaction badges.
+ */
+export const ReactionBadge: React.FC<ReactionBadgeProps> = ({
+  type,
+  size = 'md',
+  className = '',
+}) => {
+  const kind = normalizeReactionKind(type);
+  const uid = React.useId().replace(/:/g, '');
+
+  const sizeClass =
+    size === 'xs'
+      ? 'w-4 h-4'
+      : size === 'sm'
+      ? 'w-5 h-5'
+      : size === 'md'
+      ? 'w-6 h-6'
+      : size === 'lg'
+      ? 'w-8 h-8'
+      : 'w-9 h-9';
+
+  const gradientStops: Record<string, [string, string, string]> = {
+    LOVE: ['#FF6B8B', '#F43F5E', '#BE123C'],
+    LIKE: ['#34D399', '#008751', '#065F46'],
+    FIRE: ['#FCD34D', '#F97316', '#C2410C'],
+    CLAP: ['#60A5FA', '#2563EB', '#1D4ED8'],
+    BULB: ['#FDE047', '#F59E0B', '#B45309'],
+    ALERT: ['#F87171', '#DC2626', '#991B1B'],
+  };
+
+  const [c1, c2, c3] = gradientStops[kind] || gradientStops.LOVE;
+
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      className={`inline-block shrink-0 select-none drop-shadow-xs ${sizeClass} ${className}`}
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id={`rx-bg-${uid}`} cx="32%" cy="25%" r="75%">
+          <stop offset="0%" stopColor={c1} />
+          <stop offset="55%" stopColor={c2} />
+          <stop offset="100%" stopColor={c3} />
+        </radialGradient>
+        <linearGradient id={`rx-shine-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+
+      {/* Medallion Base */}
+      <circle cx="16" cy="16" r="15" fill={`url(#rx-bg-${uid})`} />
+      {/* Glossy Top Specular Arc */}
+      <ellipse cx="16" cy="8.5" rx="10" ry="5" fill={`url(#rx-shine-${uid})`} />
+
+      {/* Crisp Inner Vector Glyph */}
+      {kind === 'LOVE' && (
+        <path
+          d="M16 23.8c-.4 0-.8-.15-1.1-.42l-5.65-5.22a4.65 4.65 0 010-6.68 4.52 4.52 0 016.45 0l.3.3.3-.3a4.52 4.52 0 016.45 0 4.65 4.65 0 010 6.68l-5.65 5.22c-.3.27-.7.42-1.1.42z"
+          fill="#FFFFFF"
+        />
+      )}
+
+      {kind === 'LIKE' && (
+        <path
+          d="M11 14.5v7.5H8.5A1.5 1.5 0 017 20.5v-4.5A1.5 1.5 0 018.5 14.5H11zm1.5-.3l2.4-5.1A1.8 1.8 0 0116.55 8c.95 0 1.7.78 1.7 1.74l-.35 3.26h4.1c1.25 0 2.15 1.18 1.82 2.38l-1.55 5.3A2.2 2.2 0 0120.15 22H13.5a1 1 0 01-1-1v-6.8z"
+          fill="#FFFFFF"
+        />
+      )}
+
+      {kind === 'FIRE' && (
+        <>
+          <path
+            d="M16.4 6.5c.4 2.7-1.5 4.3-2.6 5.7-1.3 1.6-1.8 3.2-1.8 4.9 0 3.5 2.7 6.4 6.2 6.4 3.4 0 6.1-2.7 6.1-6.2 0-3.1-1.9-5.9-4.1-7.5-.3 1.4-1.1 2.2-2 2.4.5-1.9.1-4.1-1.8-5.7z"
+            fill="#FFFFFF"
+            transform="translate(-2.2, 0)"
+          />
+          <path
+            d="M16.1 15.2c-.8 1-1.3 2-1.3 3.2 0 1.8 1.4 3.2 3.1 3.2s3.1-1.4 3.1-3.2c0-1.5-.9-2.8-2.1-3.8-.3.9-.9 1.3-1.5 1.4.2-.8 0-1.8-1.3-2.8z"
+            fill="#FEF08A"
+            transform="translate(-1.9, 0.8)"
+          />
+        </>
+      )}
+
+      {kind === 'CLAP' && (
+        <path
+          d="M16 7l2.15 4.36 4.81.7-3.48 3.39.82 4.79L16 17.98l-4.3 2.26.82-4.79-3.48-3.39 4.81-.7L16 7z"
+          fill="#FFFFFF"
+          stroke="#FFFFFF"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        />
+      )}
+
+      {kind === 'BULB' && (
+        <>
+          <path
+            d="M16 7.5a5.8 5.8 0 00-3.6 10.35c.5.4.85.98.95 1.65h5.3c.1-.67.45-1.25.95-1.65A5.8 5.8 0 0016 7.5z"
+            fill="#FFFFFF"
+          />
+          <rect x="13.5" y="20.8" width="5" height="1.6" rx="0.8" fill="#FEF08A" />
+          <rect x="14.3" y="23" width="3.4" height="1.4" rx="0.7" fill="#FEF08A" />
+        </>
+      )}
+
+      {kind === 'ALERT' && (
+        <>
+          <path
+            d="M16 8.2l7.4 13.1a1.2 1.2 0 01-1.05 1.8H9.65a1.2 1.2 0 01-1.05-1.8L16 8.2z"
+            fill="#FFFFFF"
+          />
+          <rect x="15.1" y="12.8" width="1.8" height="4.4" rx="0.9" fill="#DC2626" />
+          <circle cx="16" cy="19.3" r="1.05" fill="#DC2626" />
+        </>
+      )}
     </svg>
   );
 };

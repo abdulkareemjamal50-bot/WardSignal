@@ -5,6 +5,7 @@ import { Layout } from '../components/Layout';
 import { Button, Card, Badge } from '@design-system/react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
+import { Icon } from '../components/Icon';
 
 export default function ResidentDashboard() {
   const router = useRouter();
@@ -61,17 +62,17 @@ export default function ResidentDashboard() {
         {(router.query.error === 'unauthorized_agency_route' || router.query.error === 'unauthorized_staff_route') && (
           <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center justify-between shadow-xs">
             <div className="flex items-center space-x-3">
-              <span className="text-xl">🔒</span>
+              <span className="p-2 rounded-xl bg-amber-100 text-amber-800"><Icon name="lock" className="w-4 h-4" /></span>
               <div>
                 <strong className="block text-amber-950">Restricted Government Agency Area</strong>
-                Your account has citizen clearance. Access to the Municipal Agency Operations &amp; Command Console is restricted to commissioned officers and administrators.
+                Your account has citizen clearance. Access to the Local Agency Operations &amp; Admin Dashboard is restricted to commissioned officers and administrators.
               </div>
             </div>
             <button
               onClick={() => router.replace('/dashboard', undefined, { shallow: true })}
               className="text-amber-700 hover:text-amber-950 font-bold px-2 py-1"
             >
-              ✕
+              <Icon name="x" className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -79,7 +80,7 @@ export default function ResidentDashboard() {
         {['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(user.role) && (
           <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-[#008751] text-xs font-bold flex items-center justify-between shadow-xs">
             <div className="flex items-center space-x-3">
-              <span className="text-xl">🏛️</span>
+              <span className="p-2 rounded-xl bg-emerald-100 text-[#008751]"><Icon name="landmark" className="w-4 h-4" /></span>
               <div>
                 <strong className="block text-emerald-950 font-black">Staff Account Signed In ({user.role})</strong>
                 You are commissioned for field inspection and council operations.
@@ -114,8 +115,9 @@ export default function ResidentDashboard() {
               </Button>
             </Link>
             <Link href="/explore">
-              <Button size="md" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30 backdrop-blur-sm font-semibold">
-                Explore Community Map 🗺️
+              <Button size="md" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30 backdrop-blur-sm font-semibold inline-flex items-center space-x-1.5">
+                <Icon name="map" className="w-4 h-4" />
+                <span>Explore Community Map</span>
               </Button>
             </Link>
           </div>
@@ -133,7 +135,7 @@ export default function ResidentDashboard() {
                   {counts.total}
                 </div>
               </div>
-              <span className="p-2 rounded-xl bg-slate-100 text-slate-600 text-lg">📝</span>
+              <span className="p-2.5 rounded-xl bg-slate-100 text-slate-600"><Icon name="fileText" className="w-5 h-5" /></span>
             </div>
             <div className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
               Submitted to local LGA desk
@@ -150,7 +152,7 @@ export default function ResidentDashboard() {
                   {counts.inProgress}
                 </div>
               </div>
-              <span className="p-2 rounded-xl bg-amber-50 text-amber-600 text-lg">⏳</span>
+              <span className="p-2.5 rounded-xl bg-amber-50 text-amber-600"><Icon name="clock" className="w-5 h-5" /></span>
             </div>
             <div className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
               Inspection crew dispatched
@@ -167,7 +169,7 @@ export default function ResidentDashboard() {
                   {counts.resolved}
                 </div>
               </div>
-              <span className="p-2 rounded-xl bg-emerald-50 text-[#008751] text-lg">✅</span>
+              <span className="p-2.5 rounded-xl bg-emerald-50 text-[#008751]"><Icon name="checkCircle" className="w-5 h-5" /></span>
             </div>
             <div className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
               Community verified repairs
@@ -194,8 +196,8 @@ export default function ResidentDashboard() {
             <div className="py-16 text-center text-xs text-slate-400">Loading cases...</div>
           ) : reports.length === 0 ? (
             <div className="py-20 text-center px-4">
-              <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#008751] flex items-center justify-center mx-auto mb-3 text-xl font-bold border border-emerald-200">
-                🌱
+              <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#008751] flex items-center justify-center mx-auto mb-3 border border-emerald-200">
+                <Icon name="sparkle" className="w-6 h-6" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 mb-1">No infrastructure reports filed yet</h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto mb-5 leading-relaxed">
@@ -237,8 +239,9 @@ export default function ResidentDashboard() {
                             <Link href={`/report/${r.id}`} className="hover:text-[#008751] block truncate">
                               {r.title}
                             </Link>
-                            <span className="text-[11px] text-slate-400 block truncate font-normal">
-                              📍 {r.publicArea || 'Nigerian Community'}
+                            <span className="text-[11px] text-slate-400 flex items-center space-x-1 truncate font-normal">
+                              <Icon name="pin" className="w-3 h-3 text-[#008751] shrink-0" />
+                              <span className="truncate">{r.publicArea || 'Nigerian Community'}</span>
                             </span>
                           </div>
                         </div>

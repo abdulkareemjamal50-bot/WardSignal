@@ -11,6 +11,7 @@ import '../../../../core/services/tts_service_provider.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
+import '../../../../core/widgets/fix9ja_reaction_badge.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/staff_composer_sheet.dart';
@@ -250,8 +251,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       icon: Icons.lock_outline_rounded,
       accent: const Color(0xFFD97706),
       title: 'Internal Staff Notes',
-      subtitle: 'Confidential operational log for municipal staff and supervisors only.',
-      badgeLabel: '🔒 Restricted • Staff & Agency Only',
+      subtitle: 'Confidential operational log for local staff and supervisors only.',
+      badgeLabel: 'Restricted • Staff & Agency Only',
       hint: 'Write an internal note (e.g. site measurements, equipment needed, contractor updates)...',
       buttonLabel: 'Save Internal Note',
       historyLabel: 'Internal Staff Note Log',
@@ -294,7 +295,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       accent: AppColors.primary,
       title: 'Official Public Response',
       subtitle: 'Published openly to the reporting resident and community feed.',
-      badgeLabel: '🌐 Official Public Broadcast',
+      badgeLabel: 'Official Public Broadcast',
       hint: 'Write an official update for the citizen and community...',
       buttonLabel: 'Publish Public Response',
       historyLabel: 'Published Official Responses',
@@ -613,7 +614,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                               child: Row(
                                 children: [
                                   _buildDetailReactionBtn(
-                                    emoji: '❤️',
+                                    emoji: 'LOVE',
                                     label: 'Support',
                                     count: report.supportCount,
                                     onTap: () {
@@ -623,52 +624,52 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   _buildDetailReactionBtn(
-                                    emoji: '👍',
+                                    emoji: 'LIKE',
                                     label: 'Endorse',
-                                    count: report.reactions['endorse'] ?? 0,
+                                    count: (report.reactions['endorse'] ?? 0) + (report.reactions['LIKE'] ?? 0),
                                     onTap: () {
                                       ref.read(audioServiceProvider).playClickSound();
-                                      notifier.reactToReport('endorse');
+                                      notifier.reactToReport('LIKE');
                                     },
                                   ),
                                   const SizedBox(width: 8),
                                   _buildDetailReactionBtn(
-                                    emoji: '🔥',
+                                    emoji: 'FIRE',
                                     label: 'Urgent',
-                                    count: report.reactions['urgent'] ?? 0,
+                                    count: (report.reactions['urgent'] ?? 0) + (report.reactions['FIRE'] ?? 0),
                                     onTap: () {
                                       ref.read(audioServiceProvider).playClickSound();
-                                      notifier.reactToReport('urgent');
+                                      notifier.reactToReport('FIRE');
                                     },
                                   ),
                                   const SizedBox(width: 8),
                                   _buildDetailReactionBtn(
-                                    emoji: '👏',
+                                    emoji: 'CLAP',
                                     label: 'Commend',
-                                    count: report.reactions['commend'] ?? 0,
+                                    count: (report.reactions['commend'] ?? 0) + (report.reactions['CLAP'] ?? 0),
                                     onTap: () {
                                       ref.read(audioServiceProvider).playClickSound();
-                                      notifier.reactToReport('commend');
+                                      notifier.reactToReport('CLAP');
                                     },
                                   ),
                                   const SizedBox(width: 8),
                                   _buildDetailReactionBtn(
-                                    emoji: '💡',
+                                    emoji: 'BULB',
                                     label: 'Insight',
-                                    count: report.reactions['insight'] ?? 0,
+                                    count: (report.reactions['insight'] ?? 0) + (report.reactions['BULB'] ?? 0),
                                     onTap: () {
                                       ref.read(audioServiceProvider).playClickSound();
-                                      notifier.reactToReport('insight');
+                                      notifier.reactToReport('BULB');
                                     },
                                   ),
                                   const SizedBox(width: 8),
                                   _buildDetailReactionBtn(
-                                    emoji: '🚨',
+                                    emoji: 'ALERT',
                                     label: 'Critical',
-                                    count: report.reactions['critical'] ?? 0,
+                                    count: (report.reactions['critical'] ?? 0) + (report.reactions['ALERT'] ?? 0),
                                     onTap: () {
                                       ref.read(audioServiceProvider).playClickSound();
-                                      notifier.reactToReport('critical');
+                                      notifier.reactToReport('ALERT');
                                     },
                                   ),
                                 ],
@@ -1198,20 +1199,30 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         ],
                       ),
                     ),
-                  // Quick Emoji Bar
+                  // Quick Civic Reaction & Phrase Bar
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
-                      children: ['❤️', '🙌', '👏', '🔥', '🚨', '🙏', '🇳🇬'].map((emoji) {
+                      children: [
+                        ('LOVE', 'Support'),
+                        ('LIKE', 'Endorse'),
+                        ('FIRE', 'Urgent'),
+                        ('CLAP', 'Commend'),
+                        ('BULB', 'Insight'),
+                        ('ALERT', 'Critical'),
+                      ].map((item) {
+                        final rxType = item.$1;
+                        final rxLabel = item.$2;
                         return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
                           child: InkWell(
                             onTap: () {
                               ref.read(audioServiceProvider).playClickSound();
-                              _commentController.text = '${_commentController.text}$emoji ';
-                              _commentController.selection = TextSelection.fromPosition(
-                                TextPosition(offset: _commentController.text.length),
-                              );
+                              if (rxType == 'LOVE') {
+                                notifier.supportReport();
+                              } else {
+                                notifier.reactToReport(rxType);
+                              }
                             },
                             borderRadius: BorderRadius.circular(16),
                             child: Container(
@@ -1219,8 +1230,23 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                               decoration: BoxDecoration(
                                 color: AppColors.surfaceMutedLight,
                                 borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.borderLight),
                               ),
-                              child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Fix9jaReactionBadge(type: rxType, size: 16),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    rxLabel,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textSecondaryLight,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -1508,29 +1534,30 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     required VoidCallback onTap,
   }) {
     final hasCount = count > 0;
+    final accentColor = Fix9jaReactionBadge.colorFor(emoji);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          color: hasCount ? AppColors.primarySoft : Colors.white,
+          color: hasCount ? accentColor.withValues(alpha: 0.1) : AppColors.surfaceLight,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: hasCount ? AppColors.primary.withValues(alpha: 0.4) : AppColors.borderLight,
+            color: hasCount ? accentColor.withValues(alpha: 0.4) : AppColors.borderLight,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 14)),
+            Fix9jaReactionBadge(type: emoji, size: 18),
             const SizedBox(width: 6),
             Text(
               hasCount ? '$label ($count)' : label,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: hasCount ? FontWeight.w700 : FontWeight.w500,
-                color: hasCount ? AppColors.primaryDark : AppColors.textSecondaryLight,
+                fontWeight: hasCount ? FontWeight.w700 : FontWeight.w600,
+                color: hasCount ? accentColor : AppColors.textSecondaryLight,
               ),
             ),
           ],

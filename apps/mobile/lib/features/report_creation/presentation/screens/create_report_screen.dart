@@ -313,13 +313,13 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Report Successfully Logged',
+                'Saved successfully.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
               Text(
-                'Reference #${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)} is now live in the LGA dispatch queue.',
+                'Reference #${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)} has been saved to the Fix9ja database.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
               ),
@@ -341,8 +341,8 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
       if (e is NetworkFailure) {
         showFix9jaFeedbackPopup(
           context,
-          title: 'Saved Offline for Sync',
-          message: 'You appear to be offline or the server is unreachable. Your report has been queued locally and will sync automatically when connected.',
+          title: 'Queued offline — not yet saved to server.',
+          message: 'Your device could not reach the Fix9ja server. Your report is queued offline and will sync when internet connection returns.',
           isError: false,
         );
       } else {

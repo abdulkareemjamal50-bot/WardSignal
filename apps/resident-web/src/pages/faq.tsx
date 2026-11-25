@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Layout } from '../components/Layout';
 import { Card, Input } from '@design-system/react';
+import { Icon } from '../components/Icon';
 
 export default function FAQPage() {
   const [search, setSearch] = useState('');
@@ -52,7 +53,7 @@ export default function FAQPage() {
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-10">
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 text-[#008751] text-xs font-bold border border-emerald-200 mb-3">
-            <span>💡</span>
+            <Icon name="bulb" className="w-3.5 h-3.5" />
             <span>CITIZEN KNOWLEDGE BASE & HELP CENTER</span>
           </div>
           <h1 className="text-3xl font-black text-[#0F172A] tracking-tight mb-3">
@@ -63,7 +64,7 @@ export default function FAQPage() {
           </p>
 
           <Input
-            placeholder="🔍 Search questions (e.g. emergency, response time, privacy, account)..."
+            placeholder="Search questions (e.g. emergency, response time, privacy, account)..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

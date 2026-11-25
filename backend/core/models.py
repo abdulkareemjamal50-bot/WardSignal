@@ -98,6 +98,8 @@ class Notification(models.Model):
         ('PUBLIC_RESPONSE', 'Public Response'),
         ('COMMENT', 'New Comment'),
         ('ASSIGNED', 'Report Assigned'),
+        ('REPORT_REOPENED', 'Report Reopened'),
+        ('REACTION', 'New Reaction'),
     )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

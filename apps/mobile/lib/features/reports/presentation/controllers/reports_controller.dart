@@ -276,7 +276,7 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
   }
 
   Future<void> reactToReport(String reportId, String reactionType) async {
-    // Optimistic UI update
+    final previousReports = state.reports;
     final updated = state.reports.map((r) {
       if (r.id == reportId) {
         final currentCount = r.reactions[reactionType] ?? 0;
@@ -310,13 +310,16 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
         }).toList();
         state = state.copyWith(reports: synced);
       }
-    } catch (_) {
-      // Keep optimistic update or reload on error
+    } catch (e) {
+      state = state.copyWith(
+        reports: previousReports,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
     }
   }
 
   Future<void> supportReport(String reportId) async {
-    // Optimistic UI update
+    final previousReports = state.reports;
     final updated = state.reports.map((r) {
       if (r.id == reportId) {
         return r.copyWith(supportCount: r.supportCount + 1);
@@ -335,7 +338,12 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
         return r;
       }).toList();
       state = state.copyWith(reports: synced);
-    } catch (_) {}
+    } catch (e) {
+      state = state.copyWith(
+        reports: previousReports,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
   }
 }
 

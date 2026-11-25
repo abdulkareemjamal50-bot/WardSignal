@@ -121,7 +121,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('🎉 Your 24-Hour Civic Status is now live!'),
+        content: Text('Your 24-Hour Civic Status is now live!'),
         backgroundColor: AppColors.primary,
       ),
     );

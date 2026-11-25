@@ -101,7 +101,9 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images):
                         timeout=15
                     )
                     if os.path.exists(poster_filepath) and os.path.getsize(poster_filepath) > 0:
-                        images_out.append(f"/media/videos/{poster_filename}")
+                        with open(poster_filepath, 'rb') as pf:
+                            b64_poster = base64.b64encode(pf.read()).decode('ascii')
+                        images_out.append(f"data:image/jpeg;base64,{b64_poster}")
             except Exception as e:
                 print(f"FFmpeg video processing fallback: {e}")
                 if not os.path.exists(final_filepath) and os.path.exists(raw_filepath):
@@ -170,6 +172,30 @@ def serialize_report(report, is_detail=False, request=None):
 
     support_count = AuditLog.objects.filter(target_id=str(report.id), action='REPORT_SUPPORTED').count()
 
+    auth_user = None
+    if request is not None:
+        req_u = getattr(request, 'user', None)
+        if req_u and getattr(req_u, 'is_authenticated', False):
+            auth_user = req_u
+        else:
+            auth_user = get_optional_auth_user(request)
+
+    is_staff_viewer = bool(
+        auth_user and getattr(auth_user, 'role', None) in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
+    )
+
+    user_reaction = None
+    has_supported = False
+    if auth_user:
+        my_rx = report.reactions.filter(user_id=auth_user.id).first()
+        if my_rx:
+            user_reaction = my_rx.reaction_type
+        has_supported = AuditLog.objects.filter(
+            user_id=auth_user.id,
+            target_id=str(report.id),
+            action='REPORT_SUPPORTED'
+        ).exists()
+
     staff_profile = report.assigned_staff
     staff_user = staff_profile.user if staff_profile else None
 
@@ -209,7 +235,9 @@ def serialize_report(report, is_detail=False, request=None):
         'commentsCount': len(comments_list),
         'reactions': reaction_counts,
         'reactionsCount': total_reactions,
+        'userReaction': user_reaction,
         'supportCount': support_count,
+        'hasSupported': has_supported,
         'history': [
             {
                 'id': str(h.id),
@@ -246,7 +274,7 @@ def serialize_report(report, is_detail=False, request=None):
                 'reportId': str(report.id)
             }
             for n in report.internal_notes.all().order_by('created_at')
-        ]
+        ] if is_staff_viewer else []
     }
 
     if is_detail:
@@ -335,6 +363,21 @@ class ReportListCreateView(APIView):
         longitude = data.get('longitude')
         public_area = data.get('publicArea')
         images = data.get('images', [])
+        if isinstance(images, str):
+            try:
+                images = json.loads(images)
+            except Exception:
+                images = [images] if images.strip() else []
+        elif not isinstance(images, list):
+            images = list(images) if images else []
+
+        if hasattr(request, 'FILES') and request.FILES:
+            for file_key in request.FILES:
+                for up_file in request.FILES.getlist(file_key):
+                    ctype = getattr(up_file, 'content_type', '') or 'image/jpeg'
+                    if ctype.startswith('image/'):
+                        b64_img = base64.b64encode(up_file.read()).decode('ascii')
+                        images.append(f"data:{ctype};base64,{b64_img}")
         video_url = data.get('videoUrl')
         audio_url = data.get('audioUrl')
         is_live = bool(data.get('isLive'))
@@ -797,7 +840,7 @@ class ReportReactView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request, id):
-        reaction_type = request.data.get('reactionType', '❤️')
+        reaction_type = request.data.get('reactionType', 'LOVE')
         guest_id = request.data.get('guestId')
 
         report = Report.objects.filter(id=id).first()
@@ -814,13 +857,16 @@ class ReportReactView(APIView):
                 defaults={'name': 'Community Guest', 'role': 'RESIDENT'}
             )
 
-        existing = ReportReaction.objects.filter(report=report, user=user_obj, reaction_type=reaction_type).first()
-        if existing:
-            existing.delete()
+        existing_same = ReportReaction.objects.filter(report=report, user=user_obj, reaction_type=reaction_type).first()
+        if existing_same:
+            ReportReaction.objects.filter(report=report, user=user_obj).delete()
             active = False
+            user_reaction = None
         else:
+            ReportReaction.objects.filter(report=report, user=user_obj).delete()
             ReportReaction.objects.create(report=report, user=user_obj, reaction_type=reaction_type)
             active = True
+            user_reaction = reaction_type
 
         reactions_map = {}
         total = 0
@@ -831,6 +877,33 @@ class ReportReactView(APIView):
         return Response({
             'active': active,
             'reactionType': reaction_type,
+            'userReaction': user_reaction,
+            'reactions': reactions_map,
+            'reactionsCount': total,
+            'totalReactions': total
+        })
+
+    def delete(self, request, id):
+        guest_id = request.data.get('guestId') or request.query_params.get('guestId')
+        report = Report.objects.filter(id=id).first()
+        if not report:
+            return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        auth_user = get_optional_auth_user(request)
+        if auth_user:
+            ReportReaction.objects.filter(report=report, user=auth_user).delete()
+        elif guest_id:
+            ReportReaction.objects.filter(report=report, user__email=f"{guest_id}@fix9ja.org").delete()
+
+        reactions_map = {}
+        total = 0
+        for r in report.reactions.values('reaction_type').annotate(count=Count('id')):
+            reactions_map[r['reaction_type']] = r['count']
+            total += r['count']
+
+        return Response({
+            'active': False,
+            'userReaction': None,
             'reactions': reactions_map,
             'reactionsCount': total,
             'totalReactions': total
@@ -1091,8 +1164,21 @@ class ReportSupportView(APIView):
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        log_audit_event(request.user.id, 'REPORT_SUPPORTED', str(id), {'userId': str(request.user.id)})
-        return Response({'message': 'Community support recorded', 'reportId': str(id)})
+        existing = AuditLog.objects.filter(
+            user_id=request.user.id,
+            target_id=str(id),
+            action='REPORT_SUPPORTED'
+        )
+        if not existing.exists():
+            log_audit_event(request.user.id, 'REPORT_SUPPORTED', str(id), {'userId': str(request.user.id)})
+
+        support_count = AuditLog.objects.filter(target_id=str(id), action='REPORT_SUPPORTED').count()
+        return Response({
+            'message': 'Community support recorded',
+            'reportId': str(id),
+            'supported': True,
+            'supportCount': support_count
+        })
 
 class ReportMergeView(APIView):
     permission_classes = [IsStaffOrAdmin]

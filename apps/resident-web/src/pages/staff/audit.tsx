@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AgencyLayout } from '../../components/AgencyLayout';
 import { Card, Badge, Button } from '@design-system/react';
 import { api } from '../../api/client';
+import { Icon } from '../../components/Icon';
 
 export default function StaffAuditPage() {
   const [logs, setLogs] = useState<any[]>([]);
@@ -26,7 +27,7 @@ export default function StaffAuditPage() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
           <div>
             <div className="flex items-center space-x-2">
-              <span className="p-1.5 rounded-lg bg-emerald-50 text-[#008751] font-bold text-sm">📜</span>
+              <span className="p-2 rounded-xl bg-emerald-50 text-[#008751]"><Icon name="fileText" className="w-4 h-4" /></span>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
                 Government Compliance &amp; Audit Trail
               </h1>
@@ -40,9 +41,10 @@ export default function StaffAuditPage() {
             variant="outline"
             size="sm"
             onClick={fetchLogs}
-            className="text-xs font-bold border-slate-300 hover:border-[#008751] hover:text-[#008751]"
+            className="text-xs font-bold border-slate-300 hover:border-[#008751] hover:text-[#008751] inline-flex items-center space-x-1.5"
           >
-            ↻ Refresh Ledger
+            <Icon name="refresh" className="w-3.5 h-3.5" />
+            <span>Refresh Ledger</span>
           </Button>
         </div>
 

@@ -214,8 +214,8 @@ export default function AgencyAdminPage() {
     return (
       <AgencyLayout title="Restricted Access — Fix9ja">
         <Card className="p-12 text-center max-w-lg mx-auto mt-12 bg-white rounded-3xl border border-slate-200 shadow-xl">
-          <div className="w-16 h-16 rounded-3xl bg-amber-50 text-[#008751] flex items-center justify-center mx-auto mb-4 text-2xl shadow-inner">
-            🛡️
+          <div className="w-16 h-16 rounded-3xl bg-amber-50 text-[#008751] flex items-center justify-center mx-auto mb-4 shadow-inner">
+            <Icon name="shieldCheck" className="w-7 h-7" />
           </div>
           <h2 className="text-xl font-black text-slate-900 mb-2">Admin Access Required</h2>
           <p className="text-xs text-slate-500 mb-6 leading-relaxed">

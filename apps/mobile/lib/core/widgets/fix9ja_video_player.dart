@@ -216,7 +216,7 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
           initialized: _initialized,
           isLive: widget.isLive,
           reportId: widget.reportId,
-          title: widget.title ?? (widget.isLive ? '🔴 Live Civic Broadcast' : 'Civic Video Report'),
+          title: widget.title ?? (widget.isLive ? 'Live Civic Broadcast' : 'Civic Video Report'),
           reporterName: widget.reporterName ?? 'Verified Citizen',
           publicArea: widget.publicArea ?? 'Nigeria Civic Network',
           timeSubtitle: _buildFacebookTimeSubtitle(),

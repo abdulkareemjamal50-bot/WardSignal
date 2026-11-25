@@ -234,7 +234,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
     _recordedVideoPath = path;
     _recordedDurationStr = duration;
     _recordedSizeStr = size;
-    _titleController.text = '🔴 Live Civic Broadcast: Infrastructure Defect at $loc';
+    _titleController.text = 'Live Civic Broadcast: Infrastructure Defect at $loc';
     _descController.text = 'Live on-the-scene civic transmission recorded by verified citizen on Fix9ja network.';
 
     setState(() {
@@ -282,7 +282,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
       final created = await repo.createReport(
         title: _titleController.text.trim().isNotEmpty
             ? _titleController.text.trim()
-            : '🔴 Live Civic Broadcast',
+            : 'Live Civic Broadcast',
         description: _descController.text.trim(),
         categoryId: categoryId,
         severity: _selectedSeverity,
@@ -300,7 +300,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
       if (mounted) {
         showPhoneTopNotificationBanner(
           context,
-          title: '🔴 Live Broadcast Saved to Feed',
+          title: 'Live Broadcast Saved to Feed',
           message: 'Your live video (#${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)}) is now live on the community feed.',
         );
         Navigator.pop(context);
@@ -668,9 +668,9 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildStatColumn('⏱️ DURATION', _recordedDurationStr),
-                        _buildStatColumn('💾 SIZE', _recordedSizeStr),
-                        _buildStatColumn('📹 FORMAT', '1080p MP4'),
+                        _buildStatColumn('DURATION', _recordedDurationStr),
+                        _buildStatColumn('SIZE', _recordedSizeStr),
+                        _buildStatColumn('FORMAT', '1080p MP4'),
                       ],
                     ),
                   ),

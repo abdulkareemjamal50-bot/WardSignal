@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AgencyLayout } from '../../../components/AgencyLayout';
 import { Button, Card, Badge } from '@design-system/react';
 import { api } from '../../../api/client';
+import { Icon } from '../../../components/Icon';
 
 export default function StaffReportWorkspacePage() {
   const router = useRouter();
@@ -250,9 +251,9 @@ export default function StaffReportWorkspacePage() {
               {report.videoUrl && (
                 <div>
                   <div className="text-xs font-bold text-slate-800 mb-2 flex items-center space-x-2">
-                    <span>🎥</span>
+                    <Icon name="video" className="w-4 h-4 text-[#008751]" />
                     <span>
-                      {report.isLive ? '🔴 Live Video Stream Recorded by Resident' : 'Resident Video Report'}
+                      {report.isLive ? 'Live Video Stream Recorded by Resident' : 'Resident Video Report'}
                     </span>
                   </div>
                   <video
@@ -267,7 +268,7 @@ export default function StaffReportWorkspacePage() {
               {report.audioUrl && (
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="text-xs font-bold text-[#008751] flex items-center space-x-2">
-                    <span>🎙️</span>
+                    <Icon name="mic" className="w-4 h-4" />
                     <span>Listen to Resident Voice Note:</span>
                   </div>
                   <audio src={report.audioUrl} controls className="h-9 w-full sm:w-72" />
@@ -280,7 +281,7 @@ export default function StaffReportWorkspacePage() {
           {report.images && report.images.length > 0 && (
             <div className="mt-5 pt-5 border-t border-slate-100">
               <div className="text-xs font-bold text-slate-800 mb-3 flex items-center space-x-2">
-                <span>📸</span>
+                <Icon name="camera" className="w-4 h-4 text-[#008751]" />
                 <span>Resident Photos ({report.images.length})</span>
               </div>
               <div className="flex flex-wrap gap-3">

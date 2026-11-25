@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { Button, Card, Badge } from '@design-system/react';
 import { api } from '../api/client';
+import { Icon, IconName } from '../components/Icon';
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -15,35 +16,35 @@ export default function CategoriesPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const categoryMetadata: Record<string, { image: string; icon: string; dept: string }> = {
+  const categoryMetadata: Record<string, { image: string; icon: IconName; dept: string }> = {
     'Potholes & Road Damage': {
       image: '/images/awolowo-crater.jpg',
-      icon: '🛣️',
+      icon: 'road',
       dept: 'Public Works & Roads'
     },
     'Flooding & Drainage': {
       image: '/images/drainage.jpg',
-      icon: '🌊',
+      icon: 'droplets',
       dept: 'Drainage & Water Management'
     },
     'Streetlights & Signals': {
       image: '/images/streetlight.jpg',
-      icon: '💡',
+      icon: 'bulb',
       dept: 'Electrical & Lighting'
     },
     'Water & Pipeline Leaks': {
       image: '/images/drainage.jpg',
-      icon: '🚰',
+      icon: 'water',
       dept: 'Public Water Supply'
     },
     'Waste & Sanitation': {
       image: '/images/waste-sanitation.jpg',
-      icon: '🗑️',
+      icon: 'trash',
       dept: 'Environmental Sanitation'
     },
     'Public Facilities & Parks': {
       image: '/images/fixed-road.jpg',
-      icon: '🏛️',
+      icon: 'landmark',
       dept: 'Local Works & Facilities Team'
     }
   };
@@ -70,7 +71,7 @@ export default function CategoriesPage() {
             {categories.map((c) => {
               const meta = categoryMetadata[c.name] || {
                 image: '/images/fixed-road.jpg',
-                icon: '🏛️',
+                icon: 'landmark' as IconName,
                 dept: 'Public Works Department'
               };
 
@@ -86,7 +87,7 @@ export default function CategoriesPage() {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
                       <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-sm px-2.5 py-1 rounded-md text-xs font-bold text-slate-900 shadow-sm flex items-center space-x-1.5">
-                        <span>{meta.icon}</span>
+                        <Icon name={meta.icon} className="w-3.5 h-3.5 text-[#008751]" />
                         <span>{c.name}</span>
                       </div>
                       <div className="absolute bottom-3 left-3 text-[11px] text-emerald-300 font-semibold">

@@ -140,9 +140,19 @@ export default function StaffModerationPage() {
                         <Badge status={r.status} />
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-slate-500">
-                        <span className="truncate max-w-[140px]">📍 {r.publicArea || 'Nigerian Community'}</span>
-                        <span className={workStarted ? 'text-[#008751] font-bold' : 'text-slate-400'}>
-                          {workStarted ? '🚜 Work Begun' : 'Logged'}
+                        <span className="truncate max-w-[140px] inline-flex items-center space-x-1">
+                          <Icon name="pin" className="w-2.5 h-2.5 text-[#008751] shrink-0" />
+                          <span className="truncate">{r.publicArea || 'Nigerian Community'}</span>
+                        </span>
+                        <span className={workStarted ? 'text-[#008751] font-bold inline-flex items-center space-x-1' : 'text-slate-400'}>
+                          {workStarted ? (
+                            <>
+                              <Icon name="wrench" className="w-2.5 h-2.5" />
+                              <span>Work Begun</span>
+                            </>
+                          ) : (
+                            'Logged'
+                          )}
                         </span>
                       </div>
                     </div>
@@ -196,8 +206,9 @@ export default function StaffModerationPage() {
                   {/* Live Preview of What Residents See When Reporting Same Area */}
                   <div className="p-4 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/50 space-y-2 mb-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-[#008751]">
-                        🔔 Live Resident Same-Area Alert Preview
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#008751] inline-flex items-center space-x-1">
+                        <Icon name="bell" className="w-3 h-3" />
+                        <span>Live Resident Same-Area Alert Preview</span>
                       </span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-slate-700">
                         Automatic Duplicate Prevention
@@ -208,17 +219,20 @@ export default function StaffModerationPage() {
                       <strong>{selectedReport.publicArea || 'this area'}</strong>, Fix9ja automatically displays:
                     </p>
                     <div
-                      className={`p-3 rounded-xl border text-xs font-bold ${
+                      className={`p-3 rounded-xl border text-xs font-bold flex items-center space-x-2 ${
                         isWorkBegun || isResolved
                           ? 'bg-[#008751] text-white border-emerald-700'
                           : 'bg-white text-[#008751] border-emerald-300'
                       }`}
                     >
-                      {isWorkBegun
-                        ? `🚜 Already Reported in ${selectedReport.publicArea || 'This Area'} — Engineering Field Work Has Begun!`
-                        : isResolved
-                        ? `✅ Already Reported in ${selectedReport.publicArea || 'This Area'} — Repair Work Completed & Verified!`
-                        : `⏳ Already Reported in ${selectedReport.publicArea || 'This Area'} — Waiting for Staff Check (Work Not Yet Started)`}
+                      <Icon name={isWorkBegun ? 'wrench' : isResolved ? 'checkCircle' : 'clock'} className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isWorkBegun
+                          ? `Already Reported in ${selectedReport.publicArea || 'This Area'} — Engineering Field Work Has Begun!`
+                          : isResolved
+                          ? `Already Reported in ${selectedReport.publicArea || 'This Area'} — Repair Work Completed & Verified!`
+                          : `Already Reported in ${selectedReport.publicArea || 'This Area'} — Waiting for Staff Check (Work Not Yet Started)`}
+                      </span>
                     </div>
                   </div>
 
@@ -234,9 +248,10 @@ export default function StaffModerationPage() {
                             'Engineering crew dispatched to site; physical repair work has begun.'
                           )
                         }
-                        className="bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751] font-bold text-xs"
+                        className="bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751] font-bold text-xs inline-flex items-center space-x-1.5"
                       >
-                        🚜 Set &ldquo;Work Has Begun&rdquo; (IN_PROGRESS)
+                        <Icon name="wrench" className="w-3.5 h-3.5" />
+                        <span>Set &ldquo;Work Has Begun&rdquo; (IN_PROGRESS)</span>
                       </Button>
                       <Button
                         size="sm"
@@ -248,9 +263,10 @@ export default function StaffModerationPage() {
                             'Incident acknowledged; awaiting field team deployment.'
                           )
                         }
-                        className="text-xs font-bold"
+                        className="text-xs font-bold inline-flex items-center space-x-1.5"
                       >
-                        ⏳ Set &ldquo;Work Not Yet Started&rdquo;
+                        <Icon name="clock" className="w-3.5 h-3.5" />
+                        <span>Set &ldquo;Work Not Yet Started&rdquo;</span>
                       </Button>
                       <Button
                         size="sm"
@@ -261,9 +277,10 @@ export default function StaffModerationPage() {
                             'Field repair work completed and inspected.'
                           )
                         }
-                        className="bg-[#008751] hover:bg-[#00663C] text-white font-bold text-xs"
+                        className="bg-[#008751] hover:bg-[#00663C] text-white font-bold text-xs inline-flex items-center space-x-1.5"
                       >
-                        ✅ Mark Work Completed
+                        <Icon name="checkCircle" className="w-3.5 h-3.5" />
+                        <span>Mark Work Completed</span>
                       </Button>
                     </div>
 
@@ -293,8 +310,9 @@ export default function StaffModerationPage() {
                         >
                           <div>
                             <div className="font-bold text-slate-900">{sim.title}</div>
-                            <div className="text-[11px] text-slate-500">
-                              📍 {sim.publicArea} &bull; {sim.workStatusSummary}
+                            <div className="text-[11px] text-slate-500 flex items-center space-x-1">
+                              <Icon name="pin" className="w-3 h-3 text-[#008751]" />
+                              <span>{sim.publicArea} &bull; {sim.workStatusSummary}</span>
                             </div>
                           </div>
                           <div className="flex items-center space-x-2">

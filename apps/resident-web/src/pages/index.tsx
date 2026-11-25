@@ -18,17 +18,17 @@ export const NIGERIAN_STATES = [
   'Taraba', 'Yobe', 'Zamfara'
 ];
 
-export const REGIONAL_HUBS = [
-  { id: 'ALL', label: '🇳🇬 All Nigeria' },
-  { id: 'Abuja', label: '🏛️ Abuja (FCT)' },
-  { id: 'Lagos', label: '🌆 Lagos' },
-  { id: 'Rivers', label: '🌊 Rivers (PH)' },
-  { id: 'Kano', label: '🕌 Kano' },
-  { id: 'Oyo', label: '🌳 Oyo (Ibadan)' },
-  { id: 'Enugu', label: '⚡ Enugu' },
-  { id: 'Kaduna', label: '📍 Kaduna' },
-  { id: 'Edo', label: '🏛️ Edo (Benin)' },
-  { id: 'Delta', label: '🚢 Delta' }
+export const REGIONAL_HUBS: { id: string; label: string; icon: IconName }[] = [
+  { id: 'ALL', label: 'All Nigeria', icon: 'globe' },
+  { id: 'Abuja', label: 'Abuja (FCT)', icon: 'landmark' },
+  { id: 'Lagos', label: 'Lagos', icon: 'building2' },
+  { id: 'Rivers', label: 'Rivers (PH)', icon: 'droplets' },
+  { id: 'Kano', label: 'Kano', icon: 'community' },
+  { id: 'Oyo', label: 'Oyo (Ibadan)', icon: 'mapPinned' },
+  { id: 'Enugu', label: 'Enugu', icon: 'zap' },
+  { id: 'Kaduna', label: 'Kaduna', icon: 'pin' },
+  { id: 'Edo', label: 'Edo (Benin)', icon: 'landmark' },
+  { id: 'Delta', label: 'Delta', icon: 'navigation' }
 ];
 
 const STORY_CATEGORIES: {
@@ -445,10 +445,10 @@ export default function HomePage() {
                       }}
                       className="w-full sm:w-auto px-3.5 py-2.5 rounded-2xl bg-emerald-50/90 border border-emerald-300/80 text-xs font-bold text-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/20 cursor-pointer shadow-2xs transition-all hover:bg-emerald-100/70"
                     >
-                      <option value="ALL">🇳🇬 All 36 States + FCT</option>
+                      <option value="ALL">All 36 States + FCT</option>
                       {NIGERIAN_STATES.map((st) => (
                         <option key={st} value={st}>
-                          📍 {st} {st.includes('Abuja') ? '' : 'State'}
+                          {st} {st.includes('Abuja') ? '' : 'State'}
                         </option>
                       ))}
                     </select>
@@ -498,7 +498,7 @@ export default function HomePage() {
                   style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                 >
                   <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px] shrink-0 mr-1 flex items-center space-x-1">
-                    <span>📍</span>
+                    <Icon name="pin" className="w-3 h-3 text-[#008751]" />
                     <span>Hubs:</span>
                   </span>
                   {REGIONAL_HUBS.map((hub) => {
@@ -520,13 +520,14 @@ export default function HomePage() {
                             setAreaSearch('');
                           }
                         }}
-                        className={`px-3 py-1 rounded-full font-bold transition-all shrink-0 cursor-pointer ${
+                        className={`inline-flex items-center space-x-1 px-3 py-1 rounded-full font-bold transition-all shrink-0 cursor-pointer ${
                           isSelected
                             ? 'bg-[#008751] text-white shadow-xs'
                             : 'bg-slate-100/90 hover:bg-slate-200/90 text-slate-600'
                         }`}
                       >
-                        {hub.label}
+                        <Icon name={hub.icon} className="w-3 h-3" />
+                        <span>{hub.label}</span>
                       </button>
                     );
                   })}
@@ -540,10 +541,10 @@ export default function HomePage() {
                     style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                   >
                     {[
-                      { id: 'ALL', label: 'All Status', dot: '', icon: '' },
-                      { id: 'WORKING', label: 'Work Underway', dot: 'bg-blue-500 animate-ping', icon: '' },
-                      { id: 'FIXED', label: 'Fixed & Verified', dot: 'bg-emerald-500', icon: '✓' },
-                      { id: 'WAITING', label: 'Awaiting Crew', dot: 'bg-amber-500', icon: '' }
+                      { id: 'ALL', label: 'All Status', dot: '', icon: false },
+                      { id: 'WORKING', label: 'Work Underway', dot: 'bg-blue-500 animate-ping', icon: false },
+                      { id: 'FIXED', label: 'Fixed & Verified', dot: 'bg-emerald-500', icon: true },
+                      { id: 'WAITING', label: 'Awaiting Crew', dot: 'bg-amber-500', icon: false }
                     ].map((tab) => (
                       <button
                         key={tab.id}
@@ -561,7 +562,7 @@ export default function HomePage() {
                             <span className={`relative inline-flex rounded-full h-2 w-2 ${tab.dot.replace(' animate-ping', '')}`} />
                           </span>
                         )}
-                        {tab.icon && <span className="text-emerald-500 font-bold">{tab.icon}</span>}
+                        {tab.icon && <Icon name="check" className="w-3.5 h-3.5 text-emerald-500" strokeWidth={2.5} />}
                         <span>{tab.label}</span>
                       </button>
                     ))}
@@ -576,46 +577,50 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={() => setSortBy('newest')}
-                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                           sortBy === 'newest'
                             ? 'bg-white text-slate-900 shadow-2xs font-bold'
                             : 'text-slate-500 hover:text-slate-900'
                         }`}
                       >
-                        🕒 Latest
+                        <Icon name="clock" className="w-3.5 h-3.5" />
+                        <span>Latest</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSortBy('supported')}
-                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                           sortBy === 'supported'
                             ? 'bg-white text-slate-900 shadow-2xs font-bold'
                             : 'text-slate-500 hover:text-slate-900'
                         }`}
                       >
-                        🔥 Most Supported
+                        <Icon name="flame" className="w-3.5 h-3.5 text-amber-500" />
+                        <span>Most Supported</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSortBy('urgent')}
-                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                           sortBy === 'urgent'
                             ? 'bg-white text-red-600 shadow-2xs font-bold'
                             : 'text-slate-500 hover:text-slate-900'
                         }`}
                       >
-                        ⚡ High Urgency
+                        <Icon name="zap" className="w-3.5 h-3.5 text-red-500" />
+                        <span>High Urgency</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSortBy('fixed')}
-                        className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                           sortBy === 'fixed'
                             ? 'bg-white text-[#008751] shadow-2xs font-bold'
                             : 'text-slate-500 hover:text-slate-900'
                         }`}
                       >
-                        ✅ Solved
+                        <Icon name="checkCircle" className="w-3.5 h-3.5 text-[#008751]" />
+                        <span>Solved</span>
                       </button>
                     </div>
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Layout } from '../components/Layout';
 import { Card } from '@design-system/react';
+import { Icon } from '../components/Icon';
 
 export default function AboutPage() {
   return (
@@ -9,7 +10,7 @@ export default function AboutPage() {
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto mb-12">
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 text-[#008751] text-xs font-bold border border-emerald-200 mb-3">
-            <span>🇳🇬</span>
+            <Icon name="shieldCheck" className="w-3.5 h-3.5" />
             <span>NIGERIAN CIVIC DIGITAL INFRASTRUCTURE</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-[#0F172A] tracking-tight mb-4">
@@ -42,8 +43,8 @@ export default function AboutPage() {
         {/* Core Principles Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12 text-xs">
           <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#008751] font-bold text-lg flex items-center justify-center mb-3 border border-emerald-200">
-              🎯
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#008751] font-bold flex items-center justify-center mb-3 border border-emerald-200">
+              <Icon name="target" className="w-5 h-5" />
             </div>
             <h3 className="text-base font-bold text-slate-900 mb-2">Our Civic Mission</h3>
             <p className="text-slate-600 leading-relaxed">
@@ -52,12 +53,12 @@ export default function AboutPage() {
           </Card>
 
           <Card className="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 font-bold text-lg flex items-center justify-center mb-3 border border-blue-200">
-              ⚖️
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 font-bold flex items-center justify-center mb-3 border border-blue-200">
+              <Icon name="scale" className="w-5 h-5" />
             </div>
             <h3 className="text-base font-bold text-slate-900 mb-2">Open Civic Integrity</h3>
             <p className="text-slate-600 leading-relaxed">
-              Every status transition—from initial citizen filing through engineering assessment to field repair closure—is permanently logged in an open audit ledger. Municipal responses and contractor remarks are public record.
+              Every status transition—from initial citizen filing through engineering assessment to field repair closure—is permanently logged in an open audit ledger. Local responses and contractor remarks are public record.
             </p>
           </Card>
         </div>
@@ -65,7 +66,7 @@ export default function AboutPage() {
         {/* Core Pillars */}
         <Card className="p-8 bg-white border border-slate-200 shadow-sm rounded-2xl">
           <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-6 flex items-center space-x-2">
-            <span>🏛️</span>
+            <Icon name="landmark" className="w-4 h-4 text-[#008751]" />
             <span>Four Pillars of Fix9ja Governance</span>
           </h3>
 

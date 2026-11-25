@@ -261,6 +261,20 @@ export const api = {
       return res.data;
     }
   },
+  notifications: {
+    list: async () => {
+      const res = await apiClient.get('/users/notifications');
+      return res.data;
+    },
+    markRead: async (id: string) => {
+      const res = await apiClient.post(`/users/notifications/${id}/read`);
+      return res.data;
+    },
+    markAllRead: async () => {
+      const res = await apiClient.post('/users/notifications/read-all');
+      return res.data;
+    }
+  },
   meta: {
     getStats: async () => {
       const res = await apiClient.get('/meta/stats');
@@ -270,8 +284,24 @@ export const api = {
       const res = await apiClient.get('/meta/categories');
       return res.data;
     },
+    createCategory: async (data: { name: string; description?: string }) => {
+      const res = await apiClient.post('/meta/categories', data);
+      return res.data;
+    },
+    deleteCategory: async (id: string) => {
+      const res = await apiClient.delete(`/meta/categories/${id}`);
+      return res.data;
+    },
     getDepartments: async () => {
       const res = await apiClient.get('/meta/departments');
+      return res.data;
+    },
+    createDepartment: async (data: { name: string }) => {
+      const res = await apiClient.post('/meta/departments', data);
+      return res.data;
+    },
+    deleteDepartment: async (id: string) => {
+      const res = await apiClient.delete(`/meta/departments/${id}`);
       return res.data;
     },
     getAuditLogs: async (params?: { limit?: number; offset?: number }) => {

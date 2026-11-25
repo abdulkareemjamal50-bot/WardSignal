@@ -182,8 +182,9 @@ export default function ProfilePage() {
                   <span className="w-2 h-2 rounded-full bg-[#00C853] animate-pulse"></span>
                   <span>VERIFIED COMMUNITY CITIZEN</span>
                 </span>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
-                  🇳🇬 Nigeria
+                <span className="inline-flex items-center space-x-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
+                  <Icon name="globe" className="w-3 h-3 text-emerald-400" />
+                  <span>Nigeria</span>
                 </span>
               </div>
 
@@ -213,14 +214,14 @@ export default function ProfilePage() {
         {/* Global Feedback Banners */}
         {saveSuccessMsg && (
           <div className="mb-6 p-4 bg-emerald-50 border-2 border-emerald-300 text-emerald-900 rounded-2xl text-xs font-bold flex items-center space-x-3 shadow-md transition-all animate-bounce">
-            <span className="w-6 h-6 rounded-full bg-[#008751] text-white flex items-center justify-center shrink-0">✓</span>
+            <span className="w-6 h-6 rounded-full bg-[#008751] text-white flex items-center justify-center shrink-0"><Icon name="check" className="w-3.5 h-3.5" /></span>
             <span>{saveSuccessMsg}</span>
           </div>
         )}
 
         {errorMsg && (
           <div className="mb-6 p-4 bg-red-50 border-2 border-red-300 text-red-900 rounded-2xl text-xs font-bold flex items-center space-x-3 shadow-md">
-            <span className="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0">✕</span>
+            <span className="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0"><Icon name="x" className="w-3.5 h-3.5" /></span>
             <span>{errorMsg}</span>
           </div>
         )}
@@ -380,7 +381,7 @@ export default function ProfilePage() {
             <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-3xl space-y-6">
               <div>
                 <h2 className="text-base font-bold text-slate-900 mb-1 flex items-center space-x-2">
-                  <span>🏘️</span>
+                  <Icon name="community" className="w-4 h-4 text-[#008751]" />
                   <span>Your Community & Local Area</span>
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -404,7 +405,7 @@ export default function ProfilePage() {
                   ))}
                 </select>
                 <div className="mt-3 flex items-center space-x-2 text-[11px] text-emerald-800 font-medium">
-                  <span>✓</span>
+                  <Icon name="checkCircle" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
                   <span>Your reports will automatically go to the local team serving {community}.</span>
                 </div>
               </div>
@@ -432,7 +433,7 @@ export default function ProfilePage() {
             <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-3xl space-y-6">
               <div>
                 <h2 className="text-base font-bold text-slate-900 mb-1 flex items-center space-x-2">
-                  <span>🔔</span>
+                  <Icon name="bell" className="w-4 h-4 text-[#008751]" />
                   <span>Civic Notifications & Alert Channels</span>
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -500,7 +501,7 @@ export default function ProfilePage() {
             <Card className="p-6 sm:p-8 bg-white border border-slate-200 shadow-sm rounded-3xl space-y-6">
               <div>
                 <h2 className="text-base font-bold text-slate-900 mb-1 flex items-center space-x-2">
-                  <span>🛡️</span>
+                  <Icon name="shieldCheck" className="w-4 h-4 text-[#008751]" />
                   <span>Nigeria Data Protection Act (NDPA 2023) Safeguards</span>
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -550,7 +551,7 @@ export default function ProfilePage() {
                   </>
                 ) : (
                   <>
-                    <span>✓</span>
+                    <Icon name="check" className="w-4 h-4" />
                     <span>Save Profile Changes</span>
                   </>
                 )}

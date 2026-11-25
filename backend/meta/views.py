@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from reports.models import Department, Category, Report
 from core.models import User, AuditLog
-from core.permissions import IsStaffOrAdmin
+from core.permissions import IsStaffOrAdmin, IsAdminUserRole
 
 PIDGIN_PHONETIC_DICT = {
     'how': 'hau', 'far': 'fa', 'my': 'mai', 'people': 'pipul', 'welcome': 'welkom',
@@ -72,20 +72,79 @@ def split_text_chunks(text, max_len=160):
     return chunks or [text[:max_len]]
 
 class CategoriesView(APIView):
-    permission_classes = [AllowAny]
+    def get_permissions(self):
+        if self.request.method in ['POST', 'DELETE']:
+            return [IsAdminUserRole()]
+        return [AllowAny()]
 
     def get(self, request):
         cats = Category.objects.all().order_by('name')
         data = [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in cats]
         return Response({'categories': data})
 
+    def post(self, request):
+        name = (request.data.get('name') or '').strip()
+        description = (request.data.get('description') or '').strip()
+        if not name:
+            return Response({'error': 'Category name is required'}, status=400)
+        existing = Category.objects.filter(name__iexact=name).first()
+        if existing:
+            return Response({'error': 'A category with this name already exists'}, status=409)
+        cat = Category.objects.create(name=name, description=description or f'{name} infrastructure reports')
+        AuditLog.objects.create(user=request.user, action='CATEGORY_CREATED', target_id=str(cat.id), payload=name)
+        return Response({
+            'message': 'Category created successfully',
+            'category': {'id': str(cat.id), 'name': cat.name, 'description': cat.description}
+        }, status=201)
+
+    def delete(self, request, id=None):
+        cat_id = id or request.data.get('id') or request.query_params.get('id')
+        if not cat_id:
+            return Response({'error': 'Category ID is required'}, status=400)
+        cat = Category.objects.filter(id=cat_id).first()
+        if not cat:
+            return Response({'error': 'Category not found'}, status=404)
+        cat_name = cat.name
+        cat.delete()
+        AuditLog.objects.create(user=request.user, action='CATEGORY_DELETED', target_id=str(cat_id), payload=cat_name)
+        return Response({'message': f'Category "{cat_name}" deleted'})
+
 class DepartmentsView(APIView):
-    permission_classes = [AllowAny]
+    def get_permissions(self):
+        if self.request.method in ['POST', 'DELETE']:
+            return [IsAdminUserRole()]
+        return [AllowAny()]
 
     def get(self, request):
         depts = Department.objects.all().order_by('name')
         data = [{'id': str(d.id), 'name': d.name} for d in depts]
         return Response({'departments': data})
+
+    def post(self, request):
+        name = (request.data.get('name') or '').strip()
+        if not name:
+            return Response({'error': 'Department name is required'}, status=400)
+        existing = Department.objects.filter(name__iexact=name).first()
+        if existing:
+            return Response({'error': 'A department with this name already exists'}, status=409)
+        dept = Department.objects.create(name=name)
+        AuditLog.objects.create(user=request.user, action='DEPARTMENT_CREATED', target_id=str(dept.id), payload=name)
+        return Response({
+            'message': 'Department created successfully',
+            'department': {'id': str(dept.id), 'name': dept.name}
+        }, status=201)
+
+    def delete(self, request, id=None):
+        dept_id = id or request.data.get('id') or request.query_params.get('id')
+        if not dept_id:
+            return Response({'error': 'Department ID is required'}, status=400)
+        dept = Department.objects.filter(id=dept_id).first()
+        if not dept:
+            return Response({'error': 'Department not found'}, status=404)
+        dept_name = dept.name
+        dept.delete()
+        AuditLog.objects.create(user=request.user, action='DEPARTMENT_DELETED', target_id=str(dept_id), payload=dept_name)
+        return Response({'message': f'Department "{dept_name}" deleted'})
 
 class StatsView(APIView):
     permission_classes = [AllowAny]

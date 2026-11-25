@@ -5,6 +5,7 @@ import { Layout } from '../components/Layout';
 import { Button, Input, Card, Badge } from '@design-system/react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
+import { Icon } from '../components/Icon';
 
 export default function MyReportsPage() {
   const router = useRouter();
@@ -69,7 +70,7 @@ export default function MyReportsPage() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-6 border-b border-slate-200 mb-8 gap-4">
           <div>
             <div className="flex items-center space-x-2">
-              <span className="p-1.5 rounded-lg bg-emerald-50 text-[#008751] font-bold text-sm">📁</span>
+              <span className="p-2 rounded-xl bg-emerald-50 text-[#008751]"><Icon name="folder" className="w-4 h-4" /></span>
               <h1 className="text-2xl font-black text-[#0F172A] tracking-tight">
                 My Infrastructure Reports
               </h1>
@@ -90,7 +91,7 @@ export default function MyReportsPage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mb-6 flex flex-col sm:flex-row gap-3">
           <div className="flex-1">
             <Input
-              placeholder="🔍 Search your reports by title or landmark..."
+              placeholder="Search your reports by title or landmark..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

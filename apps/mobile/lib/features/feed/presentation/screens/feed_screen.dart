@@ -15,6 +15,7 @@ import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
+import '../../../../core/widgets/fix9ja_reaction_badge.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
@@ -320,7 +321,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text('📍', style: TextStyle(fontSize: 11)),
+                      const Icon(Icons.location_on_rounded, size: 13, color: AppColors.primary),
                       const SizedBox(width: 3),
                       Flexible(
                         child: Text(
@@ -866,15 +867,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   void _openStatusPicker(BuildContext context, FeedReportsState feedState, FeedReportsNotifier feedNotifier) {
     ref.read(audioServiceProvider).playClickSound();
-    final statusOptions = [
-      {'key': 'ALL', 'label': 'All Statuses', 'icon': '🌐'},
-      {'key': 'SUBMITTED', 'label': 'Submitted (Awaiting Dispatch)', 'icon': '🟡'},
-      {'key': 'ACKNOWLEDGED', 'label': 'Acknowledged by Agency', 'icon': '🔷'},
-      {'key': 'ASSIGNED', 'label': 'Field Crew Assigned', 'icon': '👷'},
-      {'key': 'IN_PROGRESS', 'label': 'Work Underway', 'icon': '🔵'},
-      {'key': 'RESOLVED', 'label': 'Fixed & Verified', 'icon': '🟢'},
-      {'key': 'CLOSED', 'label': 'Closed', 'icon': '⚪'},
-      {'key': 'REJECTED', 'label': 'Rejected', 'icon': '🔴'},
+    final statusOptions = <Map<String, dynamic>>[
+      {'key': 'ALL', 'label': 'All Statuses', 'icon': Icons.public_rounded, 'color': AppColors.primary},
+      {'key': 'SUBMITTED', 'label': 'Submitted (Awaiting Dispatch)', 'icon': Icons.schedule_rounded, 'color': const Color(0xFFD97706)},
+      {'key': 'ACKNOWLEDGED', 'label': 'Acknowledged by Agency', 'icon': Icons.verified_outlined, 'color': const Color(0xFF0284C7)},
+      {'key': 'ASSIGNED', 'label': 'Field Crew Assigned', 'icon': Icons.engineering_rounded, 'color': const Color(0xFF7C3AED)},
+      {'key': 'IN_PROGRESS', 'label': 'Work Underway', 'icon': Icons.handyman_rounded, 'color': const Color(0xFF2563EB)},
+      {'key': 'RESOLVED', 'label': 'Fixed & Verified', 'icon': Icons.check_circle_rounded, 'color': const Color(0xFF008751)},
+      {'key': 'CLOSED', 'label': 'Closed', 'icon': Icons.lock_outline_rounded, 'color': const Color(0xFF64748B)},
+      {'key': 'REJECTED', 'label': 'Rejected', 'icon': Icons.cancel_rounded, 'color': const Color(0xFFDC2626)},
     ];
 
     showModalBottomSheet(
@@ -898,12 +899,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             const SizedBox(height: 12),
             ...statusOptions.map((opt) {
               final isSel = feedState.filters.statusFilter == opt['key'];
+              final Color iconColor = opt['color'] as Color;
               return ListTile(
                 dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                leading: Text(opt['icon']!, style: const TextStyle(fontSize: 18)),
+                leading: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(opt['icon'] as IconData, color: iconColor, size: 17),
+                ),
                 title: Text(
-                  opt['label']!,
+                  opt['label'] as String,
                   style: TextStyle(
                     fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
                     color: isSel ? AppColors.primary : AppColors.textPrimaryLight,
@@ -911,7 +921,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 ),
                 trailing: isSel ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 18) : null,
                 onTap: () {
-                  feedNotifier.setStatusFilter(opt['key']!);
+                  feedNotifier.setStatusFilter(opt['key'] as String);
                   Navigator.pop(ctx);
                 },
               );
@@ -924,11 +934,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   void _openSortPicker(BuildContext context, FeedReportsState feedState, FeedReportsNotifier feedNotifier) {
     ref.read(audioServiceProvider).playClickSound();
-    final sortOptions = [
-      {'key': 'newest', 'label': '⏱️ Latest First', 'desc': 'Newest community posts first'},
-      {'key': 'supported', 'label': '🔥 Most Supported', 'desc': 'Highest citizen endorsements & resonance'},
-      {'key': 'urgency', 'label': '⚡ High Urgency', 'desc': 'Severe hazards requiring rapid dispatch'},
-      {'key': 'solved', 'label': '✅ Solved / Fixed', 'desc': 'Verified completed public works proof'},
+    final sortOptions = <Map<String, dynamic>>[
+      {'key': 'newest', 'label': 'Latest First', 'desc': 'Newest community posts first', 'icon': Icons.schedule_rounded, 'color': AppColors.primary},
+      {'key': 'supported', 'label': 'Most Supported', 'desc': 'Highest citizen endorsements & resonance', 'icon': Icons.local_fire_department_rounded, 'color': const Color(0xFFEA580C)},
+      {'key': 'urgency', 'label': 'High Urgency', 'desc': 'Severe hazards requiring rapid dispatch', 'icon': Icons.bolt_rounded, 'color': const Color(0xFFDC2626)},
+      {'key': 'solved', 'label': 'Solved / Fixed', 'desc': 'Verified completed public works proof', 'icon': Icons.verified_rounded, 'color': const Color(0xFF008751)},
     ];
 
     showModalBottomSheet(
@@ -952,20 +962,30 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             const SizedBox(height: 12),
             ...sortOptions.map((opt) {
               final isSel = feedState.filters.sortBy == opt['key'];
+              final Color iconColor = opt['color'] as Color;
               return ListTile(
                 dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                leading: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(opt['icon'] as IconData, color: iconColor, size: 18),
+                ),
                 title: Text(
-                  opt['label']!,
+                  opt['label'] as String,
                   style: TextStyle(
                     fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
                     color: isSel ? AppColors.primary : AppColors.textPrimaryLight,
                   ),
                 ),
-                subtitle: Text(opt['desc']!, style: TextStyle(fontSize: 11, color: AppColors.textMutedLight)),
+                subtitle: Text(opt['desc'] as String, style: TextStyle(fontSize: 11, color: AppColors.textMutedLight)),
                 trailing: isSel ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 18) : null,
                 onTap: () {
-                  feedNotifier.setSortBy(opt['key']!);
+                  feedNotifier.setSortBy(opt['key'] as String);
                   Navigator.pop(ctx);
                 },
               );
@@ -1142,9 +1162,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               children: [
                 // 36 States Pill
                 _buildQuickFilterPill(
+                  icon: Icons.public_rounded,
                   label: feedState.filters.selectedState == 'All 36 States + FCT'
-                      ? '🇳🇬 36 States'
-                      : '🇳🇬 ',
+                      ? '36 States'
+                      : feedState.filters.selectedState,
                   isActive: feedState.filters.selectedState != 'All 36 States + FCT',
                   onTap: () => _openStatePicker(context, feedState.filters.selectedState),
                 ),
@@ -1152,6 +1173,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
                 // Status Pill
                 _buildQuickFilterPill(
+                  icon: Icons.label_outline_rounded,
                   label: _getStatusShortLabel(feedState.filters.statusFilter),
                   isActive: feedState.filters.statusFilter != 'ALL',
                   onTap: () => _openStatusPicker(context, feedState, feedNotifier),
@@ -1160,6 +1182,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
                 // Sort Pill
                 _buildQuickFilterPill(
+                  icon: Icons.sort_rounded,
                   label: _getSortShortLabel(feedState.filters.sortBy),
                   isActive: feedState.filters.sortBy != 'newest',
                   onTap: () => _openSortPicker(context, feedState, feedNotifier),
@@ -1212,6 +1235,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _buildQuickFilterPill({
+    IconData? icon,
     required String label,
     required bool isActive,
     required VoidCallback onTap,
@@ -1222,7 +1246,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isActive ? AppColors.primarySoft : Colors.white,
+          color: isActive ? AppColors.primarySoft : AppColors.surfaceLight,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isActive ? AppColors.primary : AppColors.borderLight,
@@ -1232,19 +1256,27 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 13.5,
+                color: isActive ? AppColors.primary : AppColors.textSecondaryLight,
+              ),
+              const SizedBox(width: 4),
+            ],
             Text(
               label,
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-                color: isActive ? AppColors.primaryDark : AppColors.textPrimaryLight,
+                color: isActive ? AppColors.primary : AppColors.textPrimaryLight,
               ),
             ),
             const SizedBox(width: 3),
             Icon(
               Icons.arrow_drop_down_rounded,
               size: 16,
-              color: isActive ? AppColors.primaryDark : AppColors.textMutedLight,
+              color: isActive ? AppColors.primary : AppColors.textMutedLight,
             ),
           ],
         ),
@@ -1255,36 +1287,36 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   String _getStatusShortLabel(String status) {
     switch (status) {
       case 'SUBMITTED':
-        return '🟡 Awaiting';
+        return 'Awaiting';
       case 'ACKNOWLEDGED':
-        return '🔷 Acknowledged';
+        return 'Acknowledged';
       case 'ASSIGNED':
-        return '👷 Assigned';
+        return 'Assigned';
       case 'IN_PROGRESS':
-        return '🔵 Work Underway';
+        return 'Work Underway';
       case 'RESOLVED':
-        return '🟢 Fixed';
+        return 'Fixed';
       case 'CLOSED':
-        return '⚪ Closed';
+        return 'Closed';
       case 'REJECTED':
-        return '🔴 Rejected';
+        return 'Rejected';
       case 'ALL':
       default:
-        return '🏷️ Status: All';
+        return 'Status: All';
     }
   }
 
   String _getSortShortLabel(String sort) {
     switch (sort) {
       case 'supported':
-        return '🔥 Supported';
+        return 'Supported';
       case 'urgency':
-        return '⚡ Urgency';
+        return 'Urgency';
       case 'solved':
-        return '✅ Solved';
+        return 'Solved';
       case 'newest':
       default:
-        return '⏱️ Latest';
+        return 'Latest';
     }
   }
 
@@ -1554,13 +1586,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
             const SizedBox(height: 10),
 
-            // Interactive Nigerian Emoji Reaction Bar (Web Parity)
+            // Interactive 3D-Gradient Vector Reaction Bar (Web Parity)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
                   _buildEmojiReactionBtn(
-                    emoji: '❤️',
+                    emoji: 'LOVE',
                     label: 'Support',
                     count: report.supportCount,
                     onTap: () {
@@ -1570,52 +1602,52 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                   const SizedBox(width: 6),
                   _buildEmojiReactionBtn(
-                    emoji: '👍',
+                    emoji: 'LIKE',
                     label: 'Endorse',
-                    count: report.reactions['endorse'] ?? 0,
+                    count: (report.reactions['endorse'] ?? 0) + (report.reactions['LIKE'] ?? 0),
                     onTap: () {
                       ref.read(audioServiceProvider).playClickSound();
-                      feedNotifier.reactToReport(report.id, 'endorse');
+                      feedNotifier.reactToReport(report.id, 'LIKE');
                     },
                   ),
                   const SizedBox(width: 6),
                   _buildEmojiReactionBtn(
-                    emoji: '🔥',
+                    emoji: 'FIRE',
                     label: 'Urgent',
-                    count: report.reactions['urgent'] ?? 0,
+                    count: (report.reactions['urgent'] ?? 0) + (report.reactions['FIRE'] ?? 0),
                     onTap: () {
                       ref.read(audioServiceProvider).playClickSound();
-                      feedNotifier.reactToReport(report.id, 'urgent');
+                      feedNotifier.reactToReport(report.id, 'FIRE');
                     },
                   ),
                   const SizedBox(width: 6),
                   _buildEmojiReactionBtn(
-                    emoji: '👏',
+                    emoji: 'CLAP',
                     label: 'Commend',
-                    count: report.reactions['commend'] ?? 0,
+                    count: (report.reactions['commend'] ?? 0) + (report.reactions['CLAP'] ?? 0),
                     onTap: () {
                       ref.read(audioServiceProvider).playClickSound();
-                      feedNotifier.reactToReport(report.id, 'commend');
+                      feedNotifier.reactToReport(report.id, 'CLAP');
                     },
                   ),
                   const SizedBox(width: 6),
                   _buildEmojiReactionBtn(
-                    emoji: '💡',
+                    emoji: 'BULB',
                     label: 'Insight',
-                    count: report.reactions['insight'] ?? 0,
+                    count: (report.reactions['insight'] ?? 0) + (report.reactions['BULB'] ?? 0),
                     onTap: () {
                       ref.read(audioServiceProvider).playClickSound();
-                      feedNotifier.reactToReport(report.id, 'insight');
+                      feedNotifier.reactToReport(report.id, 'BULB');
                     },
                   ),
                   const SizedBox(width: 6),
                   _buildEmojiReactionBtn(
-                    emoji: '🚨',
+                    emoji: 'ALERT',
                     label: 'Critical',
-                    count: report.reactions['critical'] ?? 0,
+                    count: (report.reactions['critical'] ?? 0) + (report.reactions['ALERT'] ?? 0),
                     onTap: () {
                       ref.read(audioServiceProvider).playClickSound();
-                      feedNotifier.reactToReport(report.id, 'critical');
+                      feedNotifier.reactToReport(report.id, 'ALERT');
                     },
                   ),
                 ],
@@ -1694,29 +1726,30 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     required VoidCallback onTap,
   }) {
     final hasCount = count > 0;
+    final accentColor = Fix9jaReactionBadge.colorFor(emoji);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
-          color: hasCount ? AppColors.surfaceMutedLight : AppColors.surfaceLight,
-          borderRadius: BorderRadius.circular(16),
+          color: hasCount ? accentColor.withValues(alpha: 0.1) : AppColors.surfaceLight,
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: hasCount ? const Color(0xFFD1D5DB) : AppColors.borderLight,
+            color: hasCount ? accentColor.withValues(alpha: 0.35) : AppColors.borderLight,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 13)),
-            const SizedBox(width: 4),
+            Fix9jaReactionBadge(type: emoji, size: 17),
+            const SizedBox(width: 5),
             Text(
-              hasCount ? count.toString() : label,
+              hasCount ? '$label · $count' : label,
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: hasCount ? FontWeight.w700 : FontWeight.w500,
-                color: hasCount ? AppColors.textPrimaryLight : AppColors.textMutedLight,
+                fontWeight: hasCount ? FontWeight.w700 : FontWeight.w600,
+                color: hasCount ? accentColor : AppColors.textSecondaryLight,
               ),
             ),
           ],

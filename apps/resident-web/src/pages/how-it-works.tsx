@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
 import { Button, Card } from '@design-system/react';
+import { Icon } from '../components/Icon';
 
 export default function HowItWorksPage() {
   const steps = [
@@ -84,8 +85,8 @@ export default function HowItWorksPage() {
         {/* SLA Notice Card */}
         <div className="bg-[#EAF8EF] border border-[#008751]/30 rounded-2xl p-8 max-w-4xl mx-auto shadow-sm">
           <div className="flex flex-col sm:flex-row items-center gap-6">
-            <div className="w-16 h-16 rounded-2xl bg-white shadow-sm flex items-center justify-center text-3xl shrink-0 text-[#008751] border border-[#008751]/20">
-              📋
+            <div className="w-16 h-16 rounded-2xl bg-white shadow-sm flex items-center justify-center shrink-0 text-[#008751] border border-[#008751]/20">
+              <Icon name="clipboard" className="w-7 h-7" />
             </div>
             <div className="flex-1 text-center sm:text-left">
               <h3 className="text-lg font-bold text-slate-900 mb-1">

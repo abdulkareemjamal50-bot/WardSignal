@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { api, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Icon } from './Icon';
+import { Icon, ReactionBadge } from './Icon';
 
 interface InstagramLiveModalProps {
   report: any;
@@ -51,7 +51,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const spawnFloatingHeart = (emoji = '❤️') => {
+  const spawnFloatingHeart = (emoji = 'LOVE') => {
     const id = Date.now() + Math.random();
     const right = 14 + Math.floor(Math.random() * 34);
     setFloatingHearts((prev) => [...prev.slice(-12), { id, right, emoji }]);
@@ -96,7 +96,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
           if (Array.isArray(state.comments)) setComments(state.comments);
           if (typeof state.reactionsCount === 'number') {
             if (state.reactionsCount > reactionsCount) {
-              spawnFloatingHeart('❤️');
+              spawnFloatingHeart('LOVE');
             }
             setReactionsCount(state.reactionsCount);
           }
@@ -197,7 +197,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
       createdAt: new Date().toISOString()
     };
     setComments((prev) => [...prev, optimistic]);
-    spawnFloatingHeart('💬');
+    spawnFloatingHeart('LIKE');
 
     try {
       const res = await api.reports.addComment(report.id, {
@@ -214,11 +214,11 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     }
   };
 
-  const handleSendHeartReaction = async (emoji = '❤️') => {
-    spawnFloatingHeart(emoji);
+  const handleSendHeartReaction = async (reactionKind = 'LOVE') => {
+    spawnFloatingHeart(reactionKind);
     setReactionsCount((c) => c + 1);
     try {
-      await api.reports.react(report.id, { reactionType: 'LIKE' });
+      await api.reports.react(report.id, { reactionType: reactionKind });
     } catch {}
   };
 
@@ -300,9 +300,10 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
         <button
           type="button"
           onClick={onClose}
-          className="px-2.5 py-1 rounded-full bg-red-600/90 hover:bg-red-600 text-white font-bold cursor-pointer"
+          className="px-2.5 py-1 rounded-full bg-red-600/90 hover:bg-red-600 text-white font-bold cursor-pointer inline-flex items-center space-x-1"
         >
-          Close ✕
+          <span>Close</span>
+          <Icon name="x" className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -376,8 +377,9 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                   </span>
                   <Icon name="checkCircle" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 </div>
-                <div className="text-[10px] text-emerald-300 truncate max-w-[165px]">
-                  🕒 {broadcastClock} • Last seen {lastSeenAgo}
+                <div className="text-[10px] text-emerald-300 truncate max-w-[165px] flex items-center space-x-1">
+                  <Icon name="clock" className="w-2.5 h-2.5 shrink-0" />
+                  <span className="truncate">{broadcastClock} • Last seen {lastSeenAgo}</span>
                 </div>
               </div>
             </div>
@@ -420,30 +422,32 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
           {/* Pinned Incident Topic & Location Banner */}
           <div className="mt-2.5 px-3 py-2 rounded-2xl bg-black/60 backdrop-blur-md border border-white/15 flex items-center justify-between gap-2 pointer-events-auto">
             <div className="min-w-0">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 truncate">
-                📍 {areaName} • {report.categoryName || 'Civic Broadcast'}
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 truncate flex items-center space-x-1">
+                <Icon name="pin" className="w-3 h-3 shrink-0" />
+                <span className="truncate">{areaName} • {report.categoryName || 'Civic Broadcast'}</span>
               </div>
               <div className="text-xs font-bold text-white truncate">{report.title}</div>
             </div>
             <Link
               href={`/report/${report.id}`}
               onClick={onClose}
-              className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-bold text-white shrink-0"
+              className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-bold text-white shrink-0 inline-flex items-center space-x-1"
             >
-              Details →
+              <span>Details</span>
+              <Icon name="arrowRight" className="w-3 h-3" />
             </Link>
           </div>
         </div>
 
-        {/* FLOATING HEARTS STREAM ON RIGHT */}
+        {/* FLOATING REACTIONS STREAM ON RIGHT */}
         <div className="absolute right-4 bottom-28 flex flex-col items-center space-y-2 pointer-events-none z-30">
           {floatingHearts.map((h) => (
             <div
               key={h.id}
               style={{ marginRight: `${h.right}px` }}
-              className="w-10 h-10 rounded-full bg-rose-600/85 text-white flex items-center justify-center text-base shadow-lg animate-bounce"
+              className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-xs flex items-center justify-center shadow-lg animate-bounce"
             >
-              {h.emoji}
+              <ReactionBadge type={h.emoji} size="lg" />
             </div>
           ))}
         </div>
@@ -510,20 +514,20 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
             <button
               type="button"
-              onClick={() => handleSendHeartReaction('❤️')}
-              className="w-10 h-10 rounded-full bg-rose-500/30 hover:bg-rose-500/50 border border-rose-400/50 flex items-center justify-center text-rose-400 shrink-0 transition-transform active:scale-125 cursor-pointer"
-              title="Send Heart"
+              onClick={() => handleSendHeartReaction('LOVE')}
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center shrink-0 transition-transform active:scale-125 cursor-pointer"
+              title="Send Support Reaction"
             >
-              <Icon name="heart" fill="currentColor" className="w-5 h-5" />
+              <ReactionBadge type="LOVE" size="md" />
             </button>
 
             <button
               type="button"
-              onClick={() => handleSendHeartReaction('🔥')}
-              className="w-10 h-10 rounded-full bg-amber-500/30 hover:bg-amber-500/50 border border-amber-400/50 flex items-center justify-center text-sm shrink-0 transition-transform active:scale-125 cursor-pointer"
-              title="Urgent Fire Reaction"
+              onClick={() => handleSendHeartReaction('FIRE')}
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center shrink-0 transition-transform active:scale-125 cursor-pointer"
+              title="Urgent Reaction"
             >
-              🔥
+              <ReactionBadge type="FIRE" size="md" />
             </button>
           </form>
         </div>

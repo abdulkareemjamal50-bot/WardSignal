@@ -39,22 +39,22 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
     'Enugu',
   ];
 
-  static const List<Map<String, String>> _statusOptions = [
-    {'key': 'ALL', 'label': 'All Statuses', 'icon': '🌐'},
-    {'key': 'SUBMITTED', 'label': 'Submitted (Awaiting Dispatch)', 'icon': '🟡'},
-    {'key': 'ACKNOWLEDGED', 'label': 'Acknowledged by Agency', 'icon': '🔷'},
-    {'key': 'ASSIGNED', 'label': 'Field Crew Assigned', 'icon': '👷'},
-    {'key': 'IN_PROGRESS', 'label': 'Work Underway', 'icon': '🔵'},
-    {'key': 'RESOLVED', 'label': 'Fixed & Verified', 'icon': '🟢'},
-    {'key': 'CLOSED', 'label': 'Closed', 'icon': '⚪'},
-    {'key': 'REJECTED', 'label': 'Rejected', 'icon': '🔴'},
+  static const List<Map<String, dynamic>> _statusOptions = [
+    {'key': 'ALL', 'label': 'All Statuses', 'icon': Icons.public_rounded, 'color': AppColors.primary},
+    {'key': 'SUBMITTED', 'label': 'Submitted (Awaiting Dispatch)', 'icon': Icons.schedule_rounded, 'color': Color(0xFFD97706)},
+    {'key': 'ACKNOWLEDGED', 'label': 'Acknowledged by Agency', 'icon': Icons.verified_outlined, 'color': Color(0xFF0284C7)},
+    {'key': 'ASSIGNED', 'label': 'Field Crew Assigned', 'icon': Icons.engineering_rounded, 'color': Color(0xFF7C3AED)},
+    {'key': 'IN_PROGRESS', 'label': 'Work Underway', 'icon': Icons.handyman_rounded, 'color': Color(0xFF2563EB)},
+    {'key': 'RESOLVED', 'label': 'Fixed & Verified', 'icon': Icons.check_circle_rounded, 'color': Color(0xFF008751)},
+    {'key': 'CLOSED', 'label': 'Closed', 'icon': Icons.lock_outline_rounded, 'color': Color(0xFF64748B)},
+    {'key': 'REJECTED', 'label': 'Rejected', 'icon': Icons.cancel_rounded, 'color': Color(0xFFDC2626)},
   ];
 
-  static const List<Map<String, String>> _sortOptions = [
-    {'key': 'newest', 'label': '⏱️ Latest First', 'desc': 'Chronological stream'},
-    {'key': 'supported', 'label': '🔥 Most Supported', 'desc': 'Highest citizen resonance'},
-    {'key': 'urgency', 'label': '⚡ High Urgency', 'desc': 'Critical hazards priority'},
-    {'key': 'solved', 'label': '✅ Solved / Fixed', 'desc': 'Completed works proof'},
+  static const List<Map<String, dynamic>> _sortOptions = [
+    {'key': 'newest', 'label': 'Latest First', 'desc': 'Chronological stream', 'icon': Icons.schedule_rounded, 'color': AppColors.primary},
+    {'key': 'supported', 'label': 'Most Supported', 'desc': 'Highest citizen resonance', 'icon': Icons.local_fire_department_rounded, 'color': Color(0xFFEA580C)},
+    {'key': 'urgency', 'label': 'High Urgency', 'desc': 'Critical hazards priority', 'icon': Icons.bolt_rounded, 'color': Color(0xFFDC2626)},
+    {'key': 'solved', 'label': 'Solved / Fixed', 'desc': 'Completed works proof', 'icon': Icons.verified_rounded, 'color': Color(0xFF008751)},
   ];
 
   @override
@@ -218,9 +218,10 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                   runSpacing: 8,
                   children: _statusOptions.map((opt) {
                     final isSel = _statusFilter == opt['key'];
+                    final Color iconColor = opt['color'] as Color;
                     return ChoiceChip(
-                      avatar: Text(opt['icon']!, style: const TextStyle(fontSize: 13)),
-                      label: Text(opt['label']!),
+                      avatar: Icon(opt['icon'] as IconData, size: 15, color: isSel ? AppColors.primary : iconColor),
+                      label: Text(opt['label'] as String),
                       selected: isSel,
                       selectedColor: AppColors.primarySoft,
                       backgroundColor: AppColors.surfaceMutedLight,
@@ -229,7 +230,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                         fontWeight: isSel ? FontWeight.w800 : FontWeight.w500,
                         color: isSel ? AppColors.primaryDark : AppColors.textPrimaryLight,
                       ),
-                      onSelected: (_) => setState(() => _statusFilter = opt['key']!),
+                      onSelected: (_) => setState(() => _statusFilter = opt['key'] as String),
                     );
                   }).toList(),
                 ),
@@ -294,8 +295,9 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                 const SizedBox(height: 8),
                 ..._sortOptions.map((opt) {
                   final isSel = _sortBy == opt['key'];
+                  final Color iconColor = opt['color'] as Color;
                   return InkWell(
-                    onTap: () => setState(() => _sortBy = opt['key']!),
+                    onTap: () => setState(() => _sortBy = opt['key'] as String),
                     borderRadius: BorderRadius.circular(10),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
@@ -306,13 +308,15 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                             color: isSel ? AppColors.primary : AppColors.textMutedLight,
                             size: 20,
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 10),
+                          Icon(opt['icon'] as IconData, size: 17, color: iconColor),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  opt['label']!,
+                                  opt['label'] as String,
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
@@ -321,7 +325,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  opt['desc']!,
+                                  opt['desc'] as String,
                                   style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
                                 ),
                               ],

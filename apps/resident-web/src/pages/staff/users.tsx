@@ -3,6 +3,7 @@ import { AgencyLayout } from '../../components/AgencyLayout';
 import { Card, Button, Input, Badge } from '@design-system/react';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { Icon } from '../../components/Icon';
 
 export default function StaffUsersPage() {
   const { user } = useAuth();
@@ -87,7 +88,7 @@ export default function StaffUsersPage() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
           <div>
             <div className="flex items-center space-x-2">
-              <span className="p-1.5 rounded-lg bg-emerald-50 text-[#008751] font-bold text-sm">👥</span>
+              <span className="p-2 rounded-xl bg-emerald-50 text-[#008751]"><Icon name="users" className="w-4 h-4" /></span>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
                 Agency Team &amp; Access Governance
               </h1>
@@ -110,7 +111,7 @@ export default function StaffUsersPage() {
             </Button>
           ) : (
             <div className="text-xs text-amber-800 bg-amber-50 px-3.5 py-2 rounded-xl border border-amber-200 font-bold flex items-center space-x-2">
-              <span>🔒</span>
+              <Icon name="lock" className="w-3.5 h-3.5 shrink-0" />
               <span>Anti-Fraud Policy: Staff cannot create or remove Staff/User accounts (Admin Only)</span>
             </div>
           )}
@@ -118,7 +119,7 @@ export default function StaffUsersPage() {
 
         {inviteSuccess && (
           <div className="text-xs bg-emerald-50 text-[#008751] border border-emerald-200 px-4 py-2.5 rounded-xl font-bold flex items-center space-x-2 shadow-sm">
-            <span>✓</span>
+            <Icon name="checkCircle" className="w-4 h-4 shrink-0" />
             <span>{inviteSuccess}</span>
           </div>
         )}
@@ -138,13 +139,14 @@ export default function StaffUsersPage() {
                   onClick={() => setShowInviteModal(false)}
                   className="text-slate-400 hover:text-slate-600 text-sm font-bold"
                 >
-                  ✕
+                  <Icon name="x" className="w-4 h-4" />
                 </button>
               </div>
 
               {inviteError && (
-                <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700 rounded-xl font-medium">
-                  ⚠️ {inviteError}
+                <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700 rounded-xl font-medium flex items-center space-x-2">
+                  <Icon name="alert" className="w-4 h-4 shrink-0" />
+                  <span>{inviteError}</span>
                 </div>
               )}
 

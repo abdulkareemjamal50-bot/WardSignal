@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { api, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Icon, IconName } from './Icon';
+import { Icon, IconName, ReactionBadge, normalizeReactionKind } from './Icon';
 import { InstagramLiveModal } from './InstagramLiveModal';
 import { getDistinctReportPhoto } from '../utils/reportImages';
 
@@ -23,28 +23,20 @@ export interface ReactionDefinition {
 }
 
 export const REACTION_TYPES: ReactionDefinition[] = [
-  { type: 'LOVE', emoji: '❤️', label: 'Support', color: 'text-rose-500', bgColor: 'bg-rose-50', activeColor: 'text-rose-600' },
-  { type: 'LIKE', emoji: '👍', label: 'Endorse', color: 'text-[#008751]', bgColor: 'bg-emerald-50', activeColor: 'text-[#008751]' },
-  { type: 'FIRE', emoji: '🔥', label: 'Urgent', color: 'text-amber-500', bgColor: 'bg-amber-50', activeColor: 'text-amber-600' },
-  { type: 'CLAP', emoji: '👏', label: 'Commend', color: 'text-blue-500', bgColor: 'bg-blue-50', activeColor: 'text-blue-600' },
-  { type: 'BULB', emoji: '💡', label: 'Insight', color: 'text-yellow-500', bgColor: 'bg-yellow-50', activeColor: 'text-yellow-600' },
-  { type: 'ALERT', emoji: '🚨', label: 'Critical', color: 'text-red-600', bgColor: 'bg-red-50', activeColor: 'text-red-700' },
+  { type: 'LOVE', emoji: 'LOVE', label: 'Support', color: 'text-rose-500', bgColor: 'bg-rose-50', activeColor: 'text-rose-600' },
+  { type: 'LIKE', emoji: 'LIKE', label: 'Endorse', color: 'text-[#008751]', bgColor: 'bg-emerald-50', activeColor: 'text-[#008751]' },
+  { type: 'FIRE', emoji: 'FIRE', label: 'Urgent', color: 'text-amber-500', bgColor: 'bg-amber-50', activeColor: 'text-amber-600' },
+  { type: 'CLAP', emoji: 'CLAP', label: 'Commend', color: 'text-blue-500', bgColor: 'bg-blue-50', activeColor: 'text-blue-600' },
+  { type: 'BULB', emoji: 'BULB', label: 'Insight', color: 'text-yellow-500', bgColor: 'bg-yellow-50', activeColor: 'text-yellow-600' },
+  { type: 'ALERT', emoji: 'ALERT', label: 'Critical', color: 'text-red-600', bgColor: 'bg-red-50', activeColor: 'text-red-700' },
 ];
 
-export const EMOJI_CATEGORIES = {
-  trending: {
-    label: '🔥 Trending',
-    emojis: ['❤️', '🔥', '👏', '👍', '🙌', '💡', '🚨', '⚠️', '✅', '💯', '🙏', '💪']
-  },
-  civic: {
-    label: '🇳🇬 Civic & Places',
-    emojis: ['🇳🇬', '📍', '🏗️', '🚧', '🛣️', '🚰', '⚡', '🌧️', '🛡️', '🤝', '🏢', '🚔']
-  },
-  expressions: {
-    label: '✨ Expressions',
-    emojis: ['🙏', '💪', '😢', '😡', '👀', '🗣️', '📢', '✨', '🎉', '🫡', '🤝', '✊']
-  }
-};
+export const QUICK_CIVIC_PHRASES = [
+  { label: 'Urgent attention needed', text: 'This needs urgent attention from the local works crew. ' },
+  { label: 'Confirmed in area', text: 'Confirmed — residents in this area are affected daily. ' },
+  { label: 'Well documented', text: 'Clear report and evidence. Thank you for sharing. ' },
+  { label: 'Commend field crew', text: 'Great job by the field team on addressing this. ' },
+];
 
 function getCategoryMeta(categoryName?: string, categoryId?: string): { icon: IconName; label: string } {
   const text = `${categoryName || ''} ${categoryId || ''}`.toLowerCase();
@@ -165,8 +157,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
   // Likes & Reactions (Advanced Multi-Reaction Tray)
   const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount ?? 0);
-  const [activeReaction, setActiveReaction] = useState<string | null>(null);
-  const [reactionsMap, setReactionsMap] = useState<Record<string, number>>({});
+  const [activeReaction, setActiveReaction] = useState<string | null>(report.userReaction || null);
+  const [reactionsMap, setReactionsMap] = useState<Record<string, number>>(report.reactions || {});
   const [showReactionTray, setShowReactionTray] = useState<boolean>(false);
   const trayTimeoutRef = useRef<any>(null);
   const [bookmarked, setBookmarked] = useState<boolean>(false);
@@ -194,14 +186,21 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     const confirmDelete = window.confirm('Are you sure you want to delete this comment?');
     if (!confirmDelete) return;
 
-    // Optimistically remove comment immediately from list
+    const prevComments = comments;
+    const prevCount = commentsCount;
     setComments((prev) => prev.filter((item) => item.id !== commentId));
     setCommentsCount((prev) => Math.max(0, prev - 1));
 
     try {
-      await api.reports.deleteComment(report.id, commentId);
-    } catch (err) {
-      console.warn('Failed to delete comment on server', err);
+      const res = await api.reports.deleteComment(report.id, commentId);
+      if (Array.isArray(res?.comments)) {
+        setComments(res.comments);
+        setCommentsCount(res.commentsCount ?? res.comments.length);
+      }
+    } catch (err: any) {
+      setComments(prevComments);
+      setCommentsCount(prevCount);
+      alert(err.response?.data?.error || 'Could not delete comment. Please try again.');
     }
   };
 
@@ -216,9 +215,11 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
   useEffect(() => {
     setReactionsCount(report.reactionsCount ?? 0);
+    setActiveReaction(report.userReaction || null);
+    setReactionsMap(report.reactions || {});
     setComments(report.comments || []);
     setCommentsCount(report.commentsCount ?? (report.comments?.length || 0));
-  }, [report.id, report.reactionsCount, report.commentsCount]);
+  }, [report.id, report.reactionsCount, report.userReaction, report.commentsCount]);
 
   const statusInfo = getStatusBadge(report.status);
   const categoryMeta = getCategoryMeta(report.categoryName, report.categoryId);
@@ -228,6 +229,10 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const handleSelectReaction = async (reactionType: string) => {
     setShowReactionTray(false);
     if (trayTimeoutRef.current) clearTimeout(trayTimeoutRef.current);
+
+    const prevReaction = activeReaction;
+    const prevCount = reactionsCount;
+    const prevMap = { ...reactionsMap };
 
     const isCurrent = activeReaction === reactionType;
     const nextReaction = isCurrent ? null : reactionType;
@@ -261,11 +266,16 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       if (res.reactions && typeof res.reactions === 'object') {
         setReactionsMap(res.reactions);
       }
-      if (typeof res.active === 'boolean') {
+      if ('userReaction' in res) {
+        setActiveReaction(res.userReaction || null);
+      } else if (typeof res.active === 'boolean') {
         setActiveReaction(res.active ? reactionType : null);
       }
-    } catch {
-      // keep optimistic state
+    } catch (err: any) {
+      setActiveReaction(prevReaction);
+      setReactionsCount(prevCount);
+      setReactionsMap(prevMap);
+      alert(err.response?.data?.error || 'Could not save reaction. Please check your connection and try again.');
     }
   };
 
@@ -318,17 +328,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       setCommentText('');
       setReplyingTo(null);
       setShowAllComments(true);
-    } catch {
-      const fallbackComment = {
-        id: 'local-' + Date.now(),
-        userName: authorDisplay,
-        content: commentText.trim(),
-        createdAt: new Date().toISOString()
-      };
-      setComments((prev) => [...prev, fallbackComment]);
-      setCommentsCount((prev) => prev + 1);
-      setCommentText('');
-      setReplyingTo(null);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Could not post comment to server. Please check your connection and try again.');
     } finally {
       setSubmittingComment(false);
     }
@@ -406,9 +407,15 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     }
   };
 
-  const currentReactionDef = REACTION_TYPES.find((r) => r.type === activeReaction);
+  const normalizedActive = activeReaction ? normalizeReactionKind(activeReaction) : null;
+  const currentReactionDef = normalizedActive
+    ? REACTION_TYPES.find((r) => r.type === normalizedActive)
+    : undefined;
   const activeReactionPills = REACTION_TYPES.filter(
-    (rx) => (reactionsMap[rx.type] || 0) > 0 || rx.type === activeReaction
+    (rx) =>
+      Object.entries(reactionsMap).some(
+        ([k, count]) => count > 0 && normalizeReactionKind(k) === rx.type
+      ) || rx.type === normalizedActive
   );
   const displayPills = activeReactionPills.length > 0
     ? activeReactionPills.slice(0, 3)
@@ -549,8 +556,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             </span>
             <div className="min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-wide flex items-center space-x-1.5 truncate">
-                <span>🔴 Live Broadcast Incident Room</span>
-                <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-bold">INSTAGRAM STYLE</span>
+                <span>Live Broadcast Incident Room</span>
+                <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-bold">LIVE STREAM</span>
               </div>
               <p className="text-[11px] text-white/90 truncate">
                 Residents are watching live. Tap to join, watch video, chat and react!
@@ -638,8 +645,9 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                       className="w-16 h-16 text-rose-500 drop-shadow-2xl"
                     />
                   </div>
-                  <span className="mt-2 px-3 py-1 rounded-full bg-black/75 backdrop-blur-md text-white font-extrabold text-xs uppercase tracking-wider shadow-lg">
-                    ❤️ Supported
+                  <span className="mt-2 px-3.5 py-1 rounded-full bg-black/75 backdrop-blur-md text-white font-extrabold text-xs uppercase tracking-wider shadow-lg inline-flex items-center space-x-1.5">
+                    <ReactionBadge type="LOVE" size="xs" />
+                    <span>Supported</span>
                   </span>
                 </div>
               </div>
@@ -749,26 +757,28 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               {/* Floating Reaction Drawer */}
               {showReactionTray && (
                 <div
-                  className="absolute bottom-full left-0 mb-2.5 z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full shadow-2xl px-2.5 py-1.5 flex items-center space-x-1.5 animate-reaction-pop ring-1 ring-slate-900/5 select-none"
+                  className="absolute bottom-full left-0 mb-2.5 z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full shadow-2xl px-3 py-2 flex items-center space-x-2 animate-reaction-pop ring-1 ring-slate-900/5 select-none"
                   onMouseEnter={handleOpenReactionTray}
                   onMouseLeave={handleCloseReactionTrayWithDelay}
                 >
                   {REACTION_TYPES.map((rx) => {
-                    const isSelected = activeReaction === rx.type;
+                    const isSelected = normalizedActive === rx.type;
                     return (
                       <button
                         key={rx.type}
                         type="button"
                         onClick={() => handleSelectReaction(rx.type)}
-                        className={`group/rx relative p-1 rounded-full transition-transform duration-150 hover:scale-135 active:scale-95 cursor-pointer ${
-                          isSelected ? 'bg-slate-100 ring-2 ring-[#008751]/40' : ''
+                        className={`group/rx relative p-0.5 rounded-full transition-transform duration-150 hover:scale-125 active:scale-95 cursor-pointer flex items-center justify-center ${
+                          isSelected ? 'ring-2 ring-[#008751] ring-offset-2' : ''
                         }`}
                         title={rx.label}
                       >
-                        <span className="text-xl sm:text-2xl leading-none inline-block transform transition-transform group-hover/rx:-translate-y-1">
-                          {rx.emoji}
-                        </span>
-                        {/* Apple-style floating tooltip */}
+                        <ReactionBadge
+                          type={rx.type}
+                          size="lg"
+                          className="transform transition-transform group-hover/rx:-translate-y-1"
+                        />
+                        {/* Floating Tooltip */}
                         <span className="absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold py-0.5 px-2 rounded-full opacity-0 group-hover/rx:opacity-100 transition-opacity pointer-events-none whitespace-nowrap shadow-md">
                           {rx.label}
                         </span>
@@ -791,9 +801,11 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               >
                 {currentReactionDef ? (
                   <>
-                    <span className="text-base sm:text-lg leading-none animate-reaction-pop">
-                      {currentReactionDef.emoji}
-                    </span>
+                    <ReactionBadge
+                      type={currentReactionDef.type}
+                      size="sm"
+                      className="animate-reaction-pop"
+                    />
                     <span>{currentReactionDef.label}</span>
                   </>
                 ) : (
@@ -904,8 +916,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                     onClick={handleCopyLink}
                     className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-semibold text-slate-800 text-left transition-colors cursor-pointer"
                   >
-                    <Icon name="link" className="w-4 h-4 text-slate-600" />
-                    <span>{copiedLink ? '✓ Link Copied!' : 'Copy Direct Link'}</span>
+                    <Icon name={copiedLink ? 'check' : 'link'} className={`w-4 h-4 ${copiedLink ? 'text-[#008751]' : 'text-slate-600'}`} />
+                    <span>{copiedLink ? 'Link Copied!' : 'Copy Direct Link'}</span>
                   </button>
                 </div>
               )}
@@ -937,10 +949,10 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                 <span
                   key={p.type}
                   style={{ zIndex: 10 - idx }}
-                  className={`w-5 h-5 rounded-full ${p.bgColor} border border-white shadow-2xs flex items-center justify-center text-[11px] select-none`}
+                  className="w-5 h-5 rounded-full ring-2 ring-white dark:ring-slate-900 shadow-2xs flex items-center justify-center select-none"
                   title={p.label}
                 >
-                  {p.emoji}
+                  <ReactionBadge type={p.type} size="sm" />
                 </span>
               ))}
             </div>
@@ -1048,11 +1060,16 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                       <button
                         type="button"
                         onClick={() => handleToggleCommentLike(c.id)}
-                        className={`hover:text-red-500 transition-colors cursor-pointer ${
-                          isCommentLiked ? 'text-red-500 font-bold' : ''
+                        className={`inline-flex items-center space-x-1 hover:text-rose-500 transition-colors cursor-pointer ${
+                          isCommentLiked ? 'text-rose-500 font-bold' : ''
                         }`}
                       >
-                        {isCommentLiked ? '❤️ Liked' : 'Like'}
+                        <Icon
+                          name="heart"
+                          fill={isCommentLiked ? 'currentColor' : 'none'}
+                          className="w-3 h-3"
+                        />
+                        <span>{isCommentLiked ? 'Liked' : 'Like'}</span>
                       </button>
                       <button
                         type="button"
@@ -1098,66 +1115,90 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
           </div>
         )}
 
-        {/* Categorized Emoji Keyboard Drawer (When toggled by smile icon) */}
+        {/* Professional Civic Reactions & Quick Response Drawer */}
         {showEmojiKeyboard && (
-          <div className="p-3 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl space-y-2 animate-emoji-tray select-none">
+          <div className="p-3.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl space-y-3 animate-emoji-tray select-none">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <div className="flex items-center space-x-1">
-                {(['trending', 'civic', 'expressions'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setEmojiCategory(cat)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                      emojiCategory === cat
-                        ? 'bg-[#008751] text-white shadow-2xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {EMOJI_CATEGORIES[cat].label}
-                  </button>
-                ))}
+              <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-800">
+                <Icon name="sparkle" className="w-3.5 h-3.5 text-[#008751]" />
+                <span>Quick Reactions &amp; Civic Responses</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowEmojiKeyboard(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                title="Close emoji keyboard"
+                title="Close quick reactions"
               >
                 <Icon name="x" className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 pt-1">
-              {EMOJI_CATEGORIES[emojiCategory].emojis.map((emoji) => (
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              {REACTION_TYPES.map((rx) => {
+                const isSelected = normalizedActive === rx.type;
+                return (
+                  <button
+                    key={rx.type}
+                    type="button"
+                    onClick={() => {
+                      handleSelectReaction(rx.type);
+                      setShowEmojiKeyboard(false);
+                    }}
+                    className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-[#008751] bg-emerald-50 text-[#008751]'
+                        : 'border-slate-200/80 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <ReactionBadge type={rx.type} size="sm" />
+                    <span className="truncate">{rx.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
+              {QUICK_CIVIC_PHRASES.map((phrase) => (
                 <button
-                  key={emoji}
+                  key={phrase.label}
                   type="button"
-                  onClick={() => handleInsertEmoji(emoji)}
-                  className="w-8 h-8 rounded-xl hover:bg-slate-100 text-lg flex items-center justify-center hover:scale-130 active:scale-95 transition-all cursor-pointer"
-                  title={`Insert ${emoji}`}
+                  onClick={() => {
+                    handleInsertEmoji(phrase.text);
+                    setShowEmojiKeyboard(false);
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-[#008751] text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer"
                 >
-                  {emoji}
+                  + {phrase.label}
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {/* Quick Emojis 1-Tap Bar */}
-        <div className="flex items-center space-x-2 py-1 px-1 overflow-x-auto scrollbar-none border-t border-slate-100/70 pt-2 text-xs">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">React:</span>
-          {['❤️', '🔥', '🙌', '👏', '👍', '💡', '🚨', '🇳🇬', '🙏', '💪', '💯', '👀'].map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => handleInsertEmoji(emoji)}
-              className="text-base sm:text-lg hover:scale-135 transition-transform active:scale-90 cursor-pointer p-0.5 select-none"
-              title={`Add ${emoji}`}
-            >
-              {emoji}
-            </button>
-          ))}
+        {/* Quick 1-Tap Reaction & Endorsement Bar */}
+        <div className="flex items-center justify-between gap-2 py-1 px-1 overflow-x-auto scrollbar-none border-t border-slate-100/70 pt-2.5 text-xs">
+          <div className="flex items-center space-x-1.5 shrink-0">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">React:</span>
+            {REACTION_TYPES.map((rx) => {
+              const isSelected = normalizedActive === rx.type;
+              return (
+                <button
+                  key={rx.type}
+                  type="button"
+                  onClick={() => handleSelectReaction(rx.type)}
+                  className={`inline-flex items-center space-x-1 px-2 py-1 rounded-full border transition-all cursor-pointer select-none ${
+                    isSelected
+                      ? 'border-[#008751] bg-emerald-50 text-[#008751] font-bold shadow-2xs scale-105'
+                      : 'border-slate-200/80 hover:border-slate-300 bg-white text-slate-600 hover:scale-105'
+                  }`}
+                  title={rx.label}
+                >
+                  <ReactionBadge type={rx.type} size="xs" />
+                  <span className="text-[11px] font-semibold hidden sm:inline">{rx.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Clean Instagram-Style Comment Composer */}

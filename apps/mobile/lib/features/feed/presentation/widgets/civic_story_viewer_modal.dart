@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
+import '../../../../core/widgets/fix9ja_reaction_badge.dart';
 import '../../data/models/civic_story_model.dart';
 
 class CivicStoryViewerModal extends StatefulWidget {
@@ -311,11 +312,13 @@ class _CivicStoryViewerModalState extends State<CivicStoryViewerModal> with Sing
                       ),
                     ),
                     const SizedBox(width: 10),
-                    _buildReactionCircle('👏'),
+                    _buildReactionCircle('LOVE'),
                     const SizedBox(width: 6),
-                    _buildReactionCircle('❤️'),
+                    _buildReactionCircle('LIKE'),
                     const SizedBox(width: 6),
-                    _buildReactionCircle('🇳🇬'),
+                    _buildReactionCircle('FIRE'),
+                    const SizedBox(width: 6),
+                    _buildReactionCircle('CLAP'),
                   ],
                 ),
               ),
@@ -326,12 +329,13 @@ class _CivicStoryViewerModalState extends State<CivicStoryViewerModal> with Sing
     );
   }
 
-  Widget _buildReactionCircle(String emoji) {
+  Widget _buildReactionCircle(String reactionType) {
+    final label = Fix9jaReactionBadge.labelFor(reactionType);
     return InkWell(
       onTap: () {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Sent $emoji to ${widget.groups[_currentGroupIndex].userName}!'),
+            content: Text('Sent $label reaction to ${widget.groups[_currentGroupIndex].userName}!'),
             duration: const Duration(seconds: 1),
             backgroundColor: AppColors.primary,
           ),
@@ -339,15 +343,15 @@ class _CivicStoryViewerModalState extends State<CivicStoryViewerModal> with Sing
       },
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        width: 38,
-        height: 38,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.2),
+          color: Colors.white.withValues(alpha: 0.16),
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
         ),
         child: Center(
-          child: Text(emoji, style: const TextStyle(fontSize: 18)),
+          child: Fix9jaReactionBadge(type: reactionType, size: 22),
         ),
       ),
     );

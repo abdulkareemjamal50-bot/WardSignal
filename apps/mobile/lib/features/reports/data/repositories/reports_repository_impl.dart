@@ -30,18 +30,6 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }) async {
     const cacheKey = 'feed_reports_all';
 
-    // If not forcing refresh, return cached reports first if available
-    if (!forceRefresh) {
-      final cached = _cacheService.get(CacheStorageService.boxFeeds, cacheKey);
-      if (cached is List && cached.isNotEmpty) {
-        try {
-          return cached
-              .map((item) => ReportModel.fromJson(Map<String, dynamic>.from(item as Map)))
-              .toList();
-        } catch (_) {}
-      }
-    }
-
     try {
       final reports = await _remoteDataSource.getReports(
         search: search,
@@ -49,7 +37,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
         categoryId: categoryId,
       );
 
-      // Save to cache
+      // Save fresh server reports to cache for offline fallback
       await _cacheService.put(
         CacheStorageService.boxFeeds,
         cacheKey,
@@ -58,12 +46,14 @@ class ReportsRepositoryImpl implements IReportsRepository {
 
       return reports;
     } catch (e) {
-      // If network fails, fallback to cache
-      final cached = _cacheService.get(CacheStorageService.boxFeeds, cacheKey);
-      if (cached is List && cached.isNotEmpty) {
-        return cached
-            .map((item) => ReportModel.fromJson(Map<String, dynamic>.from(item as Map)))
-            .toList();
+      // Only fall back to local cache when network is genuinely unavailable
+      if (e is NetworkFailure || e is SocketException) {
+        final cached = _cacheService.get(CacheStorageService.boxFeeds, cacheKey);
+        if (cached is List && cached.isNotEmpty) {
+          return cached
+              .map((item) => ReportModel.fromJson(Map<String, dynamic>.from(item as Map)))
+              .toList();
+        }
       }
       rethrow;
     }
@@ -196,16 +186,6 @@ class ReportsRepositoryImpl implements IReportsRepository {
   @override
   Future<List<CategoryModel>> getCategories({bool forceRefresh = false}) async {
     const cacheKey = 'meta_categories';
-    if (!forceRefresh) {
-      final cached = _cacheService.get(CacheStorageService.boxMetadata, cacheKey);
-      if (cached is List && cached.isNotEmpty) {
-        try {
-          return cached
-              .map((c) => CategoryModel.fromJson(Map<String, dynamic>.from(c as Map)))
-              .toList();
-        } catch (_) {}
-      }
-    }
 
     try {
       final categories = await _remoteDataSource.getCategories();

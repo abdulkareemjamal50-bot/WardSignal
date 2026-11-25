@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 // @ts-ignore
 import { createPortal } from 'react-dom';
-import { Icon } from './Icon';
+import { Icon, ReactionBadge } from './Icon';
 
 export interface StorySlide {
   id: string;
@@ -450,17 +450,20 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
         {/* Bottom Interactive Bar */}
         <div className="relative z-30 p-3 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center space-x-2">
-          <div className="flex-1 px-4 py-2 rounded-full bg-white/15 border border-white/20 text-xs text-white/80 font-medium">
-            Fix9ja Community Status &bull; Disappears in 24h
+          <div className="flex-1 px-4 py-2 rounded-full bg-white/15 border border-white/20 text-xs text-white/80 font-medium truncate">
+            Fix9ja Community Status &bull; 24h
           </div>
-          <button
-            type="button"
-            onClick={() => alert('Status reaction recorded!')}
-            className="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white transition-transform active:scale-110 cursor-pointer"
-            title="Send Love"
-          >
-            <Icon name="heart" className="w-4 h-4 text-pink-400" />
-          </button>
+          {(['LOVE', 'LIKE', 'FIRE', 'CLAP'] as const).map((rx) => (
+            <button
+              key={rx}
+              type="button"
+              onClick={() => alert('Status reaction recorded!')}
+              className="p-1.5 rounded-full bg-white/15 hover:bg-white/30 text-white transition-transform hover:scale-115 active:scale-95 cursor-pointer shrink-0"
+              title={`React with ${rx}`}
+            >
+              <ReactionBadge type={rx} size="sm" />
+            </button>
+          ))}
         </div>
       </div>
 
