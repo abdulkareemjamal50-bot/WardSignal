@@ -87,7 +87,7 @@ class RegisterView(APIView):
 
         log_audit_event(user.id, 'USER_REGISTERED', str(user.id), {'email': email, 'role': user.role})
 
-        token = generate_jwt_token(user.id, user.role)
+        token = generate_jwt_token(user)
         serializer = UserSerializer(user)
 
         return Response({
@@ -128,7 +128,7 @@ class LoginView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED
             )
 
-        token = generate_jwt_token(user.id, user.role)
+        token = generate_jwt_token(user)
         log_audit_event(user.id, 'USER_LOGIN', str(user.id))
 
         serializer = UserSerializer(user)

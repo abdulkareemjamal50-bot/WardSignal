@@ -2,6 +2,7 @@ import time
 import uuid
 import json
 import os
+import re
 import base64
 import subprocess
 from rest_framework.views import APIView
@@ -16,8 +17,38 @@ from .models import (
 )
 from core.models import User, StaffProfile, AuditLog
 from core.permissions import IsAuthenticatedCustom, IsStaffOrAdmin, IsAdminUserRole
-from core.authentication import WardSignalJWTAuthentication
+from core.authentication import WardSignalJWTAuthentication, resolve_user_from_payload_or_headers
 from core.views import notify_users
+
+
+def safe_get_by_uuid(model_cls, raw_id):
+    if not raw_id:
+        return None
+    try:
+        valid_uuid = uuid.UUID(str(raw_id).strip())
+        return model_cls.objects.filter(id=valid_uuid).first()
+    except Exception:
+        return None
+
+
+def resolve_category_smart(category_id):
+    cat = safe_get_by_uuid(Category, category_id)
+    if cat:
+        return cat
+    lower = str(category_id or '').lower()
+    if 'road' in lower or 'pothole' in lower or 'crater' in lower:
+        cat = Category.objects.filter(name__icontains='Road').first()
+    elif 'drain' in lower or 'flood' in lower or 'culvert' in lower:
+        cat = Category.objects.filter(name__icontains='Drain').first()
+    elif 'light' in lower or 'power' in lower or 'signal' in lower or 'electric' in lower:
+        cat = Category.objects.filter(name__icontains='Light').first()
+    elif 'waste' in lower or 'trash' in lower or 'sanitation' in lower or 'refuse' in lower:
+        cat = Category.objects.filter(name__icontains='Waste').first()
+    elif 'water' in lower or 'pipe' in lower or 'leak' in lower:
+        cat = Category.objects.filter(name__icontains='Water').first()
+    elif 'public' in lower or 'park' in lower or 'other' in lower or 'facility' in lower:
+        cat = Category.objects.filter(name__icontains='Public').first()
+    return cat or Category.objects.first()
 
 # In-memory live room registries (same as Express backend)
 LIVE_ROOM_VIEWERS = {}
@@ -119,13 +150,22 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images):
 
 def get_optional_auth_user(request):
     try:
+        req_u = getattr(request, 'user', None)
+        if req_u and getattr(req_u, 'is_authenticated', False):
+            return req_u
+    except Exception:
+        pass
+    try:
         authenticator = WardSignalJWTAuthentication()
         auth_res = authenticator.authenticate(request)
         if auth_res:
             return auth_res[0]
     except Exception:
         pass
-    return None
+    try:
+        return resolve_user_from_payload_or_headers({}, request)
+    except Exception:
+        return None
 
 def log_audit_event(user_id, action, target_id=None, payload=None):
     try:
@@ -199,6 +239,15 @@ def serialize_report(report, is_detail=False, request=None):
     staff_profile = report.assigned_staff
     staff_user = staff_profile.user if staff_profile else None
 
+    reporter_display_name = None
+    if report.reporter:
+        raw_rname = (report.reporter.name or '').strip()
+        if raw_rname and raw_rname not in ('Community Guest', 'Community Resident'):
+            reporter_display_name = raw_rname
+        elif report.reporter.email:
+            local_part = report.reporter.email.split('@')[0].replace('.', ' ').replace('_', ' ').strip()
+            reporter_display_name = local_part.title() if local_part else 'Verified Resident'
+
     data = {
         'id': str(report.id),
         'title': report.title,
@@ -218,7 +267,7 @@ def serialize_report(report, is_detail=False, request=None):
         'isLive': 1 if report.is_live else 0,
         'categoryName': report.category.name if report.category else None,
         'departmentName': report.department.name if report.department else None,
-        'reporterName': report.reporter.name if report.reporter else None,
+        'reporterName': reporter_display_name,
         'reporterEmail': report.reporter.email if report.reporter else None,
         'reporterAvatar': report.reporter.avatar if report.reporter else None,
         'assignedStaffUserId': str(staff_user.id) if staff_user else None,
@@ -317,8 +366,8 @@ class ReportListCreateView(APIView):
         if status_param:
             qs = qs.filter(status=status_param)
         if category_id:
-            cat_obj = Category.objects.filter(id=category_id).first()
-            cat_label = (cat_obj.name if cat_obj else category_id).lower()
+            cat_obj = safe_get_by_uuid(Category, category_id)
+            cat_label = (cat_obj.name if cat_obj else str(category_id)).lower()
             keyword = ''
             if 'waste' in cat_label or 'sanitation' in cat_label:
                 keyword = 'Waste'
@@ -333,10 +382,12 @@ class ReportListCreateView(APIView):
             elif 'public' in cat_label or 'park' in cat_label:
                 keyword = 'Public'
 
-            if keyword:
-                qs = qs.filter(Q(category_id=cat_obj.id if cat_obj else category_id) | Q(category__name__icontains=keyword))
-            else:
-                qs = qs.filter(category_id=category_id)
+            if cat_obj and keyword:
+                qs = qs.filter(Q(category_id=cat_obj.id) | Q(category__name__icontains=keyword))
+            elif cat_obj:
+                qs = qs.filter(category_id=cat_obj.id)
+            elif keyword:
+                qs = qs.filter(category__name__icontains=keyword)
 
         if department_id:
             qs = qs.filter(department_id=department_id)
@@ -392,34 +443,50 @@ class ReportListCreateView(APIView):
         valid_severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
         report_severity = severity if severity in valid_severities else ('CRITICAL' if is_live else 'MEDIUM')
 
-        # Resolve category
-        category = Category.objects.filter(id=category_id).first()
-        if not category:
-            lower = str(category_id).lower()
-            if 'road' in lower or 'pothole' in lower:
-                category = Category.objects.filter(name__icontains='Road').first()
-            elif 'drain' in lower or 'flood' in lower:
-                category = Category.objects.filter(name__icontains='Drain').first()
-            elif 'light' in lower or 'power' in lower:
-                category = Category.objects.filter(name__icontains='Light').first()
-            elif 'waste' in lower or 'trash' in lower:
-                category = Category.objects.filter(name__icontains='Waste').first()
-            elif 'water' in lower or 'pipe' in lower:
-                category = Category.objects.filter(name__icontains='Water').first()
-            if not category:
-                category = Category.objects.first()
+        # Ensure reporter's exact registered name is persisted on the User record
+        reporter_user = request.user
+        incoming_reporter_name = (
+            data.get('reporterName')
+            or request.headers.get('X-User-Name')
+            or getattr(reporter_user, 'name', None)
+        )
+        if incoming_reporter_name and isinstance(incoming_reporter_name, str) and incoming_reporter_name.strip():
+            clean_rname = incoming_reporter_name.strip()
+            if clean_rname not in ('Community Resident', 'Community Guest') and reporter_user.name != clean_rname:
+                reporter_user.name = clean_rname
+                reporter_user.save(update_fields=['name'])
 
-        report = Report.objects.create(
+        # Resolve category safely (handles both UUIDs and semantic slugs like 'cat-roads', 'cat-drainage')
+        category = resolve_category_smart(category_id)
+
+        client_report_id = data.get('id')
+        existing_restored = safe_get_by_uuid(Report, client_report_id) if client_report_id else None
+        if existing_restored:
+            full_report = serialize_report(existing_restored, is_detail=True, request=request)
+            return Response({
+                'message': 'Report already exists',
+                'reportId': str(existing_restored.id),
+                'report': full_report
+            }, status=status.HTTP_200_OK)
+
+        create_kwargs = dict(
             title=title.strip(),
             description=description.strip(),
             severity=report_severity,
             status='SUBMITTED',
-            reporter=request.user,
+            reporter=reporter_user,
             category=category,
             video_url=None,
             audio_url=audio_url.strip() if audio_url and isinstance(audio_url, str) else None,
             is_live=is_live
         )
+        if client_report_id:
+            try:
+                create_kwargs['id'] = uuid.UUID(str(client_report_id).strip())
+            except Exception:
+                pass
+
+        report = Report.objects.create(**create_kwargs)
 
         saved_video_url, final_images = persist_video_and_extract_poster(str(report.id), video_url, images)
         if saved_video_url:
@@ -715,9 +782,13 @@ class LiveMediaPatchView(APIView):
 
 class ReportCommentsView(APIView):
     permission_classes = [AllowAny]
+    authentication_classes = []
 
     def get(self, request, id):
-        comments_qs = ReportComment.objects.filter(report_id=id).order_by('created_at')
+        report = safe_get_by_uuid(Report, id)
+        if not report:
+            return Response({'comments': []})
+        comments_qs = ReportComment.objects.filter(report=report).order_by('created_at')
         comments = [
             {
                 'id': str(c.id),
@@ -740,14 +811,18 @@ class ReportCommentsView(APIView):
         if not content or not isinstance(content, str) or not content.strip():
             return Response({'error': 'Comment text is required'}, status=status.HTTP_400_BAD_REQUEST)
 
-        report = Report.objects.filter(id=id).first()
+        report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
         auth_user = get_optional_auth_user(request)
         resolved_user = auth_user if auth_user else None
         resolved_user_id = str(auth_user.id) if auth_user else (guest_id or 'neighbor-guest')
-        resolved_name = auth_user.name if auth_user and auth_user.name else (user_name.strip() if user_name else 'Community Neighbor')
+        resolved_name = (
+            (user_name.strip() if user_name and isinstance(user_name, str) and user_name.strip() not in ('Community Resident', 'Community Neighbor') else None)
+            or (auth_user.name if auth_user and auth_user.name else None)
+            or (auth_user.email.split('@')[0].title() if auth_user and auth_user.email else 'Verified Resident')
+        )
         resolved_avatar = auth_user.avatar if auth_user else None
 
         comment = ReportComment.objects.create(
@@ -838,12 +913,14 @@ class ReportCommentDeleteView(APIView):
 
 class ReportReactView(APIView):
     permission_classes = [AllowAny]
+    authentication_classes = []
 
     def post(self, request, id):
-        reaction_type = request.data.get('reactionType', 'LOVE')
+        raw_reaction = str(request.data.get('reactionType') or 'LOVE').strip()
+        reaction_type = raw_reaction[:50] if raw_reaction else 'LOVE'
         guest_id = request.data.get('guestId')
 
-        report = Report.objects.filter(id=id).first()
+        report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -851,13 +928,24 @@ class ReportReactView(APIView):
         if auth_user:
             user_obj = auth_user
         else:
-            # Look up or create guest resident user so FK holds
-            user_obj, _ = User.objects.get_or_create(
-                email=f"{guest_id or 'guest'}@fix9ja.org",
-                defaults={'name': 'Community Guest', 'role': 'RESIDENT'}
-            )
+            clean_guest = re.sub(r'[^a-zA-Z0-9._-]', '', str(guest_id or 'guest'))[:40] or 'guest'
+            guest_email = f"{clean_guest}@fix9ja.org"
+            user_obj = User.objects.filter(email=guest_email).first()
+            if not user_obj:
+                try:
+                    user_obj = User.objects.create(
+                        email=guest_email,
+                        name='Community Guest',
+                        role='RESIDENT'
+                    )
+                except Exception:
+                    user_obj = User.objects.filter(email=guest_email).first() or report.reporter
 
-        existing_same = ReportReaction.objects.filter(report=report, user=user_obj, reaction_type=reaction_type).first()
+        existing_same = ReportReaction.objects.filter(
+            report=report,
+            user=user_obj,
+            reaction_type=reaction_type
+        ).first()
         if existing_same:
             ReportReaction.objects.filter(report=report, user=user_obj).delete()
             active = False
@@ -885,7 +973,7 @@ class ReportReactView(APIView):
 
     def delete(self, request, id):
         guest_id = request.data.get('guestId') or request.query_params.get('guestId')
-        report = Report.objects.filter(id=id).first()
+        report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -893,7 +981,9 @@ class ReportReactView(APIView):
         if auth_user:
             ReportReaction.objects.filter(report=report, user=auth_user).delete()
         elif guest_id:
-            ReportReaction.objects.filter(report=report, user__email=f"{guest_id}@fix9ja.org").delete()
+            clean_guest = re.sub(r'[^a-zA-Z0-9._-]', '', str(guest_id))[:40]
+            if clean_guest:
+                ReportReaction.objects.filter(report=report, user__email=f"{clean_guest}@fix9ja.org").delete()
 
         reactions_map = {}
         total = 0

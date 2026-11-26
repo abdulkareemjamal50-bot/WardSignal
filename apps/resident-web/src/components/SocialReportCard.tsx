@@ -378,13 +378,22 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     }
   };
 
-  const reporterName = report.reporterName || 'Community Resident';
-  const reporterInitial = reporterName.charAt(0).toUpperCase();
   const isMyPost = Boolean(
     user &&
     (user.id === report.reporterId ||
+      (user.email && report.reporterEmail && user.email.toLowerCase() === report.reporterEmail.toLowerCase()) ||
       (user.name && report.reporterName && user.name.toLowerCase() === report.reporterName.toLowerCase()))
   );
+  const rawReporterName = isMyPost
+    ? (user?.name || report.reporterName)
+    : report.reporterName;
+  const reporterName =
+    (rawReporterName && rawReporterName !== 'Community Resident' && rawReporterName !== 'Community Guest'
+      ? rawReporterName
+      : null) ||
+    (report.reporterEmail ? report.reporterEmail.split('@')[0].replace(/[._]/g, ' ') : null) ||
+    (user?.name && isMyPost ? user.name : 'Verified Resident');
+  const reporterInitial = reporterName.charAt(0).toUpperCase();
   const effectiveReporterAvatar = isMyPost ? (user?.avatar || report.reporterAvatar) : report.reporterAvatar;
 
   // Allow post/live-video owner as well as Staff and Admin to delete

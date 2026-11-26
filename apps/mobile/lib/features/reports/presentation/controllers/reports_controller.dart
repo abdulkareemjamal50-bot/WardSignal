@@ -53,6 +53,7 @@ class FeedFilterState {
   final String searchQuery;
   final String statusFilter; // 'ALL', 'IN_PROGRESS', 'RESOLVED', 'SUBMITTED'
   final String sortBy; // 'newest', 'supported', 'urgency', 'solved'
+  final String userArea;
 
   const FeedFilterState({
     this.selectedCategoryName,
@@ -62,6 +63,7 @@ class FeedFilterState {
     this.searchQuery = '',
     this.statusFilter = 'ALL',
     this.sortBy = 'newest',
+    this.userArea = '',
   });
 
   FeedFilterState copyWith({
@@ -72,6 +74,7 @@ class FeedFilterState {
     String? searchQuery,
     String? statusFilter,
     String? sortBy,
+    String? userArea,
     bool clearCategory = false,
   }) {
     return FeedFilterState(
@@ -82,6 +85,7 @@ class FeedFilterState {
       searchQuery: searchQuery ?? this.searchQuery,
       statusFilter: statusFilter ?? this.statusFilter,
       sortBy: sortBy ?? this.sortBy,
+      userArea: userArea ?? this.userArea,
     );
   }
 }
@@ -188,8 +192,27 @@ class FeedReportsState {
         return bSolved.compareTo(aSolved);
       });
     } else {
-      // Newest first (default)
+      // Location-aware nearby-first sorting (shows posts in user's area first, then newest)
+      int areaMatchTier(ReportModel r) {
+        final uArea = filters.userArea.trim().toLowerCase();
+        if (uArea.isEmpty) return 1;
+        final hay = '${r.publicArea ?? ''} ${r.title} ${r.description}'.toLowerCase();
+        final tokens = uArea.split(RegExp(r'[\s,/()-]+')).where((w) => w.length >= 4);
+        for (final t in tokens) {
+          if (hay.contains(t)) return 0;
+        }
+        return 1;
+      }
+
       result.sort((a, b) {
+        if (filters.selectedState == 'All 36 States + FCT' &&
+            filters.selectedHub == 'NG All Nigeria' &&
+            filters.searchQuery.trim().isEmpty &&
+            filters.userArea.trim().isNotEmpty) {
+          final tierA = areaMatchTier(a);
+          final tierB = areaMatchTier(b);
+          if (tierA != tierB) return tierA.compareTo(tierB);
+        }
         final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         return bTime.compareTo(aTime);
@@ -218,8 +241,15 @@ class FeedReportsState {
 class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
   final IReportsRepository _repository;
 
-  FeedReportsNotifier(this._repository) : super(const FeedReportsState()) {
+  FeedReportsNotifier(this._repository, {String initialUserArea = ''})
+      : super(FeedReportsState(filters: FeedFilterState(userArea: initialUserArea))) {
     loadReports();
+  }
+
+  void setUserArea(String area) {
+    state = state.copyWith(
+      filters: state.filters.copyWith(userArea: area),
+    );
   }
 
   Future<void> loadReports({bool forceRefresh = false}) async {
@@ -349,7 +379,9 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
 
 final feedReportsProvider = StateNotifierProvider<FeedReportsNotifier, FeedReportsState>((ref) {
   final repo = ref.watch(reportsRepositoryProvider);
-  return FeedReportsNotifier(repo);
+  final authState = ref.watch(authNotifierProvider);
+  final userCommunity = authState.user?.community ?? '';
+  return FeedReportsNotifier(repo, initialUserArea: userCommunity);
 });
 
 // My Reports Provider

@@ -82,6 +82,50 @@ const STORY_CATEGORIES: {
   }
 ];
 
+export const NIGERIAN_STATE_COORDS: { state: string; city: string; lat: number; lng: number; keywords: string[] }[] = [
+  { state: 'Lagos', city: 'Ikeja / Lagos', lat: 6.5244, lng: 3.3792, keywords: ['lagos', 'ikeja', 'ikoyi', 'lekki', 'surulere', 'yaba', 'oshodi', 'allen', 'victoria island', 'command', 'alimosho', 'agege', 'festac', 'ikorodu', 'badagry', 'epe', 'apapa', 'marina', 'falomo'] },
+  { state: 'FCT - Abuja', city: 'Abuja (FCT)', lat: 9.0765, lng: 7.3986, keywords: ['abuja', 'fct', 'wuse', 'garki', 'maitama', 'asokoro', 'gwarinpa', 'kubwa', 'jabi', 'utako', 'lugbe', 'nyanya', 'karu', 'amac'] },
+  { state: 'Rivers', city: 'Port Harcourt', lat: 4.8156, lng: 7.0498, keywords: ['rivers', 'port harcourt', 'trans-amadi', 'obio', 'akpor', 'gra', 'eleme', 'oyigbo', 'bonny'] },
+  { state: 'Kano', city: 'Kano', lat: 12.0022, lng: 8.5920, keywords: ['kano', 'sabon gari', 'nassarawa', 'fagge', 'dala', 'gwale', 'tarauni'] },
+  { state: 'Oyo', city: 'Ibadan', lat: 7.3775, lng: 3.9470, keywords: ['oyo', 'ibadan', 'bodija', 'challenge', 'agodi', 'dugbe', 'ogbomoso', 'ibafo'] },
+  { state: 'Enugu', city: 'Enugu', lat: 6.4474, lng: 7.5100, keywords: ['enugu', 'independence layout', 'nsukka', 'ogui', 'abakpa', 'trans-ekulu'] },
+  { state: 'Kaduna', city: 'Kaduna', lat: 10.5105, lng: 7.4165, keywords: ['kaduna', 'ahmadu bello', 'zaria', 'barnawa', 'kakuri', 'kawo'] },
+  { state: 'Edo', city: 'Benin City', lat: 6.3350, lng: 5.6037, keywords: ['edo', 'benin', 'ring road', 'ugbowo', 'sapele road', 'ekpoma'] },
+  { state: 'Delta', city: 'Warri / Asaba', lat: 5.5544, lng: 5.7932, keywords: ['delta', 'warri', 'asaba', 'effurun', 'sapele', 'ughelli'] },
+  { state: 'Ogun', city: 'Abeokuta / Ota', lat: 7.1475, lng: 3.3619, keywords: ['ogun', 'abeokuta', 'sango', 'ota', 'ijebu', 'sagamu', 'mowe'] },
+  { state: 'Anambra', city: 'Awka / Onitsha', lat: 6.2209, lng: 7.0722, keywords: ['anambra', 'awka', 'onitsha', 'nnewi'] },
+  { state: 'Akwa Ibom', city: 'Uyo', lat: 5.0377, lng: 7.9128, keywords: ['akwa ibom', 'uyo', 'eket', 'ikot ekpene'] },
+  { state: 'Plateau', city: 'Jos', lat: 9.8965, lng: 8.8583, keywords: ['plateau', 'jos', 'bukuru'] },
+  { state: 'Kwara', city: 'Ilorin', lat: 8.4799, lng: 4.5418, keywords: ['kwara', 'ilorin', 'offa'] },
+  { state: 'Imo', city: 'Owerri', lat: 5.4836, lng: 7.0333, keywords: ['imo', 'owerri', 'orlu', 'okigwe'] },
+];
+
+function getDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function resolveNearestNigerianHub(lat: number, lng: number) {
+  let nearest = NIGERIAN_STATE_COORDS[0];
+  let minKm = Infinity;
+  for (const hub of NIGERIAN_STATE_COORDS) {
+    const d = getDistanceKm(lat, lng, hub.lat, hub.lng);
+    if (d < minKm) {
+      minKm = d;
+      nearest = hub;
+    }
+  }
+  return { ...nearest, distanceKm: minKm };
+}
+
 export default function HomePage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
@@ -95,9 +139,41 @@ export default function HomePage() {
   const [storyGroups, setStoryGroups] = useState<UserStoryGroup[]>([]);
   const [externalStoryIndex, setExternalStoryIndex] = useState<number | null>(null);
   const [sortBy, setSortBy] = useState<'newest' | 'supported' | 'urgent' | 'fixed'>('newest');
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [detectedAreaLabel, setDetectedAreaLabel] = useState<string>('');
+  const [prioritizeNearby, setPrioritizeNearby] = useState<boolean>(true);
+  const [detectingLocation, setDetectingLocation] = useState<boolean>(false);
   const impactVideoRef = useRef<HTMLVideoElement | null>(null);
   const [isImpactMuted, setIsImpactMuted] = useState<boolean>(true);
   const [activeChapter, setActiveChapter] = useState<string>('intro');
+
+  const detectUserLocation = () => {
+    if (typeof window === 'undefined' || !navigator.geolocation) return;
+    setDetectingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setUserCoords({ lat, lng });
+        const nearest = resolveNearestNigerianHub(lat, lng);
+        setDetectedAreaLabel(nearest.city);
+        setPrioritizeNearby(true);
+        setDetectingLocation(false);
+      },
+      () => {
+        setDetectingLocation(false);
+      },
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
+    );
+  };
+
+  useEffect(() => {
+    // Derive initial area from logged-in user's community if available
+    if (user?.community && !user.community.toLowerCase().includes('fix9ja nigerian civic network')) {
+      setDetectedAreaLabel(user.community);
+    }
+    detectUserLocation();
+  }, [user?.community]);
 
   const handleToggleAnthemAudio = () => {
     const vid = impactVideoRef.current;
@@ -192,7 +268,59 @@ export default function HomePage() {
       return true;
     });
 
-    // 5. Civic Sorting Logic
+    // Helper: compute proximity rank for a report (0 = user's own post or exact area, 1 = nearby within state/50km, 2 = regional within 180km, 3 = national)
+    const getReportProximityScore = (r: any): { tier: number; distKm: number } => {
+      const areaHay = `${r.publicArea || ''} ${r.location?.publicArea || ''} ${r.title || ''} ${r.description || ''}`.toLowerCase();
+      const rLat = Number(r.latitude ?? r.location?.latitude);
+      const rLng = Number(r.longitude ?? r.location?.longitude);
+      const hasValidCoords = !isNaN(rLat) && !isNaN(rLng) && (rLat !== 0 || rLng !== 0);
+
+      let distKm = 9999;
+      if (userCoords && hasValidCoords) {
+        distKm = getDistanceKm(userCoords.lat, userCoords.lng, rLat, rLng);
+      }
+
+      // Check keyword match against detected area or user.community
+      const activeAreaText = `${detectedAreaLabel || ''} ${user?.community || ''}`.toLowerCase();
+      const matchedHub = NIGERIAN_STATE_COORDS.find((h) =>
+        h.keywords.some((kw) => activeAreaText.includes(kw))
+      );
+
+      const isMyOwnRecentPost =
+        user &&
+        (r.reporterId === user.id ||
+          (user.email && r.reporterEmail && r.reporterEmail.toLowerCase() === user.email.toLowerCase()));
+
+      if (isMyOwnRecentPost) {
+        return { tier: 0, distKm: 0 };
+      }
+
+      if (matchedHub && matchedHub.keywords.some((kw) => areaHay.includes(kw))) {
+        return { tier: 1, distKm: Math.min(distKm, 15) };
+      }
+
+      if (
+        detectedAreaLabel &&
+        detectedAreaLabel
+          .toLowerCase()
+          .split(/[\s,/()-]+/)
+          .filter((w) => w.length >= 4)
+          .some((word) => areaHay.includes(word))
+      ) {
+        return { tier: 1, distKm: Math.min(distKm, 20) };
+      }
+
+      if (distKm <= 45) {
+        return { tier: 1, distKm };
+      }
+      if (distKm <= 180) {
+        return { tier: 2, distKm };
+      }
+
+      return { tier: 3, distKm };
+    };
+
+    // 5. Civic Sorting Logic (with Location-Aware Nearby-First Prioritization)
     if (sortBy === 'supported') {
       list.sort((a, b) => (b.supportCount || b.reactionsCount || 0) - (a.supportCount || a.reactionsCount || 0));
     } else if (sortBy === 'urgent') {
@@ -216,11 +344,20 @@ export default function HomePage() {
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
     } else {
-      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      list.sort((a, b) => {
+        if (prioritizeNearby && selectedState === 'ALL' && !areaSearch.trim() && (userCoords || detectedAreaLabel || user)) {
+          const proxA = getReportProximityScore(a);
+          const proxB = getReportProximityScore(b);
+          if (proxA.tier !== proxB.tier) {
+            return proxA.tier - proxB.tier;
+          }
+        }
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
     }
 
     return list;
-  }, [reports, selectedCategory, statusFilter, selectedState, areaSearch, sortBy]);
+  }, [reports, selectedCategory, statusFilter, selectedState, areaSearch, sortBy, userCoords, detectedAreaLabel, prioritizeNearby, user]);
 
   const liveReports = useMemo(() => reports.filter((r) => Boolean(r.isLive)), [reports]);
 
@@ -347,6 +484,7 @@ export default function HomePage() {
               <StoriesBar
                 currentUser={user}
                 liveReports={liveReports}
+                reports={reports}
                 onOpenLiveModal={(rep) => setActiveLiveModalReport(rep)}
                 externalViewerIndex={externalStoryIndex}
                 onCloseExternalViewer={() => setExternalStoryIndex(null)}
@@ -412,6 +550,46 @@ export default function HomePage() {
 
               {/* 3. Unified Pan-Nigeria Civic Feed Control Hub */}
               <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+                {/* Location-Aware Priority Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs">
+                  <div className="flex items-center space-x-2 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-[#008751] animate-pulse shrink-0" />
+                    <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
+                    <span className="font-bold text-slate-800 truncate">
+                      {selectedState !== 'ALL'
+                        ? `Filtered to ${selectedState}`
+                        : detectedAreaLabel
+                        ? `Near You (${detectedAreaLabel}): Showing posts in & around your area first`
+                        : 'Local Priority: Showing posts in your area & nearby first'}
+                    </span>
+                  </div>
+                  <div className="flex items-center space-x-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={detectUserLocation}
+                      disabled={detectingLocation}
+                      className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-white hover:bg-emerald-100/70 text-[#008751] border border-emerald-300/80 text-[11px] font-bold transition-colors cursor-pointer"
+                      title="Use your current GPS location to prioritize posts near you"
+                    >
+                      <Icon name="navigation" className="w-3 h-3" />
+                      <span>{detectingLocation ? 'Locating...' : detectedAreaLabel ? 'Update GPS' : 'Use My Location'}</span>
+                    </button>
+                    {detectedAreaLabel && selectedState === 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => setPrioritizeNearby((p) => !p)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                          prioritizeNearby
+                            ? 'bg-[#008751] text-white border-[#008751]'
+                            : 'bg-white text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {prioritizeNearby ? 'Nearby First: ON' : 'All Chronological'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 {/* Search & State Selector Row */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
                   <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90 focus-within:bg-white focus-within:border-[#008751] focus-within:ring-2 focus-within:ring-[#008751]/15 transition-all shadow-2xs">

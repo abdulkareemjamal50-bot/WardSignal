@@ -20,7 +20,7 @@ export const apiClient = axios.create({
   }
 });
 
-// Auto attach JWT token from localStorage if available in browser
+// Auto attach JWT token and current user identity headers from localStorage if available in browser
 apiClient.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const url = config.url || '';
@@ -36,10 +36,78 @@ apiClient.interceptors.request.use((config) => {
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
+      try {
+        const rawUser =
+          localStorage.getItem('wardsignal_user') ||
+          localStorage.getItem('wardsignal_staff_user');
+        if (rawUser) {
+          const parsedUser = JSON.parse(rawUser);
+          if (parsedUser?.email) config.headers['X-User-Email'] = String(parsedUser.email);
+          if (parsedUser?.name) config.headers['X-User-Name'] = String(parsedUser.name);
+          if (parsedUser?.role) config.headers['X-User-Role'] = String(parsedUser.role);
+          if (parsedUser?.id) config.headers['X-User-Id'] = String(parsedUser.id);
+        }
+      } catch {}
     }
   }
   return config;
 });
+
+const REPORT_BACKUP_KEY = 'wardsignal_my_reports_backup_v1';
+
+function getSavedReportBackups(): any[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(REPORT_BACKUP_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveReportToLocalBackup(report: any) {
+  if (typeof window === 'undefined' || !report || !report.id) return;
+  try {
+    const existing = getSavedReportBackups().filter((r) => r.id !== report.id);
+    // Keep compact representation (up to 15 user-created reports) so localStorage quota is never exceeded
+    const compact = {
+      id: report.id,
+      title: report.title,
+      description: report.description,
+      severity: report.severity || 'HIGH',
+      status: report.status || 'SUBMITTED',
+      categoryId: report.categoryId,
+      categoryName: report.categoryName,
+      publicArea: report.publicArea || report.location?.publicArea || 'Nigeria Community',
+      latitude: report.latitude ?? report.location?.latitude ?? 9.0765,
+      longitude: report.longitude ?? report.location?.longitude ?? 7.3986,
+      reporterId: report.reporterId,
+      reporterName: report.reporterName,
+      reporterEmail: report.reporterEmail,
+      coverImage:
+        typeof report.coverImage === 'string' && report.coverImage.length < 350000
+          ? report.coverImage
+          : undefined,
+      imageUrls: Array.isArray(report.imageUrls)
+        ? report.imageUrls.filter((u: any) => typeof u === 'string' && u.length < 350000).slice(0, 2)
+        : [],
+      isLive: Boolean(report.isLive),
+      createdAt: report.createdAt || new Date().toISOString(),
+    };
+    const next = [compact, ...existing].slice(0, 15);
+    localStorage.setItem(REPORT_BACKUP_KEY, JSON.stringify(next));
+  } catch {}
+}
+
+function removeReportFromLocalBackup(reportId: string) {
+  if (typeof window === 'undefined' || !reportId) return;
+  try {
+    const next = getSavedReportBackups().filter((r) => r.id !== reportId);
+    localStorage.setItem(REPORT_BACKUP_KEY, JSON.stringify(next));
+  } catch {}
+}
 
 export const api = {
   auth: {
@@ -93,7 +161,45 @@ export const api = {
       offset?: number;
     }) => {
       const res = await apiClient.get('/reports', { params });
-      return res.data;
+      const data = res.data || { items: [], total: 0 };
+      const serverItems: any[] = Array.isArray(data.items) ? data.items : [];
+
+      // Self-heal any locally backed-up user posts if ephemeral server storage was reset
+      if (typeof window !== 'undefined' && !params?.status && !params?.search && !params?.categoryId) {
+        const backups = getSavedReportBackups();
+        if (backups.length > 0) {
+          const serverIds = new Set(serverItems.map((item) => item.id));
+          const missing = backups.filter((b) => b.id && !serverIds.has(b.id));
+          for (const m of missing) {
+            try {
+              const restored = await apiClient.post('/reports', {
+                id: m.id,
+                title: m.title,
+                description: m.description,
+                severity: m.severity || 'HIGH',
+                categoryId: m.categoryId || 'cat-roads',
+                publicArea: m.publicArea,
+                latitude: m.latitude,
+                longitude: m.longitude,
+                images: m.imageUrls?.length ? m.imageUrls : m.coverImage ? [m.coverImage] : [],
+                reporterName: m.reporterName,
+                isLive: Boolean(m.isLive),
+              });
+              if (restored.data?.report) {
+                serverItems.unshift(restored.data.report);
+                serverIds.add(restored.data.report.id);
+              }
+            } catch {
+              // If offline or unauthenticated, still include in local view if matching filter
+              if (!params?.reporterId || m.reporterId === params.reporterId) {
+                serverItems.unshift(m);
+              }
+            }
+          }
+        }
+      }
+
+      return { ...data, items: serverItems, total: Math.max(data.total || 0, serverItems.length) };
     },
     getById: async (id: string) => {
       const res = await apiClient.get(`/reports/${id}`);
@@ -110,6 +216,7 @@ export const api = {
       return res.data;
     },
     create: async (data: {
+      id?: string;
       title: string;
       description: string;
       severity: string;
@@ -121,8 +228,12 @@ export const api = {
       videoUrl?: string;
       audioUrl?: string;
       isLive?: boolean;
+      reporterName?: string;
     }) => {
       const res = await apiClient.post('/reports', data);
+      if (res.data?.report) {
+        saveReportToLocalBackup(res.data.report);
+      }
       return res.data;
     },
     getComments: async (id: string) => {
@@ -207,6 +318,7 @@ export const api = {
       return res.data;
     },
     delete: async (id: string) => {
+      removeReportFromLocalBackup(id);
       const res = await apiClient.delete(`/reports/${id}`);
       return res.data;
     }

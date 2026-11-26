@@ -25,61 +25,13 @@ export function parseStoryTimestamp(val: any): number {
 }
 
 export const getInitialSeedStories = (): StoryItem[] => {
-  const now = Date.now();
-  return [
-    {
-      id: 'story-civic-1',
-      userId: 'seed-chidi',
-      userName: 'Chidi Okonkwo',
-      location: 'Independence Layout, Enugu',
-      text: 'Drainage culvert desilting completed along the avenue this morning! Big relief for the rainy season.',
-      bgGradient: 'from-emerald-600 via-[#008751] to-teal-950',
-      createdAt: now - 35 * 60 * 1000,
-    },
-    {
-      id: 'story-civic-2',
-      userId: 'seed-folake',
-      userName: 'Folake Adeyemi',
-      location: 'Bodija, Ibadan, Oyo',
-      mediaUrl: '/images/fixed-road.jpg',
-      mediaType: 'image',
-      text: 'Pothole patch completed on the market access road. Traffic flowing smoothly now!',
-      createdAt: now - 2 * 60 * 60 * 1000,
-    },
-    {
-      id: 'story-civic-3',
-      userId: 'seed-babajide',
-      userName: 'Babajide S.',
-      location: 'Wuse 2, Abuja (FCT)',
-      text: 'New solar streetlights powered along the junction. Night movement is much safer!',
-      bgGradient: 'from-indigo-600 via-purple-700 to-slate-900',
-      createdAt: now - 5 * 60 * 60 * 1000,
-    },
-    {
-      id: 'story-civic-4',
-      userId: 'seed-amina',
-      userName: 'Amina Bello',
-      location: 'Kano Municipal, Kano',
-      text: 'Sanitation dump cleared early by state environmental taskforce. Clean streets for our market!',
-      bgGradient: 'from-amber-500 via-orange-600 to-red-700',
-      createdAt: now - 8 * 60 * 60 * 1000,
-    },
-    {
-      id: 'story-civic-5',
-      userId: 'seed-tamuno',
-      userName: 'Tamuno Briggs',
-      location: 'Trans-Amadi, Port Harcourt',
-      mediaUrl: '/images/drainage.jpg',
-      mediaType: 'image',
-      text: 'Drainage dredging actively underway to protect industrial corridor from flash floods.',
-      createdAt: now - 11 * 60 * 60 * 1000,
-    },
-  ];
+  return [];
 };
 
 interface StoriesBarProps {
   currentUser: any;
   liveReports: any[];
+  reports?: any[];
   onOpenLiveModal: (report: any) => void;
   // External control from post avatar clicks
   externalViewerIndex?: number | null;
@@ -90,13 +42,13 @@ interface StoriesBarProps {
 export const StoriesBar: React.FC<StoriesBarProps> = ({
   currentUser,
   liveReports,
+  reports = [],
   onOpenLiveModal,
   externalViewerIndex,
   onCloseExternalViewer,
   onStoriesUpdated,
 }) => {
-  // Initialize with seed stories immediately so circles never render empty
-  const [stories, setStories] = useState<StoryItem[]>(getInitialSeedStories);
+  const [stories, setStories] = useState<StoryItem[]>([]);
   const [activeGroupIndex, setActiveGroupIndex] = useState<number | null>(null);
   const [isCreatingStory, setIsCreatingStory] = useState(false);
 
@@ -107,39 +59,32 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
     }
   }, [externalViewerIndex]);
 
-  // Load saved stories from localStorage and merge with fresh seed stories
+  // Load saved real user stories from localStorage (purge legacy dummy story-civic-* items)
   useEffect(() => {
-    const seedStories = getInitialSeedStories();
     try {
       const saved = localStorage.getItem('fix9ja_stories');
       if (saved) {
         const parsed: StoryItem[] = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           const freshUserStories = parsed.filter((item) => {
-            if (item.id.startsWith('story-civic-')) return false;
+            if (!item || !item.id || item.id.startsWith('story-civic-')) return false;
             const ts = parseStoryTimestamp(item.createdAt);
             return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
           });
-
-          const combined = [...freshUserStories, ...seedStories];
-          setStories(combined);
-          localStorage.setItem('fix9ja_stories', JSON.stringify(combined));
+          setStories(freshUserStories);
+          localStorage.setItem('fix9ja_stories', JSON.stringify(freshUserStories));
           return;
         }
       }
     } catch (e) {
       console.warn('Failed to parse saved stories', e);
     }
-
-    setStories(seedStories);
-    try {
-      localStorage.setItem('fix9ja_stories', JSON.stringify(seedStories));
-    } catch {}
+    setStories([]);
   }, []);
 
   const saveStories = (newStories: StoryItem[]) => {
     const fresh = newStories.filter((item) => {
-      if (item.id.startsWith('story-civic-')) return true;
+      if (!item || !item.id || item.id.startsWith('story-civic-')) return false;
       const ts = parseStoryTimestamp(item.createdAt);
       return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
     });
@@ -166,17 +111,41 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
     saveStories(updated);
   };
 
-  // Group active unexpired stories by user account
+  // Group active unexpired stories + real recent community posts by user account
   const userGroups: UserStoryGroup[] = useMemo(() => {
     const fresh = stories.filter((s) => {
-      if (s.id.startsWith('story-civic-')) return true;
+      if (!s || !s.id || s.id.startsWith('story-civic-')) return false;
       const ts = parseStoryTimestamp(s.createdAt);
       return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
     });
 
+    const reportBackedStories: StoryItem[] = (reports || []).slice(0, 12).map((r: any) => {
+      const rName =
+        (r.reporterName && r.reporterName !== 'Community Resident' ? r.reporterName : null) ||
+        (r.reporterEmail ? r.reporterEmail.split('@')[0] : 'Resident');
+      const mediaUrl =
+        r.videoUrl ||
+        r.coverImage ||
+        (Array.isArray(r.imageUrls) && r.imageUrls[0]) ||
+        undefined;
+      return {
+        id: `report-story-${r.id}`,
+        userId: r.reporterId,
+        userName: rName,
+        userAvatar: r.reporterAvatar || undefined,
+        mediaUrl,
+        mediaType: r.videoUrl ? 'video' : mediaUrl ? 'image' : 'text',
+        text: r.title,
+        bgGradient: 'from-emerald-600 via-[#008751] to-teal-950',
+        location: r.publicArea || r.location?.publicArea || 'Nigeria Community',
+        createdAt: parseStoryTimestamp(r.createdAt),
+      };
+    });
+
+    const allItems = [...fresh, ...reportBackedStories];
     const groupMap = new Map<string, UserStoryGroup>();
 
-    for (const item of fresh) {
+    for (const item of allItems) {
       const key = item.userId
         ? `user-${item.userId}`
         : `name-${item.userName.toLowerCase().trim()}`;
@@ -217,7 +186,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
     return Array.from(groupMap.values()).sort(
       (a, b) => b.latestTimestamp - a.latestTimestamp
     );
-  }, [stories]);
+  }, [stories, reports]);
 
   // Inform parent of stories & userGroups for matching with feed post avatars
   useEffect(() => {

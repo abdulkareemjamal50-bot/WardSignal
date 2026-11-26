@@ -814,20 +814,24 @@ export async function toggleReportReaction(data: {
   userId: string;
   reactionType: string;
 }) {
-  const existing = await get<{ id: string }>(
+  const existingSame = await get<{ id: string }>(
     `SELECT id FROM "ReportReaction" WHERE reportId = ? AND userId = ? AND reactionType = ?`,
     [data.reportId, data.userId, data.reactionType]
   );
   let active = false;
-  if (existing) {
-    await run(`DELETE FROM "ReportReaction" WHERE id = ?`, [existing.id]);
+  let userReaction: string | null = null;
+  if (existingSame) {
+    await run(`DELETE FROM "ReportReaction" WHERE reportId = ? AND userId = ?`, [data.reportId, data.userId]);
     active = false;
+    userReaction = null;
   } else {
+    await run(`DELETE FROM "ReportReaction" WHERE reportId = ? AND userId = ?`, [data.reportId, data.userId]);
     await run(
       `INSERT INTO "ReportReaction" (id, reportId, userId, reactionType, createdAt) VALUES (?, ?, ?, ?, ?)`,
       [crypto.randomUUID(), data.reportId, data.userId, data.reactionType, new Date().toISOString()]
     );
     active = true;
+    userReaction = data.reactionType;
   }
   const reactionRows = await all<{ reactionType: string; count: number }>(
     `SELECT reactionType, COUNT(id) as count FROM "ReportReaction" WHERE reportId = ? GROUP BY reactionType`,
@@ -842,6 +846,7 @@ export async function toggleReportReaction(data: {
   return {
     active,
     reactionType: data.reactionType,
+    userReaction,
     reactions: reactionsMap,
     reactionsCount: totalReactions,
     totalReactions

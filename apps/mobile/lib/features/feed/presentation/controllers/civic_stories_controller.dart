@@ -32,84 +32,7 @@ class CivicStoriesNotifier extends StateNotifier<CivicStoriesState> {
   static const String _storageKey = 'fix9ja_civic_stories_cache';
 
   static List<UserStoryGroup> _getInitialSeedStories() {
-    final now = DateTime.now();
-    return [
-      UserStoryGroup(
-        userId: 'seed-chidi',
-        userName: 'Chidi Okonkwo',
-        location: 'Independence Layout, Enugu',
-        slides: [
-          StorySlide(
-            id: 'story-civic-1',
-            type: 'text',
-            content: 'Drainage culvert desilting completed along the avenue this morning! Big relief for the rainy season.',
-            bgGradient: 'fix9ja',
-            location: 'Independence Layout, Enugu',
-            createdAt: now.subtract(const Duration(minutes: 35)),
-          ),
-        ],
-      ),
-      UserStoryGroup(
-        userId: 'seed-folake',
-        userName: 'Folake Adeyemi',
-        location: 'Bodija, Ibadan, Oyo',
-        slides: [
-          StorySlide(
-            id: 'story-civic-2',
-            type: 'photo',
-            content: 'assets/images/fixed-road.jpg',
-            bgGradient: null,
-            location: 'Bodija, Ibadan, Oyo',
-            createdAt: now.subtract(const Duration(hours: 2)),
-          ),
-        ],
-      ),
-      UserStoryGroup(
-        userId: 'seed-babajide',
-        userName: 'Babajide S.',
-        location: 'Wuse 2, Abuja (FCT)',
-        slides: [
-          StorySlide(
-            id: 'story-civic-3',
-            type: 'text',
-            content: 'New solar streetlights powered along the junction. Night movement is much safer!',
-            bgGradient: 'indigo',
-            location: 'Wuse 2, Abuja (FCT)',
-            createdAt: now.subtract(const Duration(hours: 5)),
-          ),
-        ],
-      ),
-      UserStoryGroup(
-        userId: 'seed-amina',
-        userName: 'Amina Bello',
-        location: 'Kano Municipal, Kano',
-        slides: [
-          StorySlide(
-            id: 'story-civic-4',
-            type: 'text',
-            content: 'Sanitation dump cleared early by state environmental taskforce. Clean streets for our market!',
-            bgGradient: 'amber',
-            location: 'Kano Municipal, Kano',
-            createdAt: now.subtract(const Duration(hours: 8)),
-          ),
-        ],
-      ),
-      UserStoryGroup(
-        userId: 'seed-tamuno',
-        userName: 'Tamuno Briggs',
-        location: 'Trans-Amadi, Port Harcourt',
-        slides: [
-          StorySlide(
-            id: 'story-civic-5',
-            type: 'photo',
-            content: 'assets/images/drainage.jpg',
-            bgGradient: null,
-            location: 'Trans-Amadi, Port Harcourt',
-            createdAt: now.subtract(const Duration(hours: 11)),
-          ),
-        ],
-      ),
-    ];
+    return [];
   }
 
   void _loadCachedStories() {
@@ -123,11 +46,11 @@ class CivicStoriesNotifier extends StateNotifier<CivicStoriesState> {
 
           final now = DateTime.now();
           final validUserStories = userStories.where((UserStoryGroup g) {
-            return g.slides.any((s) => now.difference(s.createdAt).inHours < 24);
+            if (g.userId.startsWith('seed-')) return false;
+            return g.slides.any((s) => !s.id.startsWith('story-civic-') && now.difference(s.createdAt).inHours < 24);
           }).toList();
 
-          final merged = [...validUserStories, ..._getInitialSeedStories()];
-          state = state.copyWith(groups: merged);
+          state = state.copyWith(groups: validUserStories);
         }
       }
     } catch (_) {}

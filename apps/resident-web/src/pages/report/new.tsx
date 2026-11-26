@@ -748,12 +748,13 @@ export default function NewReportPage() {
         description: finalDescription,
         severity: severity || 'CRITICAL',
         categoryId: resolveBackendCategoryId(),
-        publicArea: publicArea.trim() || 'Nigeria Community',
+        publicArea: publicArea.trim() || user?.community || 'Nigeria Community',
         latitude: latitude ? parseFloat(latitude) : 9.0765,
         longitude: longitude ? parseFloat(longitude) : 7.3986,
         images: repImages,
         videoUrl: repVideo || undefined,
-        isLive: true
+        isLive: true,
+        reporterName: user?.name || undefined
       });
       if (res.report?.id && liveComments.length > 0) {
         for (const lc of liveComments) {
@@ -773,7 +774,7 @@ export default function NewReportPage() {
     }
   };
 
-  // Photo Upload
+  // Photo Upload (with automatic canvas compression for fast, reliable persistence)
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -786,7 +787,37 @@ export default function NewReportPage() {
       const reader = new FileReader();
       reader.onload = (ev) => {
         const result = ev.target?.result as string;
-        if (result) setImages((prev) => [...prev, result]);
+        if (!result) return;
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 1280;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, w, h);
+              const compressed = canvas.toDataURL('image/jpeg', 0.84);
+              setImages((prev) => [...prev, compressed || result]);
+              return;
+            }
+          } catch {}
+          setImages((prev) => [...prev, result]);
+        };
+        img.onerror = () => setImages((prev) => [...prev, result]);
+        img.src = result;
       };
       reader.readAsDataURL(file);
     });
@@ -1030,9 +1061,16 @@ export default function NewReportPage() {
 
   const resolveBackendCategoryId = () => {
     if (categories.some((c) => c.id === categoryId)) return categoryId;
-    const chosen = VISUAL_CATEGORIES.find((c) => c.id === categoryId);
-    if (chosen && categories.length > 0) {
-      const keyword = chosen.label.split(' ')[0].toLowerCase();
+    const slugMap: Record<string, string> = {
+      'cat-roads': 'road',
+      'cat-drainage': 'drain',
+      'cat-lighting': 'light',
+      'cat-waste': 'waste',
+      'cat-water': 'water',
+      'cat-other': 'public',
+    };
+    const keyword = slugMap[categoryId] || 'road';
+    if (categories.length > 0) {
       const matched = categories.find((c) => c.name.toLowerCase().includes(keyword));
       if (matched) return matched.id;
       return categories[0].id;
@@ -1089,13 +1127,14 @@ export default function NewReportPage() {
         description: finalDescription,
         severity: severity || 'HIGH',
         categoryId: resolveBackendCategoryId(),
-        publicArea: publicArea.trim() || 'Nigeria Community',
+        publicArea: publicArea.trim() || user?.community || 'Nigeria Community',
         latitude: latitude ? parseFloat(latitude) : 9.0765,
         longitude: longitude ? parseFloat(longitude) : 7.3986,
         images: resolvedImages,
         videoUrl: resolvedVideoUrl || undefined,
         audioUrl: resolvedAudioUrl || undefined,
-        isLive: isLiveReport
+        isLive: isLiveReport,
+        reporterName: user?.name || undefined
       });
       setCreatedReport(res.report);
     } catch (err: any) {
