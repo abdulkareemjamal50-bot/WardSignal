@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../../../core/storage/cache_storage_service.dart';
 import '../../../../core/storage/offline_report_queue.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -54,6 +56,8 @@ class FeedFilterState {
   final String statusFilter; // 'ALL', 'IN_PROGRESS', 'RESOLVED', 'SUBMITTED'
   final String sortBy; // 'newest', 'supported', 'urgency', 'solved'
   final String userArea;
+  final double? userLat;
+  final double? userLng;
 
   const FeedFilterState({
     this.selectedCategoryName,
@@ -64,6 +68,8 @@ class FeedFilterState {
     this.statusFilter = 'ALL',
     this.sortBy = 'newest',
     this.userArea = '',
+    this.userLat,
+    this.userLng,
   });
 
   FeedFilterState copyWith({
@@ -75,6 +81,8 @@ class FeedFilterState {
     String? statusFilter,
     String? sortBy,
     String? userArea,
+    double? userLat,
+    double? userLng,
     bool clearCategory = false,
   }) {
     return FeedFilterState(
@@ -86,6 +94,8 @@ class FeedFilterState {
       statusFilter: statusFilter ?? this.statusFilter,
       sortBy: sortBy ?? this.sortBy,
       userArea: userArea ?? this.userArea,
+      userLat: userLat ?? this.userLat,
+      userLng: userLng ?? this.userLng,
     );
   }
 }
@@ -192,23 +202,43 @@ class FeedReportsState {
         return bSolved.compareTo(aSolved);
       });
     } else {
-      // Location-aware nearby-first sorting (shows posts in user's area first, then newest)
+      // Automatic GPS & community nearby-first sorting (just like Facebook/Instagram)
+      double distanceKm(double lat1, double lng1, double lat2, double lng2) {
+        const r = 6371.0;
+        final dLat = (lat2 - lat1) * math.pi / 180.0;
+        final dLng = (lng2 - lng1) * math.pi / 180.0;
+        final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+            math.cos(lat1 * math.pi / 180.0) *
+                math.cos(lat2 * math.pi / 180.0) *
+                math.sin(dLng / 2) *
+                math.sin(dLng / 2);
+        return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+      }
+
       int areaMatchTier(ReportModel r) {
-        final uArea = filters.userArea.trim().toLowerCase();
-        if (uArea.isEmpty) return 1;
-        final hay = '${r.publicArea ?? ''} ${r.title} ${r.description}'.toLowerCase();
-        final tokens = uArea.split(RegExp(r'[\s,/()-]+')).where((w) => w.length >= 4);
-        for (final t in tokens) {
-          if (hay.contains(t)) return 0;
+        final uLat = filters.userLat;
+        final uLng = filters.userLng;
+        if (uLat != null && uLng != null && r.latitude != null && r.longitude != null) {
+          final dist = distanceKm(uLat, uLng, r.latitude!, r.longitude!);
+          if (dist <= 45) return 0;
+          if (dist <= 180) return 1;
         }
-        return 1;
+        final uArea = filters.userArea.trim().toLowerCase();
+        if (uArea.isNotEmpty) {
+          final hay = '${r.publicArea ?? ''} ${r.title} ${r.description}'.toLowerCase();
+          final tokens = uArea.split(RegExp(r'[\s,/()-]+')).where((w) => w.length >= 4);
+          for (final t in tokens) {
+            if (hay.contains(t)) return 0;
+          }
+        }
+        return 2;
       }
 
       result.sort((a, b) {
         if (filters.selectedState == 'All 36 States + FCT' &&
             filters.selectedHub == 'NG All Nigeria' &&
             filters.searchQuery.trim().isEmpty &&
-            filters.userArea.trim().isNotEmpty) {
+            (filters.userArea.trim().isNotEmpty || (filters.userLat != null && filters.userLng != null))) {
           final tierA = areaMatchTier(a);
           final tierB = areaMatchTier(b);
           if (tierA != tierB) return tierA.compareTo(tierB);
@@ -244,6 +274,36 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
   FeedReportsNotifier(this._repository, {String initialUserArea = ''})
       : super(FeedReportsState(filters: FeedFilterState(userArea: initialUserArea))) {
     loadReports();
+    _detectBackgroundGps();
+  }
+
+  Future<void> _detectBackgroundGps() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return;
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.whileInUse || permission == LocationPermission.always) {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 6),
+          ),
+        );
+        if (mounted) {
+          state = state.copyWith(
+            filters: state.filters.copyWith(
+              userLat: pos.latitude,
+              userLng: pos.longitude,
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      // Silently ignore if GPS is unavailable
+    }
   }
 
   void setUserArea(String area) {
@@ -433,6 +493,7 @@ class MyReportsNotifier extends StateNotifier<MyReportsState> {
     try {
       final reports = await _repository.getMyReports(
         reporterId: user.id,
+        reporterEmail: user.email,
         forceRefresh: forceRefresh,
       );
 

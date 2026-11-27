@@ -9,6 +9,7 @@ abstract class IReportsRemoteDataSource {
     String? status,
     String? categoryId,
     String? reporterId,
+    String? reporterEmail,
     String? departmentId,
     int limit = 50,
     int offset = 0,
@@ -52,6 +53,7 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
     String? status,
     String? categoryId,
     String? reporterId,
+    String? reporterEmail,
     String? departmentId,
     int limit = 50,
     int offset = 0,
@@ -65,6 +67,7 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
       if (status != null && status.isNotEmpty) queryParams['status'] = status;
       if (categoryId != null && categoryId.isNotEmpty) queryParams['categoryId'] = categoryId;
       if (reporterId != null && reporterId.isNotEmpty) queryParams['reporterId'] = reporterId;
+      if (reporterEmail != null && reporterEmail.isNotEmpty) queryParams['reporterEmail'] = reporterEmail;
       if (departmentId != null && departmentId.isNotEmpty) queryParams['departmentId'] = departmentId;
 
       final response = await _dioClient.dio.get('/api/reports/', queryParameters: queryParams);

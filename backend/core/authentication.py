@@ -40,20 +40,40 @@ def generate_jwt_token(user_or_id, role=None, email=None, name=None):
 
 def resolve_user_from_payload_or_headers(payload, request=None):
     """
-    Finds or self-heals the User record from JWT payload + X-User-* headers.
+    Finds or self-heals the User record from JWT payload, JSON request body, or X-User-* headers.
     Prevents 'User matching token not found' errors after container restarts.
     """
     User = get_user_model()
-    user_id = payload.get('userId') if isinstance(payload, dict) else None
-    email = (payload.get('email') if isinstance(payload, dict) else None) or (
-        request.headers.get('X-User-Email') if request is not None else None
+    req_data = {}
+    if request is not None:
+        try:
+            raw_d = getattr(request, 'data', None)
+            if isinstance(raw_d, dict):
+                req_data = raw_d
+        except Exception:
+            req_data = {}
+
+    user_id = (
+        (payload.get('userId') if isinstance(payload, dict) else None)
+        or req_data.get('userId')
+        or (request.headers.get('X-User-Id') if request is not None else None)
     )
-    name = (payload.get('name') if isinstance(payload, dict) else None) or (
-        request.headers.get('X-User-Name') if request is not None else None
+    email = (
+        (payload.get('email') if isinstance(payload, dict) else None)
+        or req_data.get('userEmail')
+        or (request.headers.get('X-User-Email') if request is not None else None)
     )
-    role = (payload.get('role') if isinstance(payload, dict) else None) or (
-        request.headers.get('X-User-Role') if request is not None else None
-    ) or 'RESIDENT'
+    name = (
+        (payload.get('name') if isinstance(payload, dict) else None)
+        or req_data.get('userName')
+        or req_data.get('reporterName')
+        or (request.headers.get('X-User-Name') if request is not None else None)
+    )
+    role = (
+        (payload.get('role') if isinstance(payload, dict) else None)
+        or (request.headers.get('X-User-Role') if request is not None else None)
+        or 'RESIDENT'
+    )
 
     user = None
     if user_id:
@@ -101,12 +121,10 @@ class WardSignalJWTAuthentication(authentication.BaseAuthentication):
     def authenticate(self, request):
         auth_header = request.headers.get('Authorization')
         if not auth_header or not auth_header.startswith('Bearer '):
-            # Fallback: check if X-User-Email header is provided
-            header_email = request.headers.get('X-User-Email')
-            if header_email:
-                user = resolve_user_from_payload_or_headers({}, request)
-                if user:
-                    return (user, None)
+            # Fallback: check if X-User-Email header or userEmail body param is provided
+            user = resolve_user_from_payload_or_headers({}, request)
+            if user:
+                return (user, None)
             return None
 
         token = auth_header.split(' ')[1].strip()

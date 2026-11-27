@@ -345,6 +345,7 @@ class ReportListCreateView(APIView):
 
     def get(self, request):
         reporter_id = request.query_params.get('reporterId')
+        reporter_email = request.query_params.get('reporterEmail')
         status_param = request.query_params.get('status')
         category_id = request.query_params.get('categoryId')
         department_id = request.query_params.get('departmentId')
@@ -361,8 +362,23 @@ class ReportListCreateView(APIView):
             'internal_notes', 'internal_notes__author',
         )
 
-        if reporter_id:
-            qs = qs.filter(reporter_id=reporter_id)
+        if reporter_id or reporter_email:
+            auth_user = get_optional_auth_user(request)
+            effective_email = (
+                (reporter_email.strip() if reporter_email and isinstance(reporter_email, str) else None)
+                or (auth_user.email if auth_user and getattr(auth_user, 'email', None) else None)
+            )
+            reporter_q = Q()
+            if reporter_id:
+                try:
+                    valid_rep_uuid = uuid.UUID(str(reporter_id).strip())
+                    reporter_q |= Q(reporter_id=valid_rep_uuid)
+                except Exception:
+                    pass
+            if effective_email:
+                reporter_q |= Q(reporter__email__iexact=effective_email)
+            if reporter_q:
+                qs = qs.filter(reporter_q)
         if status_param:
             qs = qs.filter(status=status_param)
         if category_id:

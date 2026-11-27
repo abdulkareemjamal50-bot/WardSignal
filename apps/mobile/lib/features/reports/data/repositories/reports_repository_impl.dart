@@ -62,9 +62,13 @@ class ReportsRepositoryImpl implements IReportsRepository {
   @override
   Future<List<ReportModel>> getMyReports({
     required String reporterId,
+    String? reporterEmail,
     bool forceRefresh = false,
   }) async {
-    return await _remoteDataSource.getReports(reporterId: reporterId);
+    return await _remoteDataSource.getReports(
+      reporterId: reporterId,
+      reporterEmail: reporterEmail,
+    );
   }
 
   @override

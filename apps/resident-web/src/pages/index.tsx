@@ -351,6 +351,9 @@ export default function HomePage() {
           if (proxA.tier !== proxB.tier) {
             return proxA.tier - proxB.tier;
           }
+          if (Math.abs(proxA.distKm - proxB.distKm) > 15) {
+            return proxA.distKm - proxB.distKm;
+          }
         }
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
@@ -550,46 +553,6 @@ export default function HomePage() {
 
               {/* 3. Unified Pan-Nigeria Civic Feed Control Hub */}
               <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
-                {/* Location-Aware Priority Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs">
-                  <div className="flex items-center space-x-2 min-w-0">
-                    <span className="w-2 h-2 rounded-full bg-[#008751] animate-pulse shrink-0" />
-                    <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
-                    <span className="font-bold text-slate-800 truncate">
-                      {selectedState !== 'ALL'
-                        ? `Filtered to ${selectedState}`
-                        : detectedAreaLabel
-                        ? `Near You (${detectedAreaLabel}): Showing posts in & around your area first`
-                        : 'Local Priority: Showing posts in your area & nearby first'}
-                    </span>
-                  </div>
-                  <div className="flex items-center space-x-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={detectUserLocation}
-                      disabled={detectingLocation}
-                      className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-white hover:bg-emerald-100/70 text-[#008751] border border-emerald-300/80 text-[11px] font-bold transition-colors cursor-pointer"
-                      title="Use your current GPS location to prioritize posts near you"
-                    >
-                      <Icon name="navigation" className="w-3 h-3" />
-                      <span>{detectingLocation ? 'Locating...' : detectedAreaLabel ? 'Update GPS' : 'Use My Location'}</span>
-                    </button>
-                    {detectedAreaLabel && selectedState === 'ALL' && (
-                      <button
-                        type="button"
-                        onClick={() => setPrioritizeNearby((p) => !p)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
-                          prioritizeNearby
-                            ? 'bg-[#008751] text-white border-[#008751]'
-                            : 'bg-white text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {prioritizeNearby ? 'Nearby First: ON' : 'All Chronological'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
                 {/* Search & State Selector Row */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
                   <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/90 focus-within:bg-white focus-within:border-[#008751] focus-within:ring-2 focus-within:ring-[#008751]/15 transition-all shadow-2xs">

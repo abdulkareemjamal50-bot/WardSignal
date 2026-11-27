@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { useTheme } from '../context/ThemeContext';
 
 export interface StaffReportPin {
   id: string;
@@ -31,6 +32,7 @@ export const StaffPinpointMap: React.FC<StaffPinpointMapProps> = ({
   onSelectReport,
   getCategoryPhoto
 }) => {
+  const { isDark } = useTheme();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersRef = useRef<{ [id: string]: any }>({});
@@ -197,29 +199,42 @@ export const StaffPinpointMap: React.FC<StaffPinpointMapProps> = ({
         ? 'WORK IN PROGRESS'
         : 'AWAITING DISPATCH';
 
+      const titleColor = isDark ? '#F8FAFC' : '#0F172A';
+      const areaColor = isDark ? '#CBD5E1' : '#475569';
+      const gpsColor = isDark ? '#94A3B8' : '#64748B';
+      const catColor = isDark ? '#34D399' : '#008751';
+      const borderColor = isDark ? '#21382E' : '#E2E8F0';
+      const badgeColor = isResolved
+        ? (isDark ? '#34D399' : '#008751')
+        : isWorkStarted
+        ? (isDark ? '#60A5FA' : '#2563EB')
+        : isCritical
+        ? (isDark ? '#F87171' : '#DC2626')
+        : (isDark ? '#FBBF24' : '#D97706');
+
       const popupHtml = `
-        <div style="font-family: sans-serif; padding: 2px; width: 235px;">
+        <div class="leaflet-custom-popup-card" style="font-family: sans-serif; padding: 2px; width: 235px;">
           <div style="border-radius: 10px; overflow: hidden; height: 105px; margin-bottom: 8px; background: #0F172A; position: relative;">
             <img src="${photoUrl}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='/images/fixed-road.jpg'" />
             <div style="position: absolute; top: 6px; left: 6px; background: rgba(15,23,42,0.85); color: #fff; font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 6px;">
               PIN #${idx + 1} &bull; ${rep.severity || 'MEDIUM'}
             </div>
           </div>
-          <div style="font-size: 10px; font-weight: 800; color: #008751; text-transform: uppercase; margin-bottom: 2px;">
+          <div class="leaflet-popup-category" style="font-size: 10px; font-weight: 800; color: ${catColor}; text-transform: uppercase; margin-bottom: 2px;">
             ${rep.categoryName || 'Infrastructure Defect'}
           </div>
-          <div style="font-size: 12px; font-weight: 800; color: #0F172A; margin-bottom: 4px; line-height: 1.25;">
+          <div class="leaflet-popup-title" style="font-size: 12px; font-weight: 800; color: ${titleColor}; margin-bottom: 4px; line-height: 1.25;">
             ${rep.title}
           </div>
-          <div style="font-size: 10px; color: #475569; margin-bottom: 4px; font-weight: 600;">
+          <div class="leaflet-popup-area" style="font-size: 10px; color: ${areaColor}; margin-bottom: 4px; font-weight: 600;">
             ${rep.publicArea || 'Nigerian Community Area'}
           </div>
-          <div style="font-size: 9px; color: #64748B; font-family: monospace; margin-bottom: 6px;">
+          <div class="leaflet-popup-gps" style="font-size: 9px; color: ${gpsColor}; font-family: monospace; margin-bottom: 6px;">
             GPS: ${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}
           </div>
-          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #E2E8F0; padding-top: 6px;">
-            <span style="font-size: 9px; font-weight: 800; color: ${color};">${workBadge}</span>
-            <span style="font-size: 10px; font-weight: 700; color: #008751;">Inspect Pin →</span>
+          <div class="leaflet-popup-footer" style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid ${borderColor}; padding-top: 6px;">
+            <span style="font-size: 9px; font-weight: 800; color: ${badgeColor};">${workBadge}</span>
+            <span class="leaflet-popup-link" style="font-size: 10px; font-weight: 700; color: ${catColor};">Inspect Pin →</span>
           </div>
         </div>
       `;
@@ -245,7 +260,7 @@ export const StaffPinpointMap: React.FC<StaffPinpointMapProps> = ({
     } else if (reports.length > 0 && bounds.isValid()) {
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
     }
-  }, [isLeafletReady, reports, selectedReport, mapType]);
+  }, [isLeafletReady, reports, selectedReport, mapType, isDark]);
 
   const handleResetView = () => {
     if (mapInstanceRef.current) {

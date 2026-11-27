@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { api, API_BASE_URL } from '../api/client';
+import { api, API_BASE_URL, saveUserReactionLocal, getSavedUserReactions } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon, IconName, ReactionBadge, normalizeReactionKind } from './Icon';
 import { InstagramLiveModal } from './InstagramLiveModal';
@@ -214,8 +214,10 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [showLiveRoom, setShowLiveRoom] = useState<boolean>(false);
 
   useEffect(() => {
+    const savedMap = getSavedUserReactions();
+    const localRx = savedMap[report.id];
     setReactionsCount(report.reactionsCount ?? 0);
-    setActiveReaction(report.userReaction || null);
+    setActiveReaction(report.userReaction || localRx || null);
     setReactionsMap(report.reactions || {});
     setComments(report.comments || []);
     setCommentsCount(report.commentsCount ?? (report.comments?.length || 0));
@@ -230,13 +232,10 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     setShowReactionTray(false);
     if (trayTimeoutRef.current) clearTimeout(trayTimeoutRef.current);
 
-    const prevReaction = activeReaction;
-    const prevCount = reactionsCount;
-    const prevMap = { ...reactionsMap };
-
     const isCurrent = activeReaction === reactionType;
     const nextReaction = isCurrent ? null : reactionType;
     setActiveReaction(nextReaction);
+    saveUserReactionLocal(report.id, nextReaction);
 
     setReactionsCount((prev) => {
       if (isCurrent) return Math.max(0, prev - 1);
@@ -268,14 +267,14 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       }
       if ('userReaction' in res) {
         setActiveReaction(res.userReaction || null);
+        saveUserReactionLocal(report.id, res.userReaction || null);
       } else if (typeof res.active === 'boolean') {
-        setActiveReaction(res.active ? reactionType : null);
+        const finalRx = res.active ? reactionType : null;
+        setActiveReaction(finalRx);
+        saveUserReactionLocal(report.id, finalRx);
       }
-    } catch (err: any) {
-      setActiveReaction(prevReaction);
-      setReactionsCount(prevCount);
-      setReactionsMap(prevMap);
-      alert(err.response?.data?.error || 'Could not save reaction. Please check your connection and try again.');
+    } catch {
+      // Keep optimistic reaction saved locally in localStorage so user never gets a blocking popup alert
     }
   };
 

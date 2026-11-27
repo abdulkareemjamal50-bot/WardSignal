@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { useTheme } from '../context/ThemeContext';
 
 interface ReportPin {
   id: string;
@@ -27,6 +28,7 @@ export const RealCommunityMap: React.FC<RealCommunityMapProps> = ({
   onSelectReport,
   getCategoryPhoto
 }) => {
+  const { isDark } = useTheme();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersRef = useRef<{ [id: string]: any }>({});
@@ -186,23 +188,33 @@ export const RealCommunityMap: React.FC<RealCommunityMapProps> = ({
       const marker = L.marker(coords, { icon: customIcon }).addTo(map);
 
       const photoUrl = rep.coverImage || getCategoryPhoto(rep.categoryName);
+      const titleColor = isDark ? '#F8FAFC' : '#0F172A';
+      const areaColor = isDark ? '#CBD5E1' : '#64748B';
+      const catColor = isDark ? '#34D399' : '#008751';
+      const borderColor = isDark ? '#21382E' : '#E2E8F0';
+      const statusTextColor = isResolved
+        ? (isDark ? '#34D399' : '#008751')
+        : isCritical
+        ? (isDark ? '#F87171' : '#DC2626')
+        : (isDark ? '#FBBF24' : '#D97706');
+
       const popupHtml = `
-        <div style="font-family: sans-serif; padding: 2px; width: 225px;">
+        <div class="leaflet-custom-popup-card" style="font-family: sans-serif; padding: 2px; width: 225px;">
           <div style="border-radius: 10px; overflow: hidden; height: 110px; margin-bottom: 8px; background: #0F172A;">
             <img src="${photoUrl}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='/images/fixed-road.jpg'" />
           </div>
-          <div style="font-size: 10px; font-weight: 800; color: #008751; text-transform: uppercase; margin-bottom: 2px;">
+          <div class="leaflet-popup-category" style="font-size: 10px; font-weight: 800; color: ${catColor}; text-transform: uppercase; margin-bottom: 2px;">
             ${rep.categoryName || 'Community Defect'}
           </div>
-          <div style="font-size: 12px; font-weight: 800; color: #0F172A; margin-bottom: 4px; line-height: 1.2;">
+          <div class="leaflet-popup-title" style="font-size: 12px; font-weight: 800; color: ${titleColor}; margin-bottom: 4px; line-height: 1.25;">
             ${rep.title}
           </div>
-          <div style="font-size: 10px; color: #64748B; margin-bottom: 8px;">
+          <div class="leaflet-popup-area" style="font-size: 10px; color: ${areaColor}; margin-bottom: 8px; font-weight: 600;">
             ${rep.publicArea || 'Lagos Community'}
           </div>
-          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #E2E8F0; padding-top: 6px;">
-            <span style="font-size: 10px; font-weight: 700; color: ${color};">${rep.status}</span>
-            <span style="font-size: 10px; font-weight: 700; color: #008751; text-decoration: underline;">Inspect Pin →</span>
+          <div class="leaflet-popup-footer" style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid ${borderColor}; padding-top: 6px;">
+            <span style="font-size: 10px; font-weight: 800; color: ${statusTextColor};">${rep.status}</span>
+            <span class="leaflet-popup-link" style="font-size: 10px; font-weight: 700; color: ${catColor}; text-decoration: underline;">Inspect Pin →</span>
           </div>
         </div>
       `;
@@ -229,7 +241,7 @@ export const RealCommunityMap: React.FC<RealCommunityMapProps> = ({
     } else if (reports.length > 0 && bounds.isValid()) {
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
     }
-  }, [isLeafletReady, reports, selectedReport, mapType]);
+  }, [isLeafletReady, reports, selectedReport, mapType, isDark]);
 
   const handleResetView = () => {
     if (mapInstanceRef.current) {

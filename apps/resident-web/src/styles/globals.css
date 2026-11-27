@@ -609,3 +609,31 @@ html.dark .leaflet-popup-tip {
   color: #F8FAFC !important;
   border-color: #21382E !important;
 }
+
+html.dark .leaflet-popup-content .leaflet-popup-title {
+  color: #F8FAFC !important;
+}
+
+html.dark .leaflet-popup-content .leaflet-popup-category,
+html.dark .leaflet-popup-content .leaflet-popup-link {
+  color: #34D399 !important;
+}
+
+html.dark .leaflet-popup-content .leaflet-popup-area {
+  color: #CBD5E1 !important;
+}
+
+html.dark .leaflet-popup-content .leaflet-popup-gps {
+  color: #94A3B8 !important;
+}
+
+html.dark .leaflet-popup-content .leaflet-popup-footer {
+  border-top-color: #21382E !important;
+}
+
+html.dark .leaflet-container a.leaflet-popup-close-button {
+  color: #CBD5E1 !important;
+}
+html.dark .leaflet-container a.leaflet-popup-close-button:hover {
+  color: #FFFFFF !important;
+}

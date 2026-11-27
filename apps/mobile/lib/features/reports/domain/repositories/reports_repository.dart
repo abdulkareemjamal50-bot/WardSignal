@@ -9,7 +9,11 @@ abstract class IReportsRepository {
     String? categoryId,
     bool forceRefresh = false,
   });
-  Future<List<ReportModel>> getMyReports({required String reporterId, bool forceRefresh = false});
+  Future<List<ReportModel>> getMyReports({
+    required String reporterId,
+    String? reporterEmail,
+    bool forceRefresh = false,
+  });
   Future<List<ReportModel>> getStaffReports({String? status, String? departmentId, bool forceRefresh = false});
   Future<ReportModel> getReportDetails(String id);
   Future<ReportModel> createReport({

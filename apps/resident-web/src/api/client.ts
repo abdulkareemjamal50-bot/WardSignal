@@ -20,7 +20,7 @@ export const apiClient = axios.create({
   }
 });
 
-// Auto attach JWT token and current user identity headers from localStorage if available in browser
+// Auto attach JWT token from localStorage if available in browser (avoid custom X-User-* headers so cross-origin CORS preflight never fails)
 apiClient.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const url = config.url || '';
@@ -36,22 +36,65 @@ apiClient.interceptors.request.use((config) => {
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
-      try {
-        const rawUser =
-          localStorage.getItem('wardsignal_user') ||
-          localStorage.getItem('wardsignal_staff_user');
-        if (rawUser) {
-          const parsedUser = JSON.parse(rawUser);
-          if (parsedUser?.email) config.headers['X-User-Email'] = String(parsedUser.email);
-          if (parsedUser?.name) config.headers['X-User-Name'] = String(parsedUser.name);
-          if (parsedUser?.role) config.headers['X-User-Role'] = String(parsedUser.role);
-          if (parsedUser?.id) config.headers['X-User-Id'] = String(parsedUser.id);
-        }
-      } catch {}
     }
   }
   return config;
 });
+
+function getCurrentStoredUser(): { id?: string; email?: string; name?: string; role?: string } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawUser =
+      localStorage.getItem('wardsignal_user') ||
+      localStorage.getItem('wardsignal_staff_user');
+    return rawUser ? JSON.parse(rawUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+const LOCAL_REACTIONS_KEY = 'wardsignal_user_reactions_v1';
+
+export function getSavedUserReactions(): Record<string, string | null> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(LOCAL_REACTIONS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveUserReactionLocal(reportId: string, reactionType: string | null) {
+  if (typeof window === 'undefined' || !reportId) return;
+  try {
+    const map = getSavedUserReactions();
+    if (reactionType) {
+      map[reportId] = reactionType;
+    } else {
+      delete map[reportId];
+    }
+    localStorage.setItem(LOCAL_REACTIONS_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function mergeLocalReactionsIntoReport(report: any): any {
+  if (!report || typeof window === 'undefined') return report;
+  const localMap = getSavedUserReactions();
+  const savedRx = localMap[report.id];
+  if (!savedRx || report.userReaction === savedRx) return report;
+  const reactions = { ...(report.reactions || {}) };
+  if (!report.userReaction) {
+    reactions[savedRx] = Math.max(1, (reactions[savedRx] || 0) + 1);
+  }
+  const total: number = Object.values(reactions).reduce<number>((acc, v) => acc + (Number(v) || 0), 0);
+  return {
+    ...report,
+    userReaction: savedRx,
+    reactions,
+    reactionsCount: Math.max(Number(report.reactionsCount) || 0, total),
+  };
+}
 
 const REPORT_BACKUP_KEY = 'wardsignal_my_reports_backup_v1';
 
@@ -153,6 +196,7 @@ export const api = {
   reports: {
     list: async (params?: {
       reporterId?: string;
+      reporterEmail?: string;
       status?: string;
       categoryId?: string;
       departmentId?: string;
@@ -160,13 +204,21 @@ export const api = {
       limit?: number;
       offset?: number;
     }) => {
-      const res = await apiClient.get('/reports', { params });
+      const queryParams = { ...(params || {}) };
+      if (queryParams.reporterId && !queryParams.reporterEmail) {
+        const storedUser = getCurrentStoredUser();
+        if (storedUser?.email) {
+          queryParams.reporterEmail = storedUser.email;
+        }
+      }
+      const res = await apiClient.get('/reports', { params: queryParams });
       const data = res.data || { items: [], total: 0 };
       const serverItems: any[] = Array.isArray(data.items) ? data.items : [];
 
       // Self-heal any locally backed-up user posts if ephemeral server storage was reset
       if (typeof window !== 'undefined' && !params?.status && !params?.search && !params?.categoryId) {
         const backups = getSavedReportBackups();
+        const storedUser = getCurrentStoredUser();
         if (backups.length > 0) {
           const serverIds = new Set(serverItems.map((item) => item.id));
           const missing = backups.filter((b) => b.id && !serverIds.has(b.id));
@@ -182,7 +234,9 @@ export const api = {
                 latitude: m.latitude,
                 longitude: m.longitude,
                 images: m.imageUrls?.length ? m.imageUrls : m.coverImage ? [m.coverImage] : [],
-                reporterName: m.reporterName,
+                reporterName: m.reporterName || storedUser?.name,
+                userEmail: m.reporterEmail || storedUser?.email,
+                userName: m.reporterName || storedUser?.name,
                 isLive: Boolean(m.isLive),
               });
               if (restored.data?.report) {
@@ -191,7 +245,11 @@ export const api = {
               }
             } catch {
               // If offline or unauthenticated, still include in local view if matching filter
-              if (!params?.reporterId || m.reporterId === params.reporterId) {
+              if (
+                !params?.reporterId ||
+                m.reporterId === params.reporterId ||
+                (storedUser?.email && m.reporterEmail && m.reporterEmail.toLowerCase() === storedUser.email.toLowerCase())
+              ) {
                 serverItems.unshift(m);
               }
             }
@@ -199,10 +257,14 @@ export const api = {
         }
       }
 
-      return { ...data, items: serverItems, total: Math.max(data.total || 0, serverItems.length) };
+      const mergedItems = serverItems.map((item) => mergeLocalReactionsIntoReport(item));
+      return { ...data, items: mergedItems, total: Math.max(data.total || 0, mergedItems.length) };
     },
     getById: async (id: string) => {
       const res = await apiClient.get(`/reports/${id}`);
+      if (res.data?.report) {
+        res.data.report = mergeLocalReactionsIntoReport(res.data.report);
+      }
       return res.data;
     },
     checkArea: async (params: {
@@ -230,7 +292,15 @@ export const api = {
       isLive?: boolean;
       reporterName?: string;
     }) => {
-      const res = await apiClient.post('/reports', data);
+      const storedUser = getCurrentStoredUser();
+      const payload = {
+        ...data,
+        reporterName: data.reporterName || storedUser?.name,
+        userEmail: storedUser?.email,
+        userName: data.reporterName || storedUser?.name,
+        userId: storedUser?.id,
+      };
+      const res = await apiClient.post('/reports', payload);
       if (res.data?.report) {
         saveReportToLocalBackup(res.data.report);
       }
@@ -244,16 +314,45 @@ export const api = {
       id: string,
       data: { content: string; userName?: string; guestId?: string }
     ) => {
-      const res = await apiClient.post(`/reports/${id}/comments`, data);
-      return res.data;
+      const storedUser = getCurrentStoredUser();
+      const payload = {
+        ...data,
+        userName: data.userName || storedUser?.name,
+        userEmail: storedUser?.email,
+        userId: storedUser?.id,
+      };
+      try {
+        const res = await apiClient.post(`/reports/${id}/comments`, payload);
+        return res.data;
+      } catch {
+        const res = await axios.post(`${API_BASE_URL}/reports/${id}/comments`, payload, {
+          headers: { 'Content-Type': 'application/json' },
+        });
+        return res.data;
+      }
     },
     deleteComment: async (reportId: string, commentId: string) => {
       const res = await apiClient.delete(`/reports/${reportId}/comments/${commentId}`);
       return res.data;
     },
     react: async (id: string, data: { reactionType: string; guestId?: string }) => {
-      const res = await apiClient.post(`/reports/${id}/react`, data);
-      return res.data;
+      const storedUser = getCurrentStoredUser();
+      const payload = {
+        ...data,
+        userEmail: storedUser?.email,
+        userName: storedUser?.name,
+        userId: storedUser?.id,
+      };
+      try {
+        const res = await apiClient.post(`/reports/${id}/react`, payload);
+        return res.data;
+      } catch {
+        // Fallback without Authorization header in case a stale token in localStorage was rejected by the remote server
+        const res = await axios.post(`${API_BASE_URL}/reports/${id}/react`, payload, {
+          headers: { 'Content-Type': 'application/json' },
+        });
+        return res.data;
+      }
     },
     support: async (id: string) => {
       const res = await apiClient.post(`/reports/${id}/support`);
