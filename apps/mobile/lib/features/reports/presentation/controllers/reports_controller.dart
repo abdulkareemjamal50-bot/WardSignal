@@ -287,11 +287,9 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
       }
       if (permission == LocationPermission.whileInUse || permission == LocationPermission.always) {
         final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.low,
-            timeLimit: Duration(seconds: 6),
-          ),
-        );
+        desiredAccuracy: LocationAccuracy.low,
+        timeLimit: const Duration(seconds: 6),
+);
         if (mounted) {
           state = state.copyWith(
             filters: state.filters.copyWith(
