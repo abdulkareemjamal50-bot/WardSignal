@@ -47,10 +47,13 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     final rawText = _commentController.text.trim();
     if (rawText.isEmpty) return;
 
-    final text = _replyingTo != null ? '@${_replyingTo!.userName} $rawText' : rawText;
+    final text =
+        _replyingTo != null ? '@${_replyingTo!.userName} $rawText' : rawText;
 
     _commentFocusNode.unfocus();
-    final ok = await ref.read(reportDetailProvider(widget.reportId).notifier).postComment(text);
+    final ok = await ref
+        .read(reportDetailProvider(widget.reportId).notifier)
+        .postComment(text);
     if (!mounted) return;
     if (ok) {
       ref.read(audioServiceProvider).playNotificationSound();
@@ -65,10 +68,11 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       ref.read(audioServiceProvider).playErrorSound();
       final err = ref.read(reportDetailProvider(widget.reportId)).errorMessage;
       showFix9jaFeedbackPopup(
-        context: context,
+        context,
         title: 'Unable to Post Comment',
-        message: err ?? 'Could not save your comment to the server. Please check your connection and try again.',
-        type: Fix9jaPopupType.error,
+        message: err ??
+            'Could not save your comment to the server. Please check your connection and try again.',
+        isError: true,
       );
     }
   }
@@ -78,7 +82,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Comment?'),
-        content: const Text('Are you sure you want to remove this comment from this civic report?'),
+        content: const Text(
+            'Are you sure you want to remove this comment from this civic report?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -87,13 +92,17 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
-              ref.read(reportDetailProvider(widget.reportId).notifier).deleteComment(commentId);
+              ref
+                  .read(reportDetailProvider(widget.reportId).notifier)
+                  .deleteComment(commentId);
               ref.read(audioServiceProvider).playClickSound();
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Comment deleted.')),
               );
             },
-            child: const Text('Delete', style: TextStyle(color: AppColors.accentRed, fontWeight: FontWeight.w700)),
+            child: const Text('Delete',
+                style: TextStyle(
+                    color: AppColors.accentRed, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -101,7 +110,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
   }
 
   void _shareComment(ReportCommentModel comment) {
-    Clipboard.setData(ClipboardData(text: '${comment.userName ?? "Citizen"}: ${comment.content}'));
+    Clipboard.setData(ClipboardData(
+        text: '${comment.userName ?? "Citizen"}: ${comment.content}'));
     ref.read(audioServiceProvider).playClickSound();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Comment copied to clipboard!')),
@@ -146,12 +156,14 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.share_rounded, color: AppColors.primary, size: 24),
+                const Icon(Icons.share_rounded,
+                    color: AppColors.primary, size: 24),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Share "${report.title}"',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w700),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -162,38 +174,48 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
             ListTile(
               leading: const CircleAvatar(
                 backgroundColor: Color(0xFF25D366),
-                child: Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 20),
+                child: Icon(Icons.chat_bubble_outline_rounded,
+                    color: Colors.white, size: 20),
               ),
-              title: const Text('Share to WhatsApp Community', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Alert neighborhood group & community executives'),
+              title: const Text('Share to WhatsApp Community',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle:
+                  const Text('Alert neighborhood group & community executives'),
               onTap: () {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Sharing civic report to WhatsApp...')),
+                  const SnackBar(
+                      content: Text('Sharing civic report to WhatsApp...')),
                 );
               },
             ),
             ListTile(
               leading: const CircleAvatar(
                 backgroundColor: Colors.black,
-                child: Icon(Icons.alternate_email_rounded, color: Colors.white, size: 20),
+                child: Icon(Icons.alternate_email_rounded,
+                    color: Colors.white, size: 20),
               ),
-              title: const Text('Share to X (Twitter)', style: TextStyle(fontWeight: FontWeight.w600)),
+              title: const Text('Share to X (Twitter)',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
               subtitle: const Text('Tag LGA Chairman, Ministry & Fix9ja Desk'),
               onTap: () {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Composing civic alert for X...')),
+                  const SnackBar(
+                      content: Text('Composing civic alert for X...')),
                 );
               },
             ),
             ListTile(
               leading: const CircleAvatar(
                 backgroundColor: Color(0xFF1877F2),
-                child: Icon(Icons.facebook_rounded, color: Colors.white, size: 20),
+                child:
+                    Icon(Icons.facebook_rounded, color: Colors.white, size: 20),
               ),
-              title: const Text('Share to Facebook', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Post to LGA Community Voice & Youth Groups'),
+              title: const Text('Share to Facebook',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle:
+                  const Text('Post to LGA Community Voice & Youth Groups'),
               onTap: () {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -204,14 +226,17 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
             ListTile(
               leading: const CircleAvatar(
                 backgroundColor: AppColors.primarySoft,
-                child: Icon(Icons.link_rounded, color: AppColors.primary, size: 20),
+                child: Icon(Icons.link_rounded,
+                    color: AppColors.primary, size: 20),
               ),
-              title: const Text('Copy Fix9ja Report Link', style: TextStyle(fontWeight: FontWeight.w600)),
+              title: const Text('Copy Fix9ja Report Link',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
               subtitle: const Text('https://fix9ja.ng/report/...'),
               onTap: () {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Report link copied to clipboard!')),
+                  const SnackBar(
+                      content: Text('Report link copied to clipboard!')),
                 );
               },
             ),
@@ -230,7 +255,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
             (h) => StaffSheetEntry(
               author: h.changedByName ?? 'Fix9ja System',
               role: h.changedByRole,
-              content: h.note ?? 'Operational status transitioned to ${h.status.replaceAll("_", " ")}.',
+              content: h.note ??
+                  'Operational status transitioned to ${h.status.replaceAll("_", " ")}.',
               createdAt: h.timestamp,
               statusBadge: h.status,
             ),
@@ -262,9 +288,11 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       icon: Icons.lock_outline_rounded,
       accent: const Color(0xFFD97706),
       title: 'Internal Staff Notes',
-      subtitle: 'Confidential operational log for local staff and supervisors only.',
+      subtitle:
+          'Confidential operational log for local staff and supervisors only.',
       badgeLabel: 'Restricted • Staff & Agency Only',
-      hint: 'Write an internal note (e.g. site measurements, equipment needed, contractor updates)...',
+      hint:
+          'Write an internal note (e.g. site measurements, equipment needed, contractor updates)...',
       buttonLabel: 'Save Internal Note',
       historyLabel: 'Internal Staff Note Log',
       quickTemplates: const [
@@ -291,7 +319,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(ok ? 'Internal staff note saved' : 'Could not save internal note'),
+            content: Text(ok
+                ? 'Internal staff note saved'
+                : 'Could not save internal note'),
             backgroundColor: ok ? const Color(0xFFD97706) : AppColors.accentRed,
           ),
         );
@@ -305,7 +335,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       icon: Icons.campaign_rounded,
       accent: AppColors.primary,
       title: 'Official Public Response',
-      subtitle: 'Published openly to the reporting resident and community feed.',
+      subtitle:
+          'Published openly to the reporting resident and community feed.',
       badgeLabel: 'Official Public Broadcast',
       hint: 'Write an official update for the citizen and community...',
       buttonLabel: 'Publish Public Response',
@@ -334,7 +365,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(ok ? 'Official public response published' : 'Could not publish response'),
+            content: Text(ok
+                ? 'Official public response published'
+                : 'Could not publish response'),
             backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
           ),
         );
@@ -356,7 +389,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
-          report != null ? '#${report.id.substring(0, report.id.length > 8 ? 8 : report.id.length)}' : 'Report Details',
+          report != null
+              ? '#${report.id.substring(0, report.id.length > 8 ? 8 : report.id.length)}'
+              : 'Report Details',
         ),
         actions: [
           if (report != null)
@@ -368,7 +403,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
               currentUser != null &&
               (currentUser.id == report.reporterId || isStaff))
             IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.accentRed),
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: AppColors.accentRed),
               tooltip: 'Delete Post',
               onPressed: () {
                 showDialog(
@@ -401,7 +437,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Could not delete post. Please try again.'),
+                                content: Text(
+                                    'Could not delete post. Please try again.'),
                                 backgroundColor: AppColors.accentRed,
                               ),
                             );
@@ -423,7 +460,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         ],
       ),
       body: state.isLoading && report == null
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primary))
           : report == null
               ? Center(
                   child: Text(
@@ -443,7 +481,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         children: [
                           Flexible(
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
                               decoration: const BoxDecoration(
                                 color: AppColors.primarySoft,
                                 borderRadius: AppRadius.radiusFull,
@@ -481,7 +520,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       // Location & Date
                       Row(
                         children: [
-                          Icon(Icons.location_on_outlined, size: 16, color: AppColors.textMutedLight),
+                          Icon(Icons.location_on_outlined,
+                              size: 16, color: AppColors.textMutedLight),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
@@ -498,16 +538,19 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           const SizedBox(width: 6),
                           Text(
                             report.createdAt != null
-                                ? DateFormat('dd MMM yyyy').format(report.createdAt!.toLocal())
+                                ? DateFormat('dd MMM yyyy')
+                                    .format(report.createdAt!.toLocal())
                                 : '',
-                            style: TextStyle(fontSize: 12, color: AppColors.textMutedLight),
+                            style: TextStyle(
+                                fontSize: 12, color: AppColors.textMutedLight),
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
 
                       // Live Broadcast / Video Evidence Player
-                      if (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty) ...[
+                      if (report.videoUrl != null &&
+                          report.videoUrl!.trim().isNotEmpty) ...[
                         Fix9jaVideoPlayer(
                           videoUrl: report.videoUrl!,
                           coverImageUrl: report.coverImage,
@@ -530,7 +573,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: report.imageUrls.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 8),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 8),
                             itemBuilder: (context, index) {
                               final imgUrl = report.imageUrls[index];
                               return ClipRRect(
@@ -540,7 +584,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             },
                           ),
                         ),
-                      if (report.imageUrls.isNotEmpty) const SizedBox(height: 14),
+                      if (report.imageUrls.isNotEmpty)
+                        const SizedBox(height: 14),
 
                       // Citizen Report Narrative Card (with English Accessibility Read-Aloud)
                       Fix9jaCard(
@@ -564,29 +609,42 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   onTap: () => _handleListenAloud(report),
                                   borderRadius: BorderRadius.circular(20),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 5),
                                     decoration: BoxDecoration(
-                                      color: _isSpeaking ? const Color(0xFFEFF6FF) : AppColors.backgroundLight,
+                                      color: _isSpeaking
+                                          ? const Color(0xFFEFF6FF)
+                                          : AppColors.backgroundLight,
                                       borderRadius: BorderRadius.circular(20),
                                       border: Border.all(
-                                        color: _isSpeaking ? const Color(0xFF3B82F6) : AppColors.borderLight,
+                                        color: _isSpeaking
+                                            ? const Color(0xFF3B82F6)
+                                            : AppColors.borderLight,
                                       ),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(
-                                          _isSpeaking ? Icons.stop_circle_outlined : Icons.volume_up_outlined,
+                                          _isSpeaking
+                                              ? Icons.stop_circle_outlined
+                                              : Icons.volume_up_outlined,
                                           size: 15,
-                                          color: _isSpeaking ? const Color(0xFF2563EB) : AppColors.textSecondaryLight,
+                                          color: _isSpeaking
+                                              ? const Color(0xFF2563EB)
+                                              : AppColors.textSecondaryLight,
                                         ),
                                         const SizedBox(width: 5),
                                         Text(
-                                          _isSpeaking ? 'Stop Audio' : 'Read Aloud',
+                                          _isSpeaking
+                                              ? 'Stop Audio'
+                                              : 'Read Aloud',
                                           style: TextStyle(
                                             fontSize: 11.5,
                                             fontWeight: FontWeight.w700,
-                                            color: _isSpeaking ? const Color(0xFF2563EB) : AppColors.textSecondaryLight,
+                                            color: _isSpeaking
+                                                ? const Color(0xFF2563EB)
+                                                : AppColors.textSecondaryLight,
                                           ),
                                         ),
                                       ],
@@ -617,7 +675,10 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           children: [
                             Text(
                               'Civic Endorsements & Reactions',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimaryLight),
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimaryLight),
                             ),
                             const SizedBox(height: 10),
                             SingleChildScrollView(
@@ -629,7 +690,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     label: 'Support',
                                     count: report.supportCount,
                                     onTap: () {
-                                      ref.read(audioServiceProvider).playSuccessSound();
+                                      ref
+                                          .read(audioServiceProvider)
+                                          .playSuccessSound();
                                       notifier.supportReport();
                                     },
                                   ),
@@ -637,9 +700,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   _buildDetailReactionBtn(
                                     emoji: 'LIKE',
                                     label: 'Endorse',
-                                    count: (report.reactions['endorse'] ?? 0) + (report.reactions['LIKE'] ?? 0),
+                                    count: (report.reactions['endorse'] ?? 0) +
+                                        (report.reactions['LIKE'] ?? 0),
                                     onTap: () {
-                                      ref.read(audioServiceProvider).playClickSound();
+                                      ref
+                                          .read(audioServiceProvider)
+                                          .playClickSound();
                                       notifier.reactToReport('LIKE');
                                     },
                                   ),
@@ -647,9 +713,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   _buildDetailReactionBtn(
                                     emoji: 'FIRE',
                                     label: 'Urgent',
-                                    count: (report.reactions['urgent'] ?? 0) + (report.reactions['FIRE'] ?? 0),
+                                    count: (report.reactions['urgent'] ?? 0) +
+                                        (report.reactions['FIRE'] ?? 0),
                                     onTap: () {
-                                      ref.read(audioServiceProvider).playClickSound();
+                                      ref
+                                          .read(audioServiceProvider)
+                                          .playClickSound();
                                       notifier.reactToReport('FIRE');
                                     },
                                   ),
@@ -657,9 +726,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   _buildDetailReactionBtn(
                                     emoji: 'CLAP',
                                     label: 'Commend',
-                                    count: (report.reactions['commend'] ?? 0) + (report.reactions['CLAP'] ?? 0),
+                                    count: (report.reactions['commend'] ?? 0) +
+                                        (report.reactions['CLAP'] ?? 0),
                                     onTap: () {
-                                      ref.read(audioServiceProvider).playClickSound();
+                                      ref
+                                          .read(audioServiceProvider)
+                                          .playClickSound();
                                       notifier.reactToReport('CLAP');
                                     },
                                   ),
@@ -667,9 +739,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   _buildDetailReactionBtn(
                                     emoji: 'BULB',
                                     label: 'Insight',
-                                    count: (report.reactions['insight'] ?? 0) + (report.reactions['BULB'] ?? 0),
+                                    count: (report.reactions['insight'] ?? 0) +
+                                        (report.reactions['BULB'] ?? 0),
                                     onTap: () {
-                                      ref.read(audioServiceProvider).playClickSound();
+                                      ref
+                                          .read(audioServiceProvider)
+                                          .playClickSound();
                                       notifier.reactToReport('BULB');
                                     },
                                   ),
@@ -677,9 +752,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   _buildDetailReactionBtn(
                                     emoji: 'ALERT',
                                     label: 'Critical',
-                                    count: (report.reactions['critical'] ?? 0) + (report.reactions['ALERT'] ?? 0),
+                                    count: (report.reactions['critical'] ?? 0) +
+                                        (report.reactions['ALERT'] ?? 0),
                                     onTap: () {
-                                      ref.read(audioServiceProvider).playClickSound();
+                                      ref
+                                          .read(audioServiceProvider)
+                                          .playClickSound();
                                       notifier.reactToReport('ALERT');
                                     },
                                   ),
@@ -727,7 +805,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           'Municipal Staff Dispatch Controls',
@@ -757,7 +836,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     label: 'Update Status',
                                     color: AppColors.primary,
                                     filled: true,
-                                    onTap: () => _openStatusModal(context, report),
+                                    onTap: () =>
+                                        _openStatusModal(context, report),
                                   ),
                                   const SizedBox(width: 8),
                                   StaffActionTile(
@@ -765,7 +845,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     label: 'Public Response',
                                     color: AppColors.primary,
                                     badgeCount: report.publicResponses.length,
-                                    onTap: () => _openResponseModal(context, report),
+                                    onTap: () =>
+                                        _openResponseModal(context, report),
                                   ),
                                   const SizedBox(width: 8),
                                   StaffActionTile(
@@ -773,7 +854,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     label: 'Staff Note',
                                     color: const Color(0xFFD97706),
                                     badgeCount: report.internalNotes.length,
-                                    onTap: () => _openNoteModal(context, report),
+                                    onTap: () =>
+                                        _openNoteModal(context, report),
                                   ),
                                 ],
                               ),
@@ -785,17 +867,20 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         // Internal Notes Section (Staff Only — Always visible with full details)
                         Builder(
                           builder: (ctx) {
-                            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                            final isDark =
+                                Theme.of(ctx).brightness == Brightness.dark;
                             return Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
                                 color: isDark
-                                    ? const Color(0xFF78350F).withValues(alpha: 0.25)
+                                    ? const Color(0xFF78350F)
+                                        .withValues(alpha: 0.25)
                                     : const Color(0xFFFFFBEB),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isDark
-                                      ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
+                                      ? const Color(0xFFF59E0B)
+                                          .withValues(alpha: 0.4)
                                       : const Color(0xFFFDE68A),
                                 ),
                               ),
@@ -807,7 +892,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       Icon(
                                         Icons.lock_rounded,
                                         size: 16,
-                                        color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+                                        color: isDark
+                                            ? const Color(0xFFFBBF24)
+                                            : const Color(0xFFB45309),
                                       ),
                                       const SizedBox(width: 6),
                                       Expanded(
@@ -816,28 +903,38 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                           style: TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w800,
-                                            color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                                            color: isDark
+                                                ? const Color(0xFFFDE68A)
+                                                : const Color(0xFF92400E),
                                           ),
                                         ),
                                       ),
                                       InkWell(
-                                        onTap: () => _openNoteModal(context, report),
+                                        onTap: () =>
+                                            _openNoteModal(context, report),
                                         borderRadius: BorderRadius.circular(8),
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 4),
                                           decoration: BoxDecoration(
                                             color: isDark
-                                                ? const Color(0xFF92400E).withValues(alpha: 0.45)
+                                                ? const Color(0xFF92400E)
+                                                    .withValues(alpha: 0.45)
                                                 : const Color(0xFFFEF3C7),
-                                            borderRadius: BorderRadius.circular(8),
-                                            border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                                color: const Color(0xFFF59E0B)
+                                                    .withValues(alpha: 0.4)),
                                           ),
                                           child: Text(
                                             '+ Add Note',
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w800,
-                                              color: isDark ? const Color(0xFFFDE68A) : const Color(0xFFB45309),
+                                              color: isDark
+                                                  ? const Color(0xFFFDE68A)
+                                                  : const Color(0xFFB45309),
                                             ),
                                           ),
                                         ),
@@ -850,7 +947,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       'No internal staff notes recorded yet. Tap "+ Add Note" to log confidential field observations.',
                                       style: TextStyle(
                                         fontSize: 12.5,
-                                        color: isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E),
+                                        color: isDark
+                                            ? const Color(0xFFFCD34D)
+                                            : const Color(0xFF92400E),
                                         height: 1.4,
                                       ),
                                     )
@@ -858,7 +957,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     ...report.internalNotes.map(
                                       (n) => StaffEntryCard(
                                         entry: StaffSheetEntry(
-                                          author: n.authorName ?? 'Staff Officer',
+                                          author:
+                                              n.authorName ?? 'Staff Officer',
                                           role: n.authorRole ?? 'STAFF',
                                           content: n.content,
                                           createdAt: n.createdAt,
@@ -878,17 +978,20 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       if (report.publicResponses.isNotEmpty || isStaff) ...[
                         Builder(
                           builder: (ctx) {
-                            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                            final isDark =
+                                Theme.of(ctx).brightness == Brightness.dark;
                             return Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
                                 color: isDark
-                                    ? const Color(0xFF064E3B).withValues(alpha: 0.35)
+                                    ? const Color(0xFF064E3B)
+                                        .withValues(alpha: 0.35)
                                     : const Color(0xFFF0FDF4),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isDark
-                                      ? const Color(0xFF10B981).withValues(alpha: 0.38)
+                                      ? const Color(0xFF10B981)
+                                          .withValues(alpha: 0.38)
                                       : const Color(0xFFA7F3D0),
                                 ),
                               ),
@@ -900,7 +1003,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       Icon(
                                         Icons.verified_rounded,
                                         size: 17,
-                                        color: isDark ? const Color(0xFF34D399) : AppColors.primary,
+                                        color: isDark
+                                            ? const Color(0xFF34D399)
+                                            : AppColors.primary,
                                       ),
                                       const SizedBox(width: 6),
                                       Expanded(
@@ -909,29 +1014,40 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                           style: TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w800,
-                                            color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46),
+                                            color: isDark
+                                                ? const Color(0xFF6EE7B7)
+                                                : const Color(0xFF065F46),
                                           ),
                                         ),
                                       ),
                                       if (isStaff)
                                         InkWell(
-                                          onTap: () => _openResponseModal(context, report),
-                                          borderRadius: BorderRadius.circular(8),
+                                          onTap: () => _openResponseModal(
+                                              context, report),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
                                           child: Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 4),
                                             decoration: BoxDecoration(
                                               color: isDark
-                                                  ? const Color(0xFF065F46).withValues(alpha: 0.55)
+                                                  ? const Color(0xFF065F46)
+                                                      .withValues(alpha: 0.55)
                                                   : const Color(0xFFD1FAE5),
-                                              borderRadius: BorderRadius.circular(8),
-                                              border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                  color: AppColors.primary
+                                                      .withValues(alpha: 0.35)),
                                             ),
                                             child: Text(
                                               '+ Respond',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w800,
-                                                color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46),
+                                                color: isDark
+                                                    ? const Color(0xFF6EE7B7)
+                                                    : const Color(0xFF065F46),
                                               ),
                                             ),
                                           ),
@@ -944,7 +1060,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       'No official public response has been published yet. Tap "+ Respond" to post an official update to the community.',
                                       style: TextStyle(
                                         fontSize: 12.5,
-                                        color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF047857),
+                                        color: isDark
+                                            ? const Color(0xFFA7F3D0)
+                                            : const Color(0xFF047857),
                                         height: 1.4,
                                       ),
                                     )
@@ -952,7 +1070,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     ...report.publicResponses.map(
                                       (pr) => StaffEntryCard(
                                         entry: StaffSheetEntry(
-                                          author: pr.authorName ?? 'Fix9ja Municipal Desk',
+                                          author: pr.authorName ??
+                                              'Fix9ja Municipal Desk',
                                           role: pr.authorRole ?? 'OFFICIAL',
                                           content: pr.content,
                                           createdAt: pr.createdAt,
@@ -975,22 +1094,28 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       // Instagram-Style Community Discussion Section
                       Row(
                         children: [
-                          const Icon(Icons.forum_outlined, size: 18, color: AppColors.primary),
+                          const Icon(Icons.forum_outlined,
+                              size: 18, color: AppColors.primary),
                           const SizedBox(width: 6),
                           const Text(
                             'Community Discussion',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: AppColors.primarySoft,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               '${report.comments.length}',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.primary),
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary),
                             ),
                           ),
                         ],
@@ -1000,7 +1125,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       // Comments List
                       if (report.comments.isEmpty)
                         Container(
-                          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 24, horizontal: 16),
                           decoration: BoxDecoration(
                             color: AppColors.surfaceLight,
                             borderRadius: AppRadius.radiusMd,
@@ -1008,17 +1134,21 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           ),
                           child: Column(
                             children: [
-                              Icon(Icons.chat_bubble_outline_rounded, size: 36, color: Colors.grey.shade400),
+                              Icon(Icons.chat_bubble_outline_rounded,
+                                  size: 36, color: Colors.grey.shade400),
                               const SizedBox(height: 8),
                               const Text(
                                 'No comments yet',
-                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 14),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 'Start the civic conversation! Share status, updates, or reply below.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondaryLight),
                               ),
                             ],
                           ),
@@ -1026,7 +1156,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       else
                         ...report.comments.map(
                           (c) {
-                            final isMyComment = currentUser != null && (currentUser.id == c.userId || isStaff);
+                            final isMyComment = currentUser != null &&
+                                (currentUser.id == c.userId || isStaff);
                             final isLiked = _likedComments.contains(c.id);
 
                             return Container(
@@ -1035,7 +1166,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                               decoration: BoxDecoration(
                                 color: AppColors.surfaceLight,
                                 borderRadius: AppRadius.radiusMd,
-                                border: Border.all(color: AppColors.borderLight),
+                                border:
+                                    Border.all(color: AppColors.borderLight),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: 0.02),
@@ -1048,15 +1180,26 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Builder(
                                         builder: (ctx) {
-                                          final isAuthorMe = currentUser != null && 
-                                              (currentUser.id == c.userId || (currentUser.name != null && currentUser.name == c.userName));
+                                          final isAuthorMe = currentUser !=
+                                                  null &&
+                                              (currentUser.id == c.userId ||
+                                                  (currentUser.name != null &&
+                                                      currentUser.name ==
+                                                          c.userName));
                                           return Fix9jaAvatar(
-                                            avatar: isAuthorMe ? (currentUser.avatar ?? c.userAvatar) : c.userAvatar,
-                                            name: isAuthorMe ? (currentUser.name ?? c.userName) : c.userName,
+                                            avatar: isAuthorMe
+                                                ? (currentUser.avatar ??
+                                                    c.userAvatar)
+                                                : c.userAvatar,
+                                            name: isAuthorMe
+                                                ? (currentUser.name ??
+                                                    c.userName)
+                                                : c.userName,
                                             radius: 17,
                                             showVerifiedBadge: true,
                                           );
@@ -1065,31 +1208,47 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       const SizedBox(width: 10),
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Row(
                                               children: [
                                                 Flexible(
                                                   child: Text(
-                                                    c.userName ?? 'Citizen Resident',
-                                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                                    c.userName ??
+                                                        'Citizen Resident',
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        fontSize: 13),
                                                     maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                   ),
                                                 ),
                                                 const SizedBox(width: 6),
                                                 Text(
                                                   c.createdAt != null
-                                                      ? DateFormat('dd MMM, hh:mm a').format(c.createdAt!.toLocal())
+                                                      ? DateFormat(
+                                                              'dd MMM, hh:mm a')
+                                                          .format(c.createdAt!
+                                                              .toLocal())
                                                       : '',
-                                                  style: TextStyle(fontSize: 11, color: AppColors.textMutedLight),
+                                                  style: TextStyle(
+                                                      fontSize: 11,
+                                                      color: AppColors
+                                                          .textMutedLight),
                                                 ),
                                               ],
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
                                               c.content,
-                                              style: TextStyle(fontSize: 13, height: 1.35, color: AppColors.textPrimaryLight),
+                                              style: TextStyle(
+                                                  fontSize: 13,
+                                                  height: 1.35,
+                                                  color: AppColors
+                                                      .textPrimaryLight),
                                             ),
                                             const SizedBox(height: 8),
                                             // Instagram-style action row
@@ -1097,22 +1256,36 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                               children: [
                                                 InkWell(
                                                   onTap: () {
-                                                    ref.read(audioServiceProvider).playClickSound();
-                                                    setState(() => _replyingTo = c);
-                                                    _commentFocusNode.requestFocus();
+                                                    ref
+                                                        .read(
+                                                            audioServiceProvider)
+                                                        .playClickSound();
+                                                    setState(
+                                                        () => _replyingTo = c);
+                                                    _commentFocusNode
+                                                        .requestFocus();
                                                   },
                                                   child: const Padding(
-                                                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                                    padding:
+                                                        EdgeInsets.symmetric(
+                                                            vertical: 2,
+                                                            horizontal: 4),
                                                     child: Row(
                                                       children: [
-                                                        Icon(Icons.reply_rounded, size: 14, color: AppColors.primary),
+                                                        Icon(
+                                                            Icons.reply_rounded,
+                                                            size: 14,
+                                                            color: AppColors
+                                                                .primary),
                                                         SizedBox(width: 4),
                                                         Text(
                                                           'Reply',
                                                           style: TextStyle(
                                                             fontSize: 11.5,
-                                                            fontWeight: FontWeight.w700,
-                                                            color: AppColors.primary,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: AppColors
+                                                                .primary,
                                                           ),
                                                         ),
                                                       ],
@@ -1123,17 +1296,25 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                 InkWell(
                                                   onTap: () => _shareComment(c),
                                                   child: Padding(
-                                                    padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                                    padding:
+                                                        EdgeInsets.symmetric(
+                                                            vertical: 2,
+                                                            horizontal: 4),
                                                     child: Row(
                                                       children: [
-                                                        Icon(Icons.copy_rounded, size: 13, color: AppColors.textSecondaryLight),
+                                                        Icon(Icons.copy_rounded,
+                                                            size: 13,
+                                                            color: AppColors
+                                                                .textSecondaryLight),
                                                         SizedBox(width: 4),
                                                         Text(
                                                           'Share',
                                                           style: TextStyle(
                                                             fontSize: 11.5,
-                                                            fontWeight: FontWeight.w600,
-                                                            color: AppColors.textSecondaryLight,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: AppColors
+                                                                .textSecondaryLight,
                                                           ),
                                                         ),
                                                       ],
@@ -1143,19 +1324,31 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                 if (isMyComment) ...[
                                                   const SizedBox(width: 12),
                                                   InkWell(
-                                                    onTap: () => _deleteComment(c.id),
+                                                    onTap: () =>
+                                                        _deleteComment(c.id),
                                                     child: const Padding(
-                                                      padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                              vertical: 2,
+                                                              horizontal: 4),
                                                       child: Row(
                                                         children: [
-                                                          Icon(Icons.delete_outline_rounded, size: 14, color: AppColors.accentRed),
+                                                          Icon(
+                                                              Icons
+                                                                  .delete_outline_rounded,
+                                                              size: 14,
+                                                              color: AppColors
+                                                                  .accentRed),
                                                           SizedBox(width: 4),
                                                           Text(
                                                             'Delete',
                                                             style: TextStyle(
                                                               fontSize: 11.5,
-                                                              fontWeight: FontWeight.w600,
-                                                              color: AppColors.accentRed,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: AppColors
+                                                                  .accentRed,
                                                             ),
                                                           ),
                                                         ],
@@ -1172,14 +1365,20 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       // Like reaction toggle
                                       IconButton(
                                         icon: Icon(
-                                          isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                          isLiked
+                                              ? Icons.favorite_rounded
+                                              : Icons.favorite_border_rounded,
                                           size: 18,
-                                          color: isLiked ? AppColors.accentRed : AppColors.textMutedLight,
+                                          color: isLiked
+                                              ? AppColors.accentRed
+                                              : AppColors.textMutedLight,
                                         ),
                                         padding: EdgeInsets.zero,
                                         constraints: const BoxConstraints(),
                                         onPressed: () {
-                                          ref.read(audioServiceProvider).playClickSound();
+                                          ref
+                                              .read(audioServiceProvider)
+                                              .playClickSound();
                                           setState(() {
                                             if (isLiked) {
                                               _likedComments.remove(c.id);
@@ -1228,26 +1427,32 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                   if (_replyingTo != null)
                     Container(
                       margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.reply_rounded, size: 14, color: AppColors.primary),
+                          const Icon(Icons.reply_rounded,
+                              size: 14, color: AppColors.primary),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               'Replying to @${_replyingTo!.userName ?? "Citizen"}',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryDark),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           GestureDetector(
                             onTap: () => setState(() => _replyingTo = null),
-                            child: Icon(Icons.close_rounded, size: 16, color: AppColors.textSecondaryLight),
+                            child: Icon(Icons.close_rounded,
+                                size: 16, color: AppColors.textSecondaryLight),
                           ),
                         ],
                       ),
@@ -1279,11 +1484,13 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             },
                             borderRadius: BorderRadius.circular(16),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
                                 color: AppColors.surfaceMutedLight,
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: AppColors.borderLight),
+                                border:
+                                    Border.all(color: AppColors.borderLight),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -1324,29 +1531,35 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             hintText: _replyingTo != null
                                 ? 'Reply to @${_replyingTo!.userName}...'
                                 : 'Add a civic comment...',
-                            hintStyle: TextStyle(fontSize: 13, color: AppColors.textMutedLight),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            hintStyle: TextStyle(
+                                fontSize: 13, color: AppColors.textMutedLight),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 8),
                             isDense: true,
                             fillColor: AppColors.backgroundLight,
                             filled: true,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20),
-                              borderSide: BorderSide(color: AppColors.borderLight),
+                              borderSide:
+                                  BorderSide(color: AppColors.borderLight),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20),
-                              borderSide: BorderSide(color: AppColors.borderLight),
+                              borderSide:
+                                  BorderSide(color: AppColors.borderLight),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20),
-                              borderSide: const BorderSide(color: AppColors.primary),
+                              borderSide:
+                                  const BorderSide(color: AppColors.primary),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       IconButton(
-                        icon: const Icon(Icons.send_rounded, color: AppColors.primary, size: 22),
+                        icon: const Icon(Icons.send_rounded,
+                            color: AppColors.primary, size: 22),
                         onPressed: _submitComment,
                       ),
                     ],
@@ -1396,7 +1609,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.timeline_rounded, size: 18, color: AppColors.primary),
+              const Icon(Icons.timeline_rounded,
+                  size: 18, color: AppColors.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -1416,7 +1630,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           Row(
             children: List.generate(stages.length, (i) {
               final isDone = i <= currentStage && report.status != 'REJECTED';
-              final isCurrent = i == currentStage && report.status != 'REJECTED';
+              final isCurrent =
+                  i == currentStage && report.status != 'REJECTED';
               return Expanded(
                 child: Column(
                   children: [
@@ -1427,7 +1642,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             height: 3,
                             color: i == 0
                                 ? Colors.transparent
-                                : (isDone ? AppColors.primary : AppColors.borderLight),
+                                : (isDone
+                                    ? AppColors.primary
+                                    : AppColors.borderLight),
                           ),
                         ),
                         Container(
@@ -1435,18 +1652,24 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           height: 28,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: isDone ? AppColors.primary : AppColors.surfaceMutedLight,
+                            color: isDone
+                                ? AppColors.primary
+                                : AppColors.surfaceMutedLight,
                             border: Border.all(
                               color: isCurrent
                                   ? AppColors.primaryDark
-                                  : (isDone ? AppColors.primary : const Color(0xFFCBD5E1)),
+                                  : (isDone
+                                      ? AppColors.primary
+                                      : const Color(0xFFCBD5E1)),
                               width: isCurrent ? 2 : 1,
                             ),
                           ),
                           child: Icon(
                             isDone ? Icons.check_rounded : stages[i].$2,
                             size: 14,
-                            color: isDone ? Colors.white : AppColors.textMutedLight,
+                            color: isDone
+                                ? Colors.white
+                                : AppColors.textMutedLight,
                           ),
                         ),
                         Expanded(
@@ -1454,7 +1677,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             height: 3,
                             color: i == stages.length - 1
                                 ? Colors.transparent
-                                : (i < currentStage ? AppColors.primary : AppColors.borderLight),
+                                : (i < currentStage
+                                    ? AppColors.primary
+                                    : AppColors.borderLight),
                           ),
                         ),
                       ],
@@ -1467,8 +1692,11 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10.5,
-                        fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
-                        color: isDone ? AppColors.textPrimaryLight : AppColors.textMutedLight,
+                        fontWeight:
+                            isCurrent ? FontWeight.w800 : FontWeight.w600,
+                        color: isDone
+                            ? AppColors.textPrimaryLight
+                            : AppColors.textMutedLight,
                       ),
                     ),
                   ],
@@ -1495,7 +1723,9 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           height: 11,
                           margin: const EdgeInsets.only(top: 3),
                           decoration: BoxDecoration(
-                            color: isLast ? AppColors.primary : const Color(0xFF94A3B8),
+                            color: isLast
+                                ? AppColors.primary
+                                : const Color(0xFF94A3B8),
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -1528,7 +1758,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                     ),
                                   ),
                                 ),
-                                if (h.changedByName != null && h.changedByName!.isNotEmpty) ...[
+                                if (h.changedByName != null &&
+                                    h.changedByName!.isNotEmpty) ...[
                                   const SizedBox(width: 6),
                                   Flexible(
                                     child: Text(
@@ -1559,7 +1790,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                             const SizedBox(height: 3),
                             Text(
                               h.timestamp != null
-                                  ? DateFormat('dd MMM yyyy • hh:mm a').format(h.timestamp!.toLocal())
+                                  ? DateFormat('dd MMM yyyy • hh:mm a')
+                                      .format(h.timestamp!.toLocal())
                                   : '',
                               style: TextStyle(
                                 fontSize: 11,
@@ -1594,10 +1826,14 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          color: hasCount ? accentColor.withValues(alpha: 0.1) : AppColors.surfaceLight,
+          color: hasCount
+              ? accentColor.withValues(alpha: 0.1)
+              : AppColors.surfaceLight,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: hasCount ? accentColor.withValues(alpha: 0.4) : AppColors.borderLight,
+            color: hasCount
+                ? accentColor.withValues(alpha: 0.4)
+                : AppColors.borderLight,
           ),
         ),
         child: Row(
@@ -1640,10 +1876,12 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           width: 260,
           height: 210,
           color: AppColors.surfaceMutedLight,
-          child: Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
+          child:
+              Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
         ),
       );
     }
-    return Image.asset('assets/images/awolowo-crater.jpg', width: 260, height: 210, fit: BoxFit.cover);
+    return Image.asset('assets/images/awolowo-crater.jpg',
+        width: 260, height: 210, fit: BoxFit.cover);
   }
 }
