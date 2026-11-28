@@ -59,7 +59,11 @@ class RegisterView(APIView):
     def post(self, request):
         email = request.data.get('email')
         password = request.data.get('password')
-        name = request.data.get('name')
+        name = request.data.get('name') or request.data.get('displayName')
+        first_name = request.data.get('firstName') or request.data.get('first_name')
+        last_name = request.data.get('lastName') or request.data.get('last_name')
+        if not name and (first_name or last_name):
+            name = f"{(first_name or '').strip()} {(last_name or '').strip()}".strip()
         avatar = request.data.get('avatar')
         phone = request.data.get('phone')
         community = request.data.get('community') or 'Fix9ja Nigerian Civic Network'
@@ -74,11 +78,13 @@ class RegisterView(APIView):
         if User.objects.filter(email=email).exists():
             return Response({'error': 'An account with this email already exists'}, status=status.HTTP_409_CONFLICT)
 
+        resolved_name = name.strip() if name and isinstance(name, str) and name.strip() else email.split('@')[0]
+
         user = User.objects.create_user(
             email=email,
             password=password,
             role='RESIDENT',
-            name=name.strip() if name and isinstance(name, str) else None,
+            name=resolved_name,
             avatar=optimize_avatar_data_uri(avatar),
             phone=phone.strip() if phone and isinstance(phone, str) else None,
             community=community.strip() if community and isinstance(community, str) else 'Fix9ja Nigerian Civic Network',
@@ -152,10 +158,22 @@ class ProfileView(APIView):
         user = request.user
         data = request.data
 
-        if 'name' in data and data['name'] is not None:
-            user.name = str(data['name']).strip()
+        incoming_name = data.get('name') or data.get('displayName')
+        first_name = data.get('firstName') or data.get('first_name')
+        last_name = data.get('lastName') or data.get('last_name')
+        if incoming_name is None and (first_name is not None or last_name is not None):
+            current_parts = (user.name or '').split()
+            fn = str(first_name).strip() if first_name is not None else (current_parts[0] if current_parts else '')
+            ln = str(last_name).strip() if last_name is not None else (' '.join(current_parts[1:]) if len(current_parts) > 1 else '')
+            incoming_name = f"{fn} {ln}".strip()
+
+        if incoming_name is not None:
+            cleaned_name = str(incoming_name).strip()
+            if not cleaned_name:
+                return Response({'error': 'Display name cannot be empty.'}, status=status.HTTP_400_BAD_REQUEST)
+            user.name = cleaned_name
         if 'avatar' in data:
-            user.avatar = optimize_avatar_data_uri(data['avatar'])
+            user.avatar = optimize_avatar_data_uri(data['avatar']) if data['avatar'] else None
         if 'phone' in data and data['phone'] is not None:
             user.phone = str(data['phone']).strip()
         if 'community' in data and data['community'] is not None:
@@ -165,12 +183,11 @@ class ProfileView(APIView):
 
         user.save()
 
-        # Sync comment author updates
-        if 'name' in data or 'avatar' in data:
-            ReportComment.objects.filter(user_id=user.id).update(
-                user_name=user.name,
-                user_avatar=user.avatar
-            )
+        # Sync comment author updates across all persisted comments by this user
+        ReportComment.objects.filter(user_id=user.id).update(
+            user_name=user.name,
+            user_avatar=user.avatar
+        )
 
         serializer = UserSerializer(user)
         return Response({'message': 'Profile updated successfully', 'user': serializer.data})

@@ -125,20 +125,35 @@ class ReportDetailNotifier extends StateNotifier<ReportDetailState> {
     final current = state.report;
     if (current == null) return;
 
+    final previous = current;
     final newCount = current.supportCount + 1;
     state = state.copyWith(
       report: current.copyWith(supportCount: newCount),
     );
 
     try {
-      await _repository.supportReport(current.id);
-    } catch (_) {}
+      final serverCount = await _repository.supportReport(current.id);
+      if (state.report != null) {
+        state = state.copyWith(
+          report: state.report!.copyWith(
+            supportCount: serverCount > 0 ? serverCount : state.report!.supportCount,
+          ),
+        );
+      }
+      _ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+    } catch (e) {
+      state = state.copyWith(
+        report: previous,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
   }
 
   Future<void> reactToReport(String reactionType) async {
     final current = state.report;
     if (current == null) return;
 
+    final previous = current;
     final currentCount = current.reactions[reactionType] ?? 0;
     final updatedReactions = Map<String, int>.from(current.reactions);
     updatedReactions[reactionType] = currentCount + 1;
@@ -151,8 +166,29 @@ class ReportDetailNotifier extends StateNotifier<ReportDetailState> {
     );
 
     try {
-      await _repository.reactToReport(current.id, reactionType);
-    } catch (_) {}
+      final res = await _repository.reactToReport(current.id, reactionType);
+      if (state.report != null && res['reactions'] is Map) {
+        final serverMap = <String, int>{};
+        (res['reactions'] as Map).forEach((k, v) {
+          serverMap[k.toString()] = int.tryParse(v.toString()) ?? 0;
+        });
+        final serverRxCount = int.tryParse(res['reactionsCount']?.toString() ?? '') ?? state.report!.reactionsCount;
+        final serverSupportCount = int.tryParse(res['supportCount']?.toString() ?? '') ?? state.report!.supportCount;
+        state = state.copyWith(
+          report: state.report!.copyWith(
+            reactions: serverMap,
+            reactionsCount: serverRxCount,
+            supportCount: serverSupportCount,
+          ),
+        );
+      }
+      _ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+    } catch (e) {
+      state = state.copyWith(
+        report: previous,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
   }
 
   Future<bool> updateStatus(String newStatus, {String? note}) async {

@@ -178,6 +178,55 @@ def log_audit_event(user_id, action, target_id=None, payload=None):
     except Exception as e:
         print(f"Error logging audit: {e}")
 
+def _resolve_real_user_name(user_obj, fallback_str=None):
+    """
+    Returns the authenticated user's authoritative display name from the database,
+    never falling back to dummy placeholder names like 'Chidi Okafor'.
+    """
+    dummy_names = {
+        'Community Guest',
+        'Community Resident',
+        'Verified Resident',
+        'Citizen',
+        'Citizen Resident',
+        'Community Neighbor',
+        'Anonymous Resident',
+        'Fix9ja User',
+        'John Doe',
+        'Chidi Okafor',
+    }
+    if user_obj is not None:
+        raw_name = (getattr(user_obj, 'name', None) or '').strip()
+        if raw_name and raw_name not in dummy_names:
+            return raw_name
+        raw_email = (getattr(user_obj, 'email', None) or '').strip()
+        if raw_email and '@' in raw_email:
+            local_part = raw_email.split('@')[0]
+            local_part = re.sub(r'\.?test\d+', '', local_part, flags=re.IGNORECASE)
+            local_part = re.sub(r'\d+$', '', local_part)
+            local_part = local_part.replace('.', ' ').replace('_', ' ').replace('-', ' ').strip()
+            if local_part:
+                return local_part.title()
+            return raw_email.split('@')[0]
+    if fallback_str and isinstance(fallback_str, str) and fallback_str.strip() and fallback_str.strip() not in dummy_names:
+        return fallback_str.strip()
+    return 'Resident'
+
+
+def serialize_comment_obj(c, report_id):
+    c_user = getattr(c, 'user', None)
+    return {
+        'id': str(c.id),
+        'reportId': str(report_id),
+        'userId': str(c.user_id) if c.user_id else None,
+        'userName': _resolve_real_user_name(c_user, c.user_name),
+        'userEmail': c_user.email if c_user else None,
+        'userAvatar': (c_user.avatar if c_user and c_user.avatar else None) or c.user_avatar,
+        'content': c.content,
+        'createdAt': c.created_at.isoformat() if c.created_at else None,
+    }
+
+
 def serialize_report(report, is_detail=False, request=None):
     loc = getattr(report, 'location', None)
     latitude = loc.latitude if loc else None
@@ -189,19 +238,8 @@ def serialize_report(report, is_detail=False, request=None):
     image_urls = [resolve_media_url(img.url, request) for img in images_qs]
     cover_image = image_urls[0] if image_urls else None
 
-    comments_qs = report.comments.all().order_by('created_at')
-    comments_list = [
-        {
-            'id': str(c.id),
-            'reportId': str(report.id),
-            'userId': str(c.user_id) if c.user_id else None,
-            'userName': c.user_name,
-            'userAvatar': c.user_avatar,
-            'content': c.content,
-            'createdAt': c.created_at.isoformat() if c.created_at else None
-        }
-        for c in comments_qs
-    ]
+    comments_qs = report.comments.select_related('user').all().order_by('created_at')
+    comments_list = [serialize_comment_obj(c, report.id) for c in comments_qs]
 
     reaction_counts = {}
     rx_qs = report.reactions.values('reaction_type').annotate(count=Count('id'))
@@ -210,7 +248,9 @@ def serialize_report(report, is_detail=False, request=None):
         reaction_counts[rx['reaction_type']] = rx['count']
         total_reactions += rx['count']
 
-    support_count = AuditLog.objects.filter(target_id=str(report.id), action='REPORT_SUPPORTED').count()
+    audit_support_count = AuditLog.objects.filter(target_id=str(report.id), action='REPORT_SUPPORTED').count()
+    love_count = reaction_counts.get('LOVE', 0)
+    support_count = max(audit_support_count, love_count, total_reactions)
 
     auth_user = None
     if request is not None:
@@ -230,7 +270,7 @@ def serialize_report(report, is_detail=False, request=None):
         my_rx = report.reactions.filter(user_id=auth_user.id).first()
         if my_rx:
             user_reaction = my_rx.reaction_type
-        has_supported = AuditLog.objects.filter(
+        has_supported = bool(user_reaction) or AuditLog.objects.filter(
             user_id=auth_user.id,
             target_id=str(report.id),
             action='REPORT_SUPPORTED'
@@ -239,22 +279,7 @@ def serialize_report(report, is_detail=False, request=None):
     staff_profile = report.assigned_staff
     staff_user = staff_profile.user if staff_profile else None
 
-    reporter_display_name = None
-    if report.reporter:
-        raw_rname = (report.reporter.name or '').strip()
-        if raw_rname and raw_rname not in ('Community Guest', 'Community Resident', 'Verified Resident', 'Citizen'):
-            reporter_display_name = raw_rname
-        elif report.reporter.email:
-            local_part = report.reporter.email.split('@')[0]
-            local_part = re.sub(r'\.?test\d+', '', local_part, flags=re.IGNORECASE)
-            local_part = re.sub(r'\d+$', '', local_part)
-            local_part = local_part.replace('.', ' ').replace('_', ' ').replace('-', ' ').strip()
-            if local_part and local_part.lower() not in ('resident', 'guest', 'user', 'citizen'):
-                reporter_display_name = local_part.title()
-            else:
-                reporter_display_name = raw_rname or 'Chidi Okafor'
-    if not reporter_display_name:
-        reporter_display_name = 'Chidi Okafor'
+    reporter_display_name = _resolve_real_user_name(report.reporter)
 
     data = {
         'id': str(report.id),
@@ -364,7 +389,7 @@ class ReportListCreateView(APIView):
         qs = Report.objects.select_related(
             'category', 'department', 'reporter', 'assigned_staff', 'assigned_staff__user', 'location'
         ).prefetch_related(
-            'images', 'comments', 'reactions',
+            'images', 'comments', 'comments__user', 'reactions',
             'history', 'history__changed_by',
             'public_responses', 'public_responses__author',
             'internal_notes', 'internal_notes__author',
@@ -812,20 +837,9 @@ class ReportCommentsView(APIView):
         report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'comments': []})
-        comments_qs = ReportComment.objects.filter(report=report).order_by('created_at')
-        comments = [
-            {
-                'id': str(c.id),
-                'reportId': str(id),
-                'userId': str(c.user_id) if c.user_id else None,
-                'userName': c.user_name,
-                'userAvatar': c.user_avatar,
-                'content': c.content,
-                'createdAt': c.created_at.isoformat() if c.created_at else None
-            }
-            for c in comments_qs
-        ]
-        return Response({'comments': comments})
+        comments_qs = ReportComment.objects.select_related('user').filter(report=report).order_by('created_at')
+        comments = [serialize_comment_obj(c, id) for c in comments_qs]
+        return Response({'comments': comments, 'commentsCount': len(comments)})
 
     def post(self, request, id):
         content = request.data.get('content')
@@ -841,26 +855,8 @@ class ReportCommentsView(APIView):
 
         auth_user = get_optional_auth_user(request)
         resolved_user = auth_user if auth_user else None
-        resolved_user_id = str(auth_user.id) if auth_user else (guest_id or 'neighbor-guest')
-        clean_uname = (
-            user_name.strip()
-            if user_name and isinstance(user_name, str) and user_name.strip() not in ('Community Resident', 'Community Neighbor', 'Verified Resident', 'Citizen')
-            else None
-        )
-        auth_uname = (
-            auth_user.name.strip()
-            if auth_user and auth_user.name and auth_user.name.strip() not in ('Community Resident', 'Community Guest', 'Verified Resident', 'Citizen')
-            else None
-        )
-        email_fallback = None
-        if auth_user and auth_user.email:
-            lp = auth_user.email.split('@')[0]
-            lp = re.sub(r'\.?test\d+', '', lp, flags=re.IGNORECASE)
-            lp = re.sub(r'\d+$', '', lp).replace('.', ' ').replace('_', ' ').strip()
-            if lp and lp.lower() not in ('resident', 'guest', 'user'):
-                email_fallback = lp.title()
-        resolved_name = clean_uname or auth_uname or email_fallback or (user_name.strip() if user_name and isinstance(user_name, str) and user_name.strip() else 'Chidi Okafor')
-        resolved_avatar = auth_user.avatar if auth_user else None
+        resolved_name = _resolve_real_user_name(resolved_user, user_name)
+        resolved_avatar = auth_user.avatar if auth_user and auth_user.avatar else None
 
         comment = ReportComment.objects.create(
             report=report,
@@ -881,29 +877,11 @@ class ReportCommentsView(APIView):
                 actor=auth_user
             )
 
-        all_comments = ReportComment.objects.filter(report=report).order_by('created_at')
-        comments_list = [
-            {
-                'id': str(c.id),
-                'reportId': str(report.id),
-                'userId': str(c.user_id) if c.user_id else None,
-                'userName': c.user_name,
-                'userAvatar': c.user_avatar,
-                'content': c.content,
-                'createdAt': c.created_at.isoformat() if c.created_at else None
-            }
-            for c in all_comments
-        ]
-
-        comment_data = {
-            'id': str(comment.id),
-            'reportId': str(report.id),
-            'userId': resolved_user_id,
-            'userName': comment.user_name,
-            'userAvatar': comment.user_avatar,
-            'content': comment.content,
-            'createdAt': comment.created_at.isoformat() if comment.created_at else None
-        }
+        all_comments = ReportComment.objects.select_related('user').filter(report=report).order_by('created_at')
+        comments_list = [serialize_comment_obj(c, report.id) for c in all_comments]
+        comment_data = serialize_comment_obj(comment, report.id)
+        if not comment_data.get('userId'):
+            comment_data['userId'] = str(auth_user.id) if auth_user else (guest_id or 'resident')
 
         return Response({
             'message': 'Comment posted',
@@ -928,19 +906,8 @@ class ReportCommentDeleteView(APIView):
 
         comment.delete()
 
-        all_comments = ReportComment.objects.filter(report_id=id).order_by('created_at')
-        comments_list = [
-            {
-                'id': str(c.id),
-                'reportId': str(id),
-                'userId': str(c.user_id) if c.user_id else None,
-                'userName': c.user_name,
-                'userAvatar': c.user_avatar,
-                'content': c.content,
-                'createdAt': c.created_at.isoformat() if c.created_at else None
-            }
-            for c in all_comments
-        ]
+        all_comments = ReportComment.objects.select_related('user').filter(report_id=id).order_by('created_at')
+        comments_list = [serialize_comment_obj(c, id) for c in all_comments]
 
         return Response({
             'message': 'Comment deleted successfully',
@@ -972,7 +939,7 @@ class ReportReactView(APIView):
                 try:
                     user_obj = User.objects.create(
                         email=guest_email,
-                        name='Community Guest',
+                        name='Resident',
                         role='RESIDENT'
                     )
                 except Exception:
@@ -985,13 +952,31 @@ class ReportReactView(APIView):
         ).first()
         if existing_same:
             ReportReaction.objects.filter(report=report, user=user_obj).delete()
+            AuditLog.objects.filter(
+                user_id=user_obj.id,
+                target_id=str(report.id),
+                action='REPORT_SUPPORTED'
+            ).delete()
             active = False
             user_reaction = None
         else:
             ReportReaction.objects.filter(report=report, user=user_obj).delete()
             ReportReaction.objects.create(report=report, user=user_obj, reaction_type=reaction_type)
+            if not AuditLog.objects.filter(user_id=user_obj.id, target_id=str(report.id), action='REPORT_SUPPORTED').exists():
+                log_audit_event(user_obj.id, 'REPORT_SUPPORTED', str(report.id), {'userId': str(user_obj.id), 'reactionType': reaction_type})
             active = True
             user_reaction = reaction_type
+
+            if report.reporter and user_obj.id != report.reporter_id:
+                actor_name = _resolve_real_user_name(user_obj)
+                notify_users(
+                    [report.reporter],
+                    'REACTION',
+                    f"New Reaction on '{report.title}'",
+                    f"{actor_name} reacted ({reaction_type}) to your community report.",
+                    report=report,
+                    actor=user_obj
+                )
 
         reactions_map = {}
         total = 0
@@ -999,13 +984,18 @@ class ReportReactView(APIView):
             reactions_map[r['reaction_type']] = r['count']
             total += r['count']
 
+        audit_supports = AuditLog.objects.filter(target_id=str(report.id), action='REPORT_SUPPORTED').count()
+        support_count = max(audit_supports, reactions_map.get('LOVE', 0), total)
+
         return Response({
             'active': active,
             'reactionType': reaction_type,
             'userReaction': user_reaction,
             'reactions': reactions_map,
             'reactionsCount': total,
-            'totalReactions': total
+            'totalReactions': total,
+            'supportCount': support_count,
+            'supported': active,
         })
 
     def delete(self, request, id):
@@ -1017,6 +1007,7 @@ class ReportReactView(APIView):
         auth_user = get_optional_auth_user(request)
         if auth_user:
             ReportReaction.objects.filter(report=report, user=auth_user).delete()
+            AuditLog.objects.filter(user_id=auth_user.id, target_id=str(report.id), action='REPORT_SUPPORTED').delete()
         elif guest_id:
             clean_guest = re.sub(r'[^a-zA-Z0-9._-]', '', str(guest_id))[:40]
             if clean_guest:
@@ -1028,12 +1019,17 @@ class ReportReactView(APIView):
             reactions_map[r['reaction_type']] = r['count']
             total += r['count']
 
+        audit_supports = AuditLog.objects.filter(target_id=str(report.id), action='REPORT_SUPPORTED').count()
+        support_count = max(audit_supports, reactions_map.get('LOVE', 0), total)
+
         return Response({
             'active': False,
             'userReaction': None,
             'reactions': reactions_map,
             'reactionsCount': total,
-            'totalReactions': total
+            'totalReactions': total,
+            'supportCount': support_count,
+            'supported': False,
         })
 
 class ReportStatusUpdateView(APIView):
@@ -1287,24 +1283,48 @@ class ReportSupportView(APIView):
     permission_classes = [IsAuthenticatedCustom]
 
     def post(self, request, id):
-        report = Report.objects.filter(id=id).first()
+        report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
         existing = AuditLog.objects.filter(
             user_id=request.user.id,
-            target_id=str(id),
+            target_id=str(report.id),
             action='REPORT_SUPPORTED'
         )
         if not existing.exists():
-            log_audit_event(request.user.id, 'REPORT_SUPPORTED', str(id), {'userId': str(request.user.id)})
+            log_audit_event(request.user.id, 'REPORT_SUPPORTED', str(report.id), {'userId': str(request.user.id)})
 
-        support_count = AuditLog.objects.filter(target_id=str(id), action='REPORT_SUPPORTED').count()
+        if not ReportReaction.objects.filter(report=report, user=request.user).exists():
+            ReportReaction.objects.create(report=report, user=request.user, reaction_type='LOVE')
+            if report.reporter and request.user.id != report.reporter_id:
+                actor_name = _resolve_real_user_name(request.user)
+                notify_users(
+                    [report.reporter],
+                    'REACTION',
+                    f"New Endorsement on '{report.title}'",
+                    f"{actor_name} supported your community report.",
+                    report=report,
+                    actor=request.user
+                )
+
+        reactions_map = {}
+        total_rx = 0
+        for r in report.reactions.values('reaction_type').annotate(count=Count('id')):
+            reactions_map[r['reaction_type']] = r['count']
+            total_rx += r['count']
+
+        audit_supports = AuditLog.objects.filter(target_id=str(report.id), action='REPORT_SUPPORTED').count()
+        support_count = max(audit_supports, reactions_map.get('LOVE', 0), total_rx)
+
         return Response({
             'message': 'Community support recorded',
-            'reportId': str(id),
+            'reportId': str(report.id),
             'supported': True,
-            'supportCount': support_count
+            'supportCount': support_count,
+            'reactions': reactions_map,
+            'reactionsCount': total_rx,
+            'userReaction': 'LOVE',
         })
 
 class ReportMergeView(APIView):

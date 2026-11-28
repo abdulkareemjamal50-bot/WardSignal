@@ -85,18 +85,33 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-# Database: use PostgreSQL via DATABASE_URL in production when provided, else SQLite for local dev
+# Database Configuration:
+# - Production (Render / DJANGO_ENV=production): PostgreSQL via DATABASE_URL is strictly required.
+# - Development: Uses DATABASE_URL if provided, otherwise local SQLite (db.sqlite3).
+from django.core.exceptions import ImproperlyConfigured
+
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+ALLOW_SQLITE_IN_PROD = os.environ.get('ALLOW_SQLITE_IN_PROD', '').lower() == 'true'
+
+if IS_PRODUCTION and not DATABASE_URL and not ALLOW_SQLITE_IN_PROD:
+    raise ImproperlyConfigured(
+        'Production deployment requires DATABASE_URL pointing to a persistent PostgreSQL database. '
+        'Refusing to silently fall back to ephemeral SQLite in production.'
+    )
+
 if DATABASE_URL:
     import dj_database_url
-
-    DATABASES = {
-        'default': dj_database_url.config(
-            default=DATABASE_URL,
-            conn_max_age=600,
-            ssl_require=IS_PRODUCTION,
+    parsed_db = dj_database_url.config(
+        default=DATABASE_URL,
+        conn_max_age=600,
+        conn_health_checks=True,
+        ssl_require=IS_PRODUCTION and not DATABASE_URL.startswith('sqlite'),
+    )
+    if IS_PRODUCTION and not ALLOW_SQLITE_IN_PROD and 'sqlite' in parsed_db.get('ENGINE', '').lower():
+        raise ImproperlyConfigured(
+            'Production DATABASE_URL must point to PostgreSQL, not SQLite.'
         )
-    }
+    DATABASES = {'default': parsed_db}
 else:
     DATABASES = {
         'default': {

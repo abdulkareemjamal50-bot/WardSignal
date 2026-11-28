@@ -32,9 +32,9 @@ export default function ProfilePage() {
     if (user) {
       setName(user.name || '');
       setAvatar(user.avatar || '');
-      setPhone(user.phone || '+234 803 123 4567');
+      setPhone(user.phone || '');
       setCommunity(user.community || 'Fix9ja Nigerian Civic Network');
-      setBio(user.bio || 'Dedicated community advocate reporting public infrastructure defects to ensure safe and accessible neighborhoods.');
+      setBio(user.bio || '');
     }
   }, [user]);
 

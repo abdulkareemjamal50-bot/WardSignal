@@ -214,35 +214,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateUser = async (data: Partial<User>) => {
-    setUser((prev) => {
-      if (!prev) return null;
-      const updated = { ...prev, ...data };
-      savePersistentAvatar(updated);
-      safeSaveUser('wardsignal_user', updated);
-      safeSaveUser('wardsignal_staff_user', updated);
-      return updated;
+    const res = await api.auth.updateProfile({
+      name: data.name,
+      avatar: data.avatar,
+      phone: data.phone,
+      community: data.community,
+      bio: data.bio
     });
-
-    try {
-      const res = await api.auth.updateProfile({
-        name: data.name,
-        avatar: data.avatar,
-        phone: data.phone,
-        community: data.community,
-        bio: data.bio
+    if (res?.user) {
+      setUser((prev) => {
+        const bestAvatar =
+          res.user.avatar !== undefined
+            ? res.user.avatar
+            : (data.avatar ?? prev?.avatar ?? getPersistentAvatar(res.user));
+        const merged = { ...(prev || {}), ...res.user, avatar: bestAvatar };
+        savePersistentAvatar(merged);
+        safeSaveUser('wardsignal_user', merged);
+        safeSaveUser('wardsignal_staff_user', merged);
+        return merged;
       });
-      if (res?.user) {
-        setUser((prev) => {
-          const bestAvatar = res.user.avatar || data.avatar || prev?.avatar || getPersistentAvatar(res.user);
-          const merged = { ...(prev || {}), ...res.user, avatar: bestAvatar };
-          savePersistentAvatar(merged);
-          safeSaveUser('wardsignal_user', merged);
-          safeSaveUser('wardsignal_staff_user', merged);
-          return merged;
-        });
-      }
-    } catch (err) {
-      console.warn('Profile sync to server completed with offline fallback', err);
     }
   };
 

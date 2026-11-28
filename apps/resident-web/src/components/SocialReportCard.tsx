@@ -214,10 +214,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [showLiveRoom, setShowLiveRoom] = useState<boolean>(false);
 
   useEffect(() => {
-    const savedMap = getSavedUserReactions();
-    const localRx = savedMap[report.id];
     setReactionsCount(report.reactionsCount ?? 0);
-    setActiveReaction(report.userReaction || localRx || null);
+    setActiveReaction(report.userReaction || null);
     setReactionsMap(report.reactions || {});
     setComments(report.comments || []);
     setCommentsCount(report.commentsCount ?? (report.comments?.length || 0));
@@ -231,6 +229,10 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const handleSelectReaction = async (reactionType: string) => {
     setShowReactionTray(false);
     if (trayTimeoutRef.current) clearTimeout(trayTimeoutRef.current);
+
+    const prevReaction = activeReaction;
+    const prevCount = reactionsCount;
+    const prevMap = { ...reactionsMap };
 
     const isCurrent = activeReaction === reactionType;
     const nextReaction = isCurrent ? null : reactionType;
@@ -273,8 +275,12 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
         setActiveReaction(finalRx);
         saveUserReactionLocal(report.id, finalRx);
       }
-    } catch {
-      // Keep optimistic reaction saved locally in localStorage so user never gets a blocking popup alert
+    } catch (err: any) {
+      setActiveReaction(prevReaction);
+      setReactionsCount(prevCount);
+      setReactionsMap(prevMap);
+      saveUserReactionLocal(report.id, prevReaction);
+      alert(err?.response?.data?.error || 'Unable to save reaction to server. Please try again.');
     }
   };
 
@@ -310,7 +316,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     const trimmedContent = commentText.trim();
     if (!trimmedContent) return;
     setSubmittingComment(true);
-    const authorDisplay = user?.name || reporterName || 'Chidi Okafor';
+    const authorDisplay = user?.name || (user?.email ? user.email.split('@')[0] : undefined);
 
     try {
       const res = await api.reports.addComment(report.id, {
@@ -328,22 +334,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       setCommentText('');
       setReplyingTo(null);
       setShowAllComments(true);
-    } catch {
-      const fallbackComment = {
-        id: `local-${Date.now()}`,
-        reportId: report.id,
-        userId: user?.id || getGuestId(),
-        userName: authorDisplay,
-        userAvatar: user?.avatar,
-        content: trimmedContent,
-        createdAt: new Date().toISOString()
-      };
-      saveLocalCommentForReport(report.id, fallbackComment);
-      setComments((prev) => [...prev, fallbackComment]);
-      setCommentsCount((prev) => prev + 1);
-      setCommentText('');
-      setReplyingTo(null);
-      setShowAllComments(true);
+    } catch (err: any) {
+      alert(err?.response?.data?.error || 'Could not post comment to server. Please check your connection and try again.');
     } finally {
       setSubmittingComment(false);
     }
@@ -412,13 +404,13 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     : null;
   const reporterName =
     (rawReporterName &&
-    !['Community Resident', 'Community Guest', 'Verified Resident', 'Citizen'].includes(rawReporterName.trim())
+    !['Community Resident', 'Community Guest', 'Verified Resident', 'Citizen', 'Chidi Okafor'].includes(rawReporterName.trim())
       ? rawReporterName.trim()
       : null) ||
     (user?.name && isMyPost ? user.name : null) ||
     (cleanEmailName && !['Resident', 'Guest', 'User'].includes(cleanEmailName) ? cleanEmailName : null) ||
     rawReporterName ||
-    'Chidi Okafor';
+    'Resident';
   const reporterInitial = reporterName.charAt(0).toUpperCase();
   const effectiveReporterAvatar = isMyPost ? (user?.avatar || report.reporterAvatar) : report.reporterAvatar;
 

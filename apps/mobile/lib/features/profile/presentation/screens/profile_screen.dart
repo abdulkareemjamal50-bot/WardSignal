@@ -93,11 +93,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   title: const Text('Remove Current Picture', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.accentRed)),
                   onTap: () async {
                     Navigator.pop(ctx);
-                    await ref.read(authNotifierProvider.notifier).updateProfile(avatar: '');
-                    ref.read(audioServiceProvider).playSuccessSound();
-                    if (context.mounted) {
+                    final ok = await ref.read(authNotifierProvider.notifier).updateProfile(avatar: '');
+                    if (!context.mounted) return;
+                    if (ok) {
+                      ref.read(audioServiceProvider).playSuccessSound();
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Profile photo removed.')),
+                      );
+                    } else {
+                      ref.read(audioServiceProvider).playErrorSound();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Could not remove photo. Please check your connection.')),
                       );
                     }
                   },
@@ -121,13 +127,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (picked != null) {
         final bytes = await File(picked.path).readAsBytes();
         final base64String = 'data:image/jpeg;base64,${base64Encode(bytes)}';
-        await ref.read(authNotifierProvider.notifier).updateProfile(avatar: base64String);
-        ref.read(audioServiceProvider).playSuccessSound();
-        if (mounted) {
+        final ok = await ref.read(authNotifierProvider.notifier).updateProfile(avatar: base64String);
+        if (!mounted) return;
+        if (ok) {
+          ref.read(audioServiceProvider).playSuccessSound();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Profile photo updated and saved across Fix9ja!'),
               backgroundColor: AppColors.primary,
+            ),
+          );
+        } else {
+          ref.read(audioServiceProvider).playErrorSound();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(ref.read(authNotifierProvider).errorMessage ?? 'Could not save photo to server.'),
+              backgroundColor: AppColors.accentRed,
             ),
           );
         }
@@ -317,18 +332,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       label: 'Save Profile Changes',
                       onPressed: () async {
                         Navigator.pop(ctx);
-                        await ref.read(authNotifierProvider.notifier).updateProfile(
+                        final ok = await ref.read(authNotifierProvider.notifier).updateProfile(
                               name: nameController.text.trim(),
                               phone: phoneController.text.trim(),
                               bio: bioController.text.trim(),
                               community: communityController.text.trim(),
                             );
-                        ref.read(audioServiceProvider).playSuccessSound();
-                        if (context.mounted) {
+                        if (!context.mounted) return;
+                        if (ok) {
+                          ref.read(audioServiceProvider).playSuccessSound();
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Profile updated successfully!'),
+                              content: Text('Profile updated and saved permanently!'),
                               backgroundColor: AppColors.primary,
+                            ),
+                          );
+                        } else {
+                          ref.read(audioServiceProvider).playErrorSound();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ref.read(authNotifierProvider).errorMessage ??
+                                    'Could not save profile changes to server.',
+                              ),
+                              backgroundColor: AppColors.accentRed,
                             ),
                           );
                         }

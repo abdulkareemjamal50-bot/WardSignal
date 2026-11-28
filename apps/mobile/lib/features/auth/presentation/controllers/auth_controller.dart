@@ -142,22 +142,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> updateProfile({
+  Future<bool> updateProfile({
     String? name,
     String? phone,
     String? bio,
     String? avatar,
     String? community,
   }) async {
-    // 1. Optimistically update in-memory state immediately so new avatar/photo & details
-    // are instantly reflected across feed, comments, stories, and profile!
-    if (state.user != null) {
-      final optimisticUser = state.user!.copyWith(
-        name: name ?? state.user!.name,
-        phone: phone ?? state.user!.phone,
-        bio: bio ?? state.user!.bio,
-        avatar: avatar ?? state.user!.avatar,
-        community: community ?? state.user!.community,
+    final previousUser = state.user;
+    if (previousUser != null) {
+      final optimisticUser = previousUser.copyWith(
+        name: name ?? previousUser.name,
+        phone: phone ?? previousUser.phone,
+        bio: bio ?? previousUser.bio,
+        avatar: avatar ?? previousUser.avatar,
+        community: community ?? previousUser.community,
       );
       state = state.copyWith(user: optimisticUser, clearError: true);
     }
@@ -173,10 +172,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(
         user: updated,
         isLoading: false,
+        clearError: true,
       );
+      return true;
     } catch (e) {
-      // Even if network has latency or fails, the user's optimistic avatar stays saved!
-      state = state.copyWith(isLoading: false);
+      final message = e.toString().replaceFirst('Exception: ', '');
+      state = state.copyWith(
+        user: previousUser,
+        isLoading: false,
+        errorMessage: message,
+      );
+      return false;
     }
   }
 

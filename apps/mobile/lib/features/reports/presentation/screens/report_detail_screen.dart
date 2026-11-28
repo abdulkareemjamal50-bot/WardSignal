@@ -43,23 +43,34 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     super.dispose();
   }
 
-  void _submitComment() {
+  Future<void> _submitComment() async {
     final rawText = _commentController.text.trim();
     if (rawText.isEmpty) return;
 
     final text = _replyingTo != null ? '@${_replyingTo!.userName} $rawText' : rawText;
 
-    ref.read(reportDetailProvider(widget.reportId).notifier).postComment(text);
-    ref.read(audioServiceProvider).playNotificationSound();
-    showPhoneTopNotificationBanner(
-      context,
-      title: 'Civic Comment Posted',
-      message: text,
-    );
-
-    _commentController.clear();
-    setState(() => _replyingTo = null);
     _commentFocusNode.unfocus();
+    final ok = await ref.read(reportDetailProvider(widget.reportId).notifier).postComment(text);
+    if (!mounted) return;
+    if (ok) {
+      ref.read(audioServiceProvider).playNotificationSound();
+      showPhoneTopNotificationBanner(
+        context,
+        title: 'Civic Comment Posted',
+        message: text,
+      );
+      _commentController.clear();
+      setState(() => _replyingTo = null);
+    } else {
+      ref.read(audioServiceProvider).playErrorSound();
+      final err = ref.read(reportDetailProvider(widget.reportId)).errorMessage;
+      showFix9jaFeedbackPopup(
+        context: context,
+        title: 'Unable to Post Comment',
+        message: err ?? 'Could not save your comment to the server. Please check your connection and try again.',
+        type: Fix9jaPopupType.error,
+      );
+    }
   }
 
   void _deleteComment(String commentId) {

@@ -4,18 +4,46 @@ from .models import User, StaffProfile, AuditLog
 class UserSerializer(serializers.ModelSerializer):
     createdAt = serializers.DateTimeField(source='created_at', read_only=True)
     updatedAt = serializers.DateTimeField(source='updated_at', read_only=True)
+    firstName = serializers.SerializerMethodField()
+    lastName = serializers.SerializerMethodField()
+    displayName = serializers.SerializerMethodField()
     departmentId = serializers.SerializerMethodField()
     departmentName = serializers.SerializerMethodField()
     position = serializers.SerializerMethodField()
     employeeCode = serializers.SerializerMethodField()
+    staffProfileId = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
-            'id', 'email', 'role', 'name', 'avatar', 'phone', 'community', 'bio',
+            'id', 'email', 'role', 'name', 'firstName', 'lastName', 'displayName',
+            'avatar', 'phone', 'community', 'bio',
             'createdAt', 'updatedAt', 'created_at', 'updated_at',
-            'departmentId', 'departmentName', 'position', 'employeeCode'
+            'staffProfileId', 'departmentId', 'departmentName', 'position', 'employeeCode'
         ]
+
+    def _clean_full_name(self, obj):
+        raw = (obj.name or '').strip()
+        if raw:
+            return raw
+        return (obj.email or '').split('@')[0]
+
+    def get_displayName(self, obj):
+        return self._clean_full_name(obj)
+
+    def get_firstName(self, obj):
+        full = self._clean_full_name(obj)
+        parts = full.split()
+        return parts[0] if parts else full
+
+    def get_lastName(self, obj):
+        full = self._clean_full_name(obj)
+        parts = full.split()
+        return ' '.join(parts[1:]) if len(parts) > 1 else ''
+
+    def get_staffProfileId(self, obj):
+        profile = getattr(obj, 'staff_profile', None)
+        return str(profile.id) if profile else None
 
     def get_departmentId(self, obj):
         profile = getattr(obj, 'staff_profile', None)

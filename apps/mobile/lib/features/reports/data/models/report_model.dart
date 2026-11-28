@@ -28,6 +28,10 @@ class ReportCommentModel extends Equatable {
       'Citizen',
       'Citizen Resident',
       'Community Neighbor',
+      'Chidi Okafor',
+      'John Doe',
+      'Anonymous Resident',
+      'Fix9ja User',
     };
     if (nameStr.isNotEmpty && !genericPlaceholders.contains(nameStr)) {
       return nameStr;
@@ -45,8 +49,9 @@ class ReportCommentModel extends Equatable {
             .map((w) => '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}')
             .join(' ');
       }
+      return emailStr.split('@').first;
     }
-    return nameStr.isNotEmpty ? nameStr : 'Chidi Okafor';
+    return nameStr.isNotEmpty ? nameStr : 'Resident';
   }
 
   factory ReportCommentModel.fromJson(Map<String, dynamic> json) {

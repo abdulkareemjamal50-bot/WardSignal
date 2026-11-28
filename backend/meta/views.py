@@ -282,8 +282,29 @@ class HealthView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
+        from django.db import connection
+        from django.db.migrations.recorder import MigrationRecorder
+
+        db_engine = connection.settings_dict.get('ENGINE', 'unknown')
+        is_postgres = 'postgresql' in db_engine or 'psycopg' in db_engine
+        db_connected = False
+        applied_migrations = 0
+        try:
+            connection.ensure_connection()
+            db_connected = True
+            applied_migrations = MigrationRecorder.Migration.objects.count()
+        except Exception:
+            db_connected = False
+
         return Response({
-            'status': 'ok',
+            'status': 'ok' if db_connected else 'degraded',
             'timestamp': timezone.now().isoformat(),
-            'backend': 'Django REST Framework'
+            'backend': 'Django REST Framework',
+            'database': {
+                'engine': 'postgresql' if is_postgres else ('sqlite' if 'sqlite' in db_engine else db_engine),
+                'djangoEngine': db_engine,
+                'isPostgres': is_postgres,
+                'connected': db_connected,
+                'appliedMigrations': applied_migrations,
+            }
         })

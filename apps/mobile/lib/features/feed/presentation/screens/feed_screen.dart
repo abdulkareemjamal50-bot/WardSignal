@@ -1480,9 +1480,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final rawName = isMe ? (curUser.name ?? report.reporterName) : report.reporterName;
     final displayReporterName = (rawName != null &&
             rawName.trim().isNotEmpty &&
-            !{'Verified Resident', 'Community Resident', 'Community Guest', 'Citizen'}.contains(rawName.trim()))
+            !{'Verified Resident', 'Community Resident', 'Community Guest', 'Citizen', 'Chidi Okafor'}.contains(rawName.trim()))
         ? rawName.trim()
-        : (curUser?.name != null && isMe ? curUser!.name! : 'Chidi Okafor');
+        : (curUser?.name != null && isMe ? curUser!.name! : (report.reporterEmail?.split('@').first ?? 'Resident'));
     final displayAvatar = isMe ? (curUser.avatar ?? report.reporterAvatar) : report.reporterAvatar;
 
     final matchingStoryIdx = storiesState.groups.indexWhere(
