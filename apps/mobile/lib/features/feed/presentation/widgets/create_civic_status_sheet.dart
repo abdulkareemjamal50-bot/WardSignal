@@ -182,7 +182,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
-                        color: !_isPhotoTab ? Colors.white : Colors.transparent,
+                        color: !_isPhotoTab ? AppColors.surfaceLight : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
                         boxShadow: !_isPhotoTab
                             ? [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4)]
@@ -217,7 +217,7 @@ class _CreateCivicStatusSheetState extends ConsumerState<CreateCivicStatusSheet>
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
-                        color: _isPhotoTab ? Colors.white : Colors.transparent,
+                        color: _isPhotoTab ? AppColors.surfaceLight : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
                         boxShadow: _isPhotoTab
                             ? [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4)]

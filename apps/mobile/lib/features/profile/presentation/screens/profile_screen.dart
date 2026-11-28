@@ -171,10 +171,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
             return Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.surfaceDark : Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               padding: EdgeInsets.only(
                 left: 20,
@@ -702,8 +703,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primary,
-                              backgroundColor: const Color(0xFFF0FDF4),
+                              foregroundColor: isDark ? const Color(0xFF6EE7B7) : AppColors.primary,
+                              backgroundColor: isDark
+                                  ? const Color(0xFF064E3B).withValues(alpha: 0.45)
+                                  : const Color(0xFFF0FDF4),
                               side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
                               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                               minimumSize: const Size(0, 34),
@@ -785,9 +788,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     Flexible(
                                       child: Text(
                                         user.community!,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
-                                          color: Color(0xFF334155),
+                                          color: isDark ? AppColors.textPrimaryDark : const Color(0xFF334155),
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -806,13 +809,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.phone_outlined, size: 13, color: Color(0xFF475569)),
+                                    Icon(Icons.phone_outlined, size: 13, color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569)),
                                     const SizedBox(width: 4),
                                     Text(
                                       user.phone!,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: Color(0xFF334155),
+                                        color: isDark ? AppColors.textPrimaryDark : const Color(0xFF334155),
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),

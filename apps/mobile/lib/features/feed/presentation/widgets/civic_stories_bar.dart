@@ -136,8 +136,10 @@ class CivicStoriesBar extends ConsumerWidget {
                     ),
                     child: Container(
                       padding: const EdgeInsets.all(2),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppColors.surfaceDark
+                            : Colors.white,
                         shape: BoxShape.circle,
                       ),
                       child: Fix9jaAvatar(

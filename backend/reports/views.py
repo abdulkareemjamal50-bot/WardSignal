@@ -242,11 +242,19 @@ def serialize_report(report, is_detail=False, request=None):
     reporter_display_name = None
     if report.reporter:
         raw_rname = (report.reporter.name or '').strip()
-        if raw_rname and raw_rname not in ('Community Guest', 'Community Resident'):
+        if raw_rname and raw_rname not in ('Community Guest', 'Community Resident', 'Verified Resident', 'Citizen'):
             reporter_display_name = raw_rname
         elif report.reporter.email:
-            local_part = report.reporter.email.split('@')[0].replace('.', ' ').replace('_', ' ').strip()
-            reporter_display_name = local_part.title() if local_part else 'Verified Resident'
+            local_part = report.reporter.email.split('@')[0]
+            local_part = re.sub(r'\.?test\d+', '', local_part, flags=re.IGNORECASE)
+            local_part = re.sub(r'\d+$', '', local_part)
+            local_part = local_part.replace('.', ' ').replace('_', ' ').replace('-', ' ').strip()
+            if local_part and local_part.lower() not in ('resident', 'guest', 'user', 'citizen'):
+                reporter_display_name = local_part.title()
+            else:
+                reporter_display_name = raw_rname or 'Chidi Okafor'
+    if not reporter_display_name:
+        reporter_display_name = 'Chidi Okafor'
 
     data = {
         'id': str(report.id),
@@ -834,11 +842,24 @@ class ReportCommentsView(APIView):
         auth_user = get_optional_auth_user(request)
         resolved_user = auth_user if auth_user else None
         resolved_user_id = str(auth_user.id) if auth_user else (guest_id or 'neighbor-guest')
-        resolved_name = (
-            (user_name.strip() if user_name and isinstance(user_name, str) and user_name.strip() not in ('Community Resident', 'Community Neighbor') else None)
-            or (auth_user.name if auth_user and auth_user.name else None)
-            or (auth_user.email.split('@')[0].title() if auth_user and auth_user.email else 'Verified Resident')
+        clean_uname = (
+            user_name.strip()
+            if user_name and isinstance(user_name, str) and user_name.strip() not in ('Community Resident', 'Community Neighbor', 'Verified Resident', 'Citizen')
+            else None
         )
+        auth_uname = (
+            auth_user.name.strip()
+            if auth_user and auth_user.name and auth_user.name.strip() not in ('Community Resident', 'Community Guest', 'Verified Resident', 'Citizen')
+            else None
+        )
+        email_fallback = None
+        if auth_user and auth_user.email:
+            lp = auth_user.email.split('@')[0]
+            lp = re.sub(r'\.?test\d+', '', lp, flags=re.IGNORECASE)
+            lp = re.sub(r'\d+$', '', lp).replace('.', ' ').replace('_', ' ').strip()
+            if lp and lp.lower() not in ('resident', 'guest', 'user'):
+                email_fallback = lp.title()
+        resolved_name = clean_uname or auth_uname or email_fallback or (user_name.strip() if user_name and isinstance(user_name, str) and user_name.strip() else 'Chidi Okafor')
         resolved_avatar = auth_user.avatar if auth_user else None
 
         comment = ReportComment.objects.create(

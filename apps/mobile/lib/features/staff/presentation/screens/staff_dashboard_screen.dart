@@ -396,10 +396,10 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                         ),
                         child: Text(
                           '#${_shortId(rep.id)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF334155),
+                            color: AppColors.textPrimaryLight,
                           ),
                         ),
                       ),
@@ -407,16 +407,20 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                       Flexible(
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                          decoration: const BoxDecoration(
-                            color: AppColors.primarySoft,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF064E3B)
+                                : AppColors.primarySoft,
                             borderRadius: AppRadius.radiusFull,
                           ),
                           child: Text(
                             rep.categoryName ?? 'Civic Defect',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? const Color(0xFF6EE7B7)
+                                  : AppColors.primary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -484,114 +488,144 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                   // Latest Public Update preview (if any)
                   if (latestResponse != null) ...[
                     const SizedBox(height: 10),
-                    GestureDetector(
-                      onTap: () => _openPublicResponseSheet(context, rep),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDF4),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFA7F3D0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                    Builder(
+                      builder: (ctx) {
+                        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                        return GestureDetector(
+                          onTap: () => _openPublicResponseSheet(context, rep),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF064E3B).withValues(alpha: 0.38)
+                                  : const Color(0xFFF0FDF4),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF10B981).withValues(alpha: 0.35)
+                                    : const Color(0xFFA7F3D0),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(Icons.verified_rounded, size: 14, color: AppColors.primary),
-                                const SizedBox(width: 5),
-                                Expanded(
-                                  child: Text(
-                                    'Official Response • ${latestResponse.authorName ?? "Municipal Desk"}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF065F46),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.verified_rounded,
+                                      size: 14,
+                                      color: isDark ? const Color(0xFF34D399) : AppColors.primary,
                                     ),
-                                  ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        'Official Response • ${latestResponse.authorName ?? "Municipal Desk"}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      'View all (${rep.publicResponses.length})',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? const Color(0xFF34D399) : AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                                const SizedBox(height: 4),
                                 Text(
-                                  'View all (${rep.publicResponses.length})',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
+                                  latestResponse.content,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.4,
+                                    color: isDark ? const Color(0xFFD1FAE5) : const Color(0xFF064E3B),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              latestResponse.content,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                height: 1.4,
-                                color: Color(0xFF064E3B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
                   ],
 
-                  // Latest Internal Internal Note preview (if any)
+                  // Latest Internal Note preview (if any)
                   if (latestNote != null) ...[
                     const SizedBox(height: 8),
-                    GestureDetector(
-                      onTap: () => _openInternalNoteSheet(context, rep),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFFDE68A)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                    Builder(
+                      builder: (ctx) {
+                        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                        return GestureDetector(
+                          onTap: () => _openInternalNoteSheet(context, rep),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF78350F).withValues(alpha: 0.28)
+                                  : const Color(0xFFFFFBEB),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
+                                    : const Color(0xFFFDE68A),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(Icons.lock_rounded, size: 14, color: Color(0xFFB45309)),
-                                const SizedBox(width: 5),
-                                Expanded(
-                                  child: Text(
-                                    'Internal Note • ${latestNote.authorName ?? "Staff Officer"}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF92400E),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.lock_rounded,
+                                      size: 14,
+                                      color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
                                     ),
-                                  ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        'Internal Note • ${latestNote.authorName ?? "Staff Officer"}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      'View all (${rep.internalNotes.length})',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                                const SizedBox(height: 4),
                                 Text(
-                                  'View all (${rep.internalNotes.length})',
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFB45309),
+                                  latestNote.content,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.4,
+                                    color: isDark ? const Color(0xFFFEF3C7) : const Color(0xFF78350F),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              latestNote.content,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                height: 1.4,
-                                color: Color(0xFF78350F),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ],

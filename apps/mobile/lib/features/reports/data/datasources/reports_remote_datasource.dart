@@ -27,8 +27,17 @@ abstract class IReportsRemoteDataSource {
     String? videoUrl,
     String? audioUrl,
     bool isLive = false,
+    String? reporterName,
+    String? userEmail,
+    String? userId,
   });
-  Future<List<ReportCommentModel>> addComment(String reportId, String content);
+  Future<List<ReportCommentModel>> addComment(
+    String reportId,
+    String content, {
+    String? userName,
+    String? userEmail,
+    String? userId,
+  });
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId);
   Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType);
   Future<int> supportReport(String reportId);
@@ -105,9 +114,12 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
     String? videoUrl,
     String? audioUrl,
     bool isLive = false,
+    String? reporterName,
+    String? userEmail,
+    String? userId,
   }) async {
     try {
-      final payload = {
+      final payload = <String, dynamic>{
         'title': title.trim(),
         'description': description.trim(),
         'categoryId': categoryId,
@@ -120,6 +132,16 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
         'audioUrl': audioUrl,
         'isLive': isLive,
       };
+      if (reporterName != null && reporterName.trim().isNotEmpty) {
+        payload['reporterName'] = reporterName.trim();
+        payload['userName'] = reporterName.trim();
+      }
+      if (userEmail != null && userEmail.trim().isNotEmpty) {
+        payload['userEmail'] = userEmail.trim();
+      }
+      if (userId != null && userId.trim().isNotEmpty) {
+        payload['userId'] = userId.trim();
+      }
 
       final response = await _dioClient.dio.post('/api/reports/', data: payload);
       final data = response.data as Map<String, dynamic>;
@@ -131,11 +153,27 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
   }
 
   @override
-  Future<List<ReportCommentModel>> addComment(String reportId, String content) async {
+  Future<List<ReportCommentModel>> addComment(
+    String reportId,
+    String content, {
+    String? userName,
+    String? userEmail,
+    String? userId,
+  }) async {
     try {
+      final payload = <String, dynamic>{'content': content.trim()};
+      if (userName != null && userName.trim().isNotEmpty) {
+        payload['userName'] = userName.trim();
+      }
+      if (userEmail != null && userEmail.trim().isNotEmpty) {
+        payload['userEmail'] = userEmail.trim();
+      }
+      if (userId != null && userId.trim().isNotEmpty) {
+        payload['userId'] = userId.trim();
+      }
       final response = await _dioClient.dio.post(
         '/api/reports/$reportId/comments/',
-        data: {'content': content.trim()},
+        data: payload,
       );
       final data = response.data as Map<String, dynamic>;
       final list = (data['comments'] ?? []) as List;

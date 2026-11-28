@@ -265,6 +265,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         }
       }
 
+      final currentUser = authState.user;
       final repo = ref.read(reportsRepositoryProvider);
       final created = await repo.createReport(
         title: _titleController.text.trim(),
@@ -278,6 +279,9 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         videoUrl: finalVideoPayload,
         audioUrl: _hasVoiceNote ? 'data:audio/wav;base64,fix9ja-voice-note' : null,
         isLive: _isLive,
+        reporterName: currentUser?.name,
+        userEmail: currentUser?.email,
+        userId: currentUser?.id,
       );
 
       audio.playNotificationSound();
@@ -745,13 +749,14 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
 
   Widget _buildSeverityChip(String key, String label, Color color) {
     final isSelected = _severity == key;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       onTap: () => setState(() => _severity = key),
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? color : Colors.white,
+          color: isSelected ? color : (isDark ? AppColors.surfaceDark : Colors.white),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected ? color : AppColors.borderLight,

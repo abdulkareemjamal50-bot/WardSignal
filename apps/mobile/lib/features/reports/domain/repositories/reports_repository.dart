@@ -28,8 +28,17 @@ abstract class IReportsRepository {
     String? videoUrl,
     String? audioUrl,
     bool isLive = false,
+    String? reporterName,
+    String? userEmail,
+    String? userId,
   });
-  Future<List<ReportCommentModel>> addComment(String reportId, String content);
+  Future<List<ReportCommentModel>> addComment(
+    String reportId,
+    String content, {
+    String? userName,
+    String? userEmail,
+    String? userId,
+  });
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId);
   Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType);
   Future<int> supportReport(String reportId);

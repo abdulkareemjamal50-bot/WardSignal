@@ -130,10 +130,15 @@ class NotificationsScreen extends ConsumerWidget {
                         iconColor = AppColors.primary;
                       }
 
+                      final isDark = Theme.of(context).brightness == Brightness.dark;
                       return Fix9jaCard(
                         padding: const EdgeInsets.all(14),
-                        backgroundColor: isUnread ? Colors.white : AppColors.surfaceLight,
-                        borderColor: isUnread ? AppColors.primary.withValues(alpha: 0.3) : AppColors.borderLight,
+                        backgroundColor: isUnread
+                            ? (isDark ? const Color(0xFF172E24) : Colors.white)
+                            : AppColors.surfaceLight,
+                        borderColor: isUnread
+                            ? AppColors.primary.withValues(alpha: isDark ? 0.45 : 0.3)
+                            : AppColors.borderLight,
                         onTap: () {
                           ref.read(audioServiceProvider).playClickSound();
                           notifier.markAsRead(notif.id);

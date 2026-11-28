@@ -12,6 +12,7 @@ class Fix9jaStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark || AppColors.isDarkMode;
     Color bg;
     Color fg;
     Color dotColor;
@@ -22,73 +23,73 @@ class Fix9jaStatusBadge extends StatelessWidget {
     switch (normalized) {
       case 'SUBMITTED':
       case 'PENDING':
-        bg = AppColors.accentAmberLight;
-        fg = const Color(0xFFB45309);
-        dotColor = AppColors.accentAmber;
+        bg = isDark ? const Color(0xFFD97706).withValues(alpha: 0.18) : AppColors.accentAmberLight;
+        fg = isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309);
+        dotColor = isDark ? const Color(0xFFFBBF24) : AppColors.accentAmber;
         label = 'Submitted';
         break;
       case 'ACKNOWLEDGED':
-        bg = const Color(0xFFE0F2FE);
-        fg = const Color(0xFF0369A1);
-        dotColor = const Color(0xFF0284C7);
+        bg = isDark ? const Color(0xFF0284C7).withValues(alpha: 0.2) : const Color(0xFFE0F2FE);
+        fg = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1);
+        dotColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
         label = 'Acknowledged';
         break;
       case 'INFO_REQUESTED':
-        bg = const Color(0xFFF3E8FF);
-        fg = const Color(0xFF7E22CE);
-        dotColor = const Color(0xFF9333EA);
+        bg = isDark ? const Color(0xFF9333EA).withValues(alpha: 0.2) : const Color(0xFFF3E8FF);
+        fg = isDark ? const Color(0xFFD8B4FE) : const Color(0xFF7E22CE);
+        dotColor = isDark ? const Color(0xFFC084FC) : const Color(0xFF9333EA);
         label = 'Info Requested';
         break;
       case 'ASSIGNED':
-        bg = const Color(0xFFEEF2FF);
-        fg = const Color(0xFF4338CA);
-        dotColor = const Color(0xFF4F46E5);
+        bg = isDark ? const Color(0xFF4F46E5).withValues(alpha: 0.22) : const Color(0xFFEEF2FF);
+        fg = isDark ? const Color(0xFFA5B4FC) : const Color(0xFF4338CA);
+        dotColor = isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5);
         label = 'Assigned';
         break;
       case 'UNDER_REVIEW':
       case 'REVIEW':
-        bg = AppColors.accentBlueLight;
-        fg = const Color(0xFF1D4ED8);
-        dotColor = AppColors.accentBlue;
+        bg = isDark ? const Color(0xFF2563EB).withValues(alpha: 0.2) : AppColors.accentBlueLight;
+        fg = isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
+        dotColor = isDark ? const Color(0xFF60A5FA) : AppColors.accentBlue;
         label = 'Under Review';
         break;
       case 'IN_PROGRESS':
       case 'WORK_UNDERWAY':
-        bg = AppColors.primarySoft;
-        fg = AppColors.primaryDark;
-        dotColor = AppColors.primary;
+        bg = isDark ? const Color(0xFF10B981).withValues(alpha: 0.2) : AppColors.primarySoft;
+        fg = isDark ? const Color(0xFF6EE7B7) : AppColors.primaryDark;
+        dotColor = isDark ? const Color(0xFF34D399) : AppColors.primary;
         label = 'Work Underway';
         break;
       case 'RESOLVED':
       case 'FIXED':
       case 'FIXED_AND_VERIFIED':
-        bg = const Color(0xFFD1FAE5);
-        fg = const Color(0xFF065F46);
-        dotColor = AppColors.statusResolved;
+        bg = isDark ? const Color(0xFF059669).withValues(alpha: 0.24) : const Color(0xFFD1FAE5);
+        fg = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46);
+        dotColor = isDark ? const Color(0xFF34D399) : AppColors.statusResolved;
         label = 'Fixed & Verified';
         break;
       case 'CLOSED':
-        bg = AppColors.surfaceMutedLight;
-        fg = const Color(0xFF4B5563);
+        bg = isDark ? AppColors.surfaceMutedDark : AppColors.surfaceMutedLight;
+        fg = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF4B5563);
         dotColor = const Color(0xFF9CA3AF);
         label = 'Closed';
         break;
       case 'REJECTED':
-        bg = const Color(0xFFFEE2E2);
-        fg = const Color(0xFFB91C1C);
+        bg = isDark ? const Color(0xFFEF4444).withValues(alpha: 0.2) : const Color(0xFFFEE2E2);
+        fg = isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C);
         dotColor = const Color(0xFFEF4444);
         label = 'Rejected';
         break;
       case 'REOPENED':
-        bg = const Color(0xFFFFEDD5);
-        fg = const Color(0xFFC2410C);
+        bg = isDark ? const Color(0xFFF97316).withValues(alpha: 0.2) : const Color(0xFFFFEDD5);
+        fg = isDark ? const Color(0xFFFDBA74) : const Color(0xFFC2410C);
         dotColor = const Color(0xFFF97316);
         label = 'Reopened';
         break;
       default:
-        bg = AppColors.primarySoft;
-        fg = AppColors.primary;
-        dotColor = AppColors.primary;
+        bg = isDark ? const Color(0xFF10B981).withValues(alpha: 0.2) : AppColors.primarySoft;
+        fg = isDark ? const Color(0xFF6EE7B7) : AppColors.primary;
+        dotColor = isDark ? const Color(0xFF34D399) : AppColors.primary;
         label = status;
         break;
     }
@@ -98,6 +99,10 @@ class Fix9jaStatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: AppRadius.radiusFull,
+        border: Border.all(
+          color: dotColor.withValues(alpha: isDark ? 0.35 : 0.2),
+          width: 1,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -110,13 +115,13 @@ class Fix9jaStatusBadge extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5.5),
           Text(
             label,
             style: TextStyle(
               color: fg,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
               letterSpacing: 0.1,
             ),
           ),

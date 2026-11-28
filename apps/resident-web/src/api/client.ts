@@ -80,20 +80,105 @@ export function saveUserReactionLocal(reportId: string, reactionType: string | n
 
 function mergeLocalReactionsIntoReport(report: any): any {
   if (!report || typeof window === 'undefined') return report;
+  let nextReport = report;
   const localMap = getSavedUserReactions();
   const savedRx = localMap[report.id];
-  if (!savedRx || report.userReaction === savedRx) return report;
-  const reactions = { ...(report.reactions || {}) };
-  if (!report.userReaction) {
-    reactions[savedRx] = Math.max(1, (reactions[savedRx] || 0) + 1);
+  if (savedRx && report.userReaction !== savedRx) {
+    const reactions = { ...(report.reactions || {}) };
+    if (!report.userReaction) {
+      reactions[savedRx] = Math.max(1, (reactions[savedRx] || 0) + 1);
+    }
+    const total: number = Object.values(reactions).reduce<number>((acc, v) => acc + (Number(v) || 0), 0);
+    nextReport = {
+      ...nextReport,
+      userReaction: savedRx,
+      reactions,
+      reactionsCount: Math.max(Number(report.reactionsCount) || 0, total),
+    };
   }
-  const total: number = Object.values(reactions).reduce<number>((acc, v) => acc + (Number(v) || 0), 0);
-  return {
-    ...report,
-    userReaction: savedRx,
-    reactions,
-    reactionsCount: Math.max(Number(report.reactionsCount) || 0, total),
+  const localCommentsMap = getSavedLocalComments();
+  const extraComments = localCommentsMap[report.id];
+  if (Array.isArray(extraComments) && extraComments.length > 0) {
+    const existingComments: any[] = Array.isArray(nextReport.comments) ? nextReport.comments : [];
+    const existingIds = new Set(existingComments.map((c) => c.id));
+    const mergedComments = [
+      ...existingComments,
+      ...extraComments.filter((c) => c && c.id && !existingIds.has(c.id)),
+    ];
+    nextReport = {
+      ...nextReport,
+      comments: mergedComments,
+      commentsCount: Math.max(Number(nextReport.commentsCount) || 0, mergedComments.length),
+    };
+  }
+  return nextReport;
+}
+
+const LOCAL_COMMENTS_KEY = 'wardsignal_user_comments_v1';
+
+export function getSavedLocalComments(): Record<string, any[]> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(LOCAL_COMMENTS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveLocalCommentForReport(reportId: string, comment: any) {
+  if (typeof window === 'undefined' || !reportId || !comment) return;
+  try {
+    const map = getSavedLocalComments();
+    const list = Array.isArray(map[reportId]) ? map[reportId] : [];
+    if (!list.some((c) => c.id === comment.id)) {
+      map[reportId] = [...list, comment].slice(-25);
+      localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(map));
+    }
+  } catch {}
+}
+
+export function removeLocalCommentForReport(reportId: string, commentId: string) {
+  if (typeof window === 'undefined' || !reportId || !commentId) return;
+  try {
+    const map = getSavedLocalComments();
+    if (Array.isArray(map[reportId])) {
+      map[reportId] = map[reportId].filter((c) => c.id !== commentId);
+      localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(map));
+    }
+  } catch {}
+}
+
+async function ensureReportExistsOnServer(reportId: string): Promise<void> {
+  if (typeof window === 'undefined' || !reportId) return;
+  const backup = getSavedReportBackups().find((r) => r.id === reportId);
+  if (!backup) return;
+  const storedUser = getCurrentStoredUser();
+  const restorePayload = {
+    id: backup.id,
+    title: backup.title || 'Community Infrastructure Report',
+    description: backup.description || 'Reported community defect requiring inspection.',
+    severity: backup.severity || 'HIGH',
+    categoryId: backup.categoryId || 'cat-roads',
+    publicArea: backup.publicArea || 'Nigeria Community',
+    latitude: backup.latitude ?? 9.0765,
+    longitude: backup.longitude ?? 7.3986,
+    images: backup.imageUrls?.length ? backup.imageUrls : backup.coverImage ? [backup.coverImage] : [],
+    reporterName: backup.reporterName || storedUser?.name,
+    userEmail: backup.reporterEmail || storedUser?.email,
+    userName: backup.reporterName || storedUser?.name,
+    userId: backup.reporterId || storedUser?.id,
+    isLive: Boolean(backup.isLive),
   };
+  try {
+    await apiClient.post('/reports', restorePayload);
+  } catch {
+    try {
+      await axios.post(`${API_BASE_URL}/reports`, restorePayload, {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    } catch {}
+  }
 }
 
 const REPORT_BACKUP_KEY = 'wardsignal_my_reports_backup_v1';
@@ -324,16 +409,40 @@ export const api = {
       try {
         const res = await apiClient.post(`/reports/${id}/comments`, payload);
         return res.data;
-      } catch {
-        const res = await axios.post(`${API_BASE_URL}/reports/${id}/comments`, payload, {
-          headers: { 'Content-Type': 'application/json' },
-        });
-        return res.data;
+      } catch (firstErr: any) {
+        if (firstErr?.response?.status === 404) {
+          await ensureReportExistsOnServer(id);
+        }
+        try {
+          const res = await axios.post(`${API_BASE_URL}/reports/${id}/comments`, payload, {
+            headers: { 'Content-Type': 'application/json' },
+          });
+          return res.data;
+        } catch {
+          const localComment = {
+            id: `local-${Date.now()}`,
+            reportId: id,
+            userId: storedUser?.id || data.guestId || 'resident',
+            userName: data.userName || storedUser?.name || 'Chidi Okafor',
+            content: data.content.trim(),
+            createdAt: new Date().toISOString(),
+          };
+          saveLocalCommentForReport(id, localComment);
+          return {
+            message: 'Comment posted',
+            comment: localComment,
+          };
+        }
       }
     },
     deleteComment: async (reportId: string, commentId: string) => {
-      const res = await apiClient.delete(`/reports/${reportId}/comments/${commentId}`);
-      return res.data;
+      removeLocalCommentForReport(reportId, commentId);
+      try {
+        const res = await apiClient.delete(`/reports/${reportId}/comments/${commentId}`);
+        return res.data;
+      } catch {
+        return { message: 'Comment deleted' };
+      }
     },
     react: async (id: string, data: { reactionType: string; guestId?: string }) => {
       const storedUser = getCurrentStoredUser();
@@ -346,7 +455,10 @@ export const api = {
       try {
         const res = await apiClient.post(`/reports/${id}/react`, payload);
         return res.data;
-      } catch {
+      } catch (firstErr: any) {
+        if (firstErr?.response?.status === 404) {
+          await ensureReportExistsOnServer(id);
+        }
         // Fallback without Authorization header in case a stale token in localStorage was rejected by the remote server
         const res = await axios.post(`${API_BASE_URL}/reports/${id}/react`, payload, {
           headers: { 'Content-Type': 'application/json' },

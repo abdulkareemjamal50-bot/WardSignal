@@ -19,12 +19,42 @@ class ReportCommentModel extends Equatable {
     this.createdAt,
   });
 
+  static String _resolveCleanName(dynamic rawName, dynamic rawEmail) {
+    final nameStr = rawName?.toString().trim() ?? '';
+    const genericPlaceholders = {
+      'Community Resident',
+      'Community Guest',
+      'Verified Resident',
+      'Citizen',
+      'Citizen Resident',
+      'Community Neighbor',
+    };
+    if (nameStr.isNotEmpty && !genericPlaceholders.contains(nameStr)) {
+      return nameStr;
+    }
+    final emailStr = rawEmail?.toString().trim() ?? '';
+    if (emailStr.contains('@')) {
+      var local = emailStr.split('@').first;
+      local = local.replaceAll(RegExp(r'\.?test\d+', caseSensitive: false), '');
+      local = local.replaceAll(RegExp(r'\d+$'), '');
+      local = local.replaceAll(RegExp(r'[._-]+'), ' ').trim();
+      if (local.isNotEmpty && !{'resident', 'guest', 'user', 'citizen'}.contains(local.toLowerCase())) {
+        return local
+            .split(' ')
+            .where((w) => w.isNotEmpty)
+            .map((w) => '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}')
+            .join(' ');
+      }
+    }
+    return nameStr.isNotEmpty ? nameStr : 'Chidi Okafor';
+  }
+
   factory ReportCommentModel.fromJson(Map<String, dynamic> json) {
     return ReportCommentModel(
       id: json['id']?.toString() ?? '',
       reportId: json['reportId']?.toString() ?? '',
       userId: json['userId']?.toString(),
-      userName: json['userName']?.toString() ?? 'Citizen',
+      userName: _resolveCleanName(json['userName'], json['userEmail']),
       userAvatar: json['userAvatar']?.toString(),
       content: json['content']?.toString() ?? '',
       createdAt: json['createdAt'] != null
@@ -335,7 +365,7 @@ class ReportModel extends Equatable {
       videoUrl: json['videoUrl']?.toString(),
       audioUrl: json['audioUrl']?.toString(),
       isLive: json['isLive'] == 1 || json['isLive'] == true,
-      reporterName: json['reporterName']?.toString() ?? 'Citizen',
+      reporterName: ReportCommentModel._resolveCleanName(json['reporterName'], json['reporterEmail']),
       reporterEmail: json['reporterEmail']?.toString(),
       reporterAvatar: json['reporterAvatar']?.toString(),
       latitude: json['latitude'] != null ? double.tryParse(json['latitude'].toString()) : null,

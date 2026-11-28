@@ -101,6 +101,9 @@ class ReportsRepositoryImpl implements IReportsRepository {
     String? videoUrl,
     String? audioUrl,
     bool isLive = false,
+    String? reporterName,
+    String? userEmail,
+    String? userId,
   }) async {
     try {
       final report = await _remoteDataSource.createReport(
@@ -115,6 +118,9 @@ class ReportsRepositoryImpl implements IReportsRepository {
         videoUrl: videoUrl,
         audioUrl: audioUrl,
         isLive: isLive,
+        reporterName: reporterName,
+        userEmail: userEmail,
+        userId: userId,
       );
       return report;
     } catch (e) {
@@ -132,6 +138,9 @@ class ReportsRepositoryImpl implements IReportsRepository {
         'videoUrl': videoUrl,
         'audioUrl': audioUrl,
         'isLive': isLive,
+        'reporterName': reporterName,
+        'userEmail': userEmail,
+        'userId': userId,
         });
       }
       rethrow;
@@ -139,8 +148,20 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }
 
   @override
-  Future<List<ReportCommentModel>> addComment(String reportId, String content) async {
-    return await _remoteDataSource.addComment(reportId, content);
+  Future<List<ReportCommentModel>> addComment(
+    String reportId,
+    String content, {
+    String? userName,
+    String? userEmail,
+    String? userId,
+  }) async {
+    return await _remoteDataSource.addComment(
+      reportId,
+      content,
+      userName: userName,
+      userEmail: userEmail,
+      userId: userId,
+    );
   }
 
   @override

@@ -70,9 +70,16 @@ class ReportDetailNotifier extends StateNotifier<ReportDetailState> {
     final current = state.report;
     if (current == null) return false;
 
+    final user = _ref.read(authNotifierProvider).user;
     state = state.copyWith(isSubmittingAction: true, clearError: true);
     try {
-      final comments = await _repository.addComment(current.id, content);
+      final comments = await _repository.addComment(
+        current.id,
+        content,
+        userName: user?.name,
+        userEmail: user?.email,
+        userId: user?.id,
+      );
       state = state.copyWith(
         isSubmittingAction: false,
         report: current.copyWith(

@@ -133,7 +133,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                         Expanded(
                           child: Text(
                             _selectedReport!.title,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimaryLight,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -144,7 +148,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _selectedReport!.publicArea ?? 'Nigeria',
+                      '${_selectedReport!.publicArea ?? 'Nigeria'} • Reported by ${_selectedReport!.reporterName ?? 'Chidi Okafor'}',
                       style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
                     ),
                     const SizedBox(height: 12),

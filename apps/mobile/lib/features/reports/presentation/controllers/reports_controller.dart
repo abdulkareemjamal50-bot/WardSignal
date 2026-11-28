@@ -216,6 +216,11 @@ class FeedReportsState {
       }
 
       int areaMatchTier(ReportModel r) {
+        // Freshly created posts (within the last 6 hours) always appear at the very top of the feed like Facebook & Instagram
+        if (r.createdAt != null) {
+          final ageHours = DateTime.now().difference(r.createdAt!.toLocal()).inHours;
+          if (ageHours <= 6) return 0;
+        }
         final uLat = filters.userLat;
         final uLng = filters.userLng;
         if (uLat != null && uLng != null && r.latitude != null && r.longitude != null) {

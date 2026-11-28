@@ -772,145 +772,187 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         const SizedBox(height: 16),
 
                         // Internal Notes Section (Staff Only — Always visible with full details)
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFFBEB),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFFDE68A)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                        Builder(
+                          builder: (ctx) {
+                            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                            return Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF78350F).withValues(alpha: 0.25)
+                                    : const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
+                                      : const Color(0xFFFDE68A),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(Icons.lock_rounded, size: 16, color: Color(0xFFB45309)),
-                                  const SizedBox(width: 6),
-                                  const Expanded(
-                                    child: Text(
-                                      'Internal Staff Notes (Confidential)',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF92400E),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.lock_rounded,
+                                        size: 16,
+                                        color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
                                       ),
-                                    ),
-                                  ),
-                                  InkWell(
-                                    onTap: () => _openNoteModal(context, report),
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFEF3C7),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
-                                      ),
-                                      child: const Text(
-                                        '+ Add Note',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFFB45309),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Internal Staff Notes (Confidential)',
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                                          ),
                                         ),
                                       ),
-                                    ),
+                                      InkWell(
+                                        onTap: () => _openNoteModal(context, report),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? const Color(0xFF92400E).withValues(alpha: 0.45)
+                                                : const Color(0xFFFEF3C7),
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+                                          ),
+                                          child: Text(
+                                            '+ Add Note',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: isDark ? const Color(0xFFFDE68A) : const Color(0xFFB45309),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                  const SizedBox(height: 10),
+                                  if (report.internalNotes.isEmpty)
+                                    Text(
+                                      'No internal staff notes recorded yet. Tap "+ Add Note" to log confidential field observations.',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E),
+                                        height: 1.4,
+                                      ),
+                                    )
+                                  else
+                                    ...report.internalNotes.map(
+                                      (n) => StaffEntryCard(
+                                        entry: StaffSheetEntry(
+                                          author: n.authorName ?? 'Staff Officer',
+                                          role: n.authorRole ?? 'STAFF',
+                                          content: n.content,
+                                          createdAt: n.createdAt,
+                                        ),
+                                        accent: const Color(0xFFD97706),
+                                      ),
+                                    ),
                                 ],
                               ),
-                              const SizedBox(height: 10),
-                              if (report.internalNotes.isEmpty)
-                                const Text(
-                                  'No internal staff notes recorded yet. Tap "+ Add Note" to log confidential field observations.',
-                                  style: TextStyle(fontSize: 12.5, color: Color(0xFF92400E), height: 1.4),
-                                )
-                              else
-                                ...report.internalNotes.map(
-                                  (n) => StaffEntryCard(
-                                    entry: StaffSheetEntry(
-                                      author: n.authorName ?? 'Staff Officer',
-                                      role: n.authorRole ?? 'STAFF',
-                                      content: n.content,
-                                      createdAt: n.createdAt,
-                                    ),
-                                    accent: const Color(0xFFD97706),
-                                  ),
-                                ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 16),
                       ],
 
                       // Official Public Responses (Visible to all when present, or always for Staff)
                       if (report.publicResponses.isNotEmpty || isStaff) ...[
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFA7F3D0)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                        Builder(
+                          builder: (ctx) {
+                            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                            return Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF064E3B).withValues(alpha: 0.35)
+                                    : const Color(0xFFF0FDF4),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFF10B981).withValues(alpha: 0.38)
+                                      : const Color(0xFFA7F3D0),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(Icons.verified_rounded, size: 17, color: AppColors.primary),
-                                  const SizedBox(width: 6),
-                                  const Expanded(
-                                    child: Text(
-                                      'Official Public Responses',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF065F46),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.verified_rounded,
+                                        size: 17,
+                                        color: isDark ? const Color(0xFF34D399) : AppColors.primary,
                                       ),
-                                    ),
-                                  ),
-                                  if (isStaff)
-                                    InkWell(
-                                      onTap: () => _openResponseModal(context, report),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFD1FAE5),
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
-                                        ),
-                                        child: const Text(
-                                          '+ Respond',
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Official Public Responses',
                                           style: TextStyle(
-                                            fontSize: 11,
+                                            fontSize: 13.5,
                                             fontWeight: FontWeight.w800,
-                                            color: Color(0xFF065F46),
+                                            color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46),
                                           ),
                                         ),
+                                      ),
+                                      if (isStaff)
+                                        InkWell(
+                                          onTap: () => _openResponseModal(context, report),
+                                          borderRadius: BorderRadius.circular(8),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? const Color(0xFF065F46).withValues(alpha: 0.55)
+                                                  : const Color(0xFFD1FAE5),
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+                                            ),
+                                            child: Text(
+                                              '+ Respond',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  if (report.publicResponses.isEmpty)
+                                    Text(
+                                      'No official public response has been published yet. Tap "+ Respond" to post an official update to the community.',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF047857),
+                                        height: 1.4,
+                                      ),
+                                    )
+                                  else
+                                    ...report.publicResponses.map(
+                                      (pr) => StaffEntryCard(
+                                        entry: StaffSheetEntry(
+                                          author: pr.authorName ?? 'Fix9ja Municipal Desk',
+                                          role: pr.authorRole ?? 'OFFICIAL',
+                                          content: pr.content,
+                                          createdAt: pr.createdAt,
+                                        ),
+                                        accent: AppColors.primary,
                                       ),
                                     ),
                                 ],
                               ),
-                              const SizedBox(height: 10),
-                              if (report.publicResponses.isEmpty)
-                                const Text(
-                                  'No official public response has been published yet. Tap "+ Respond" to post an official update to the community.',
-                                  style: TextStyle(fontSize: 12.5, color: Color(0xFF047857), height: 1.4),
-                                )
-                              else
-                                ...report.publicResponses.map(
-                                  (pr) => StaffEntryCard(
-                                    entry: StaffSheetEntry(
-                                      author: pr.authorName ?? 'Fix9ja Municipal Desk',
-                                      role: pr.authorRole ?? 'OFFICIAL',
-                                      content: pr.content,
-                                      createdAt: pr.createdAt,
-                                    ),
-                                    accent: AppColors.primary,
-                                  ),
-                                ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 16),
                       ],

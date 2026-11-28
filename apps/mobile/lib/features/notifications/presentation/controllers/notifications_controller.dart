@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -48,19 +49,31 @@ class NotificationsState {
 class NotificationsNotifier extends StateNotifier<NotificationsState> {
   final INotificationsRepository _repository;
   final Ref _ref;
+  Timer? _pollTimer;
 
   NotificationsNotifier(this._repository, this._ref) : super(const NotificationsState()) {
     loadNotifications();
+    _pollTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      loadNotifications(silent: true);
+    });
   }
 
-  Future<void> loadNotifications() async {
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> loadNotifications({bool silent = false}) async {
     final user = _ref.read(authNotifierProvider).user;
     if (user == null) {
       state = const NotificationsState();
       return;
     }
 
-    state = state.copyWith(isLoading: true, clearError: true);
+    if (!silent) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    }
     try {
       final result = await _repository.getNotifications();
       final list = result['notifications'] as List<NotificationModel>;
@@ -77,10 +90,12 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
         isLoading: false,
       );
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: e.toString().replaceFirst('Exception: ', ''),
-      );
+      if (!silent) {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
     }
   }
 

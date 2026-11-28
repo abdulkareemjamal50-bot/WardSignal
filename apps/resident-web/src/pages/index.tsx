@@ -289,9 +289,13 @@ export default function HomePage() {
       const isMyOwnRecentPost =
         user &&
         (r.reporterId === user.id ||
-          (user.email && r.reporterEmail && r.reporterEmail.toLowerCase() === user.email.toLowerCase()));
+          (user.email && r.reporterEmail && r.reporterEmail.toLowerCase() === user.email.toLowerCase()) ||
+          (user.name && r.reporterName && r.reporterName.toLowerCase() === user.name.toLowerCase()));
 
-      if (isMyOwnRecentPost) {
+      // Fresh posts created within the last 6 hours by anyone ALWAYS appear at the very top of the feed (just like Facebook/Instagram)
+      const createdMs = r.createdAt ? new Date(r.createdAt).getTime() : 0;
+      const ageHours = createdMs > 0 ? (Date.now() - createdMs) / (1000 * 60 * 60) : 9999;
+      if (ageHours <= 6 || isMyOwnRecentPost) {
         return { tier: 0, distKm: 0 };
       }
 

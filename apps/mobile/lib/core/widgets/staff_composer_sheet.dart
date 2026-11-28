@@ -41,9 +41,10 @@ class StaffActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: Material(
-        color: filled ? color : Colors.white,
+        color: filled ? color : (isDark ? AppColors.surfaceMutedDark : Colors.white),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: onTap,
