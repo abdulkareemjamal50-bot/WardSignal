@@ -254,15 +254,15 @@ export const api = {
       community?: string;
       bio?: string;
     }) => {
-      const res = await apiClient.post('/auth/register', data);
+      const res = await apiClient.post('/api/auth/register/', data);
       return res.data;
     },
     login: async (data: { email: string; password: string }) => {
-      const res = await apiClient.post('/auth/login', data);
+      const res = await apiClient.post('/api/auth/login/', data);
       return res.data;
     },
     getMe: async () => {
-      const res = await apiClient.get('/auth/me');
+      const res = await apiClient.get('/api/auth/me/');
       return res.data;
     },
     updateProfile: async (data: {
@@ -272,15 +272,15 @@ export const api = {
       community?: string;
       bio?: string;
     }) => {
-      const res = await apiClient.put('/auth/profile', data);
+      const res = await apiClient.put('/api/auth/profile/', data);
       return res.data;
     },
     forgotPassword: async (email: string) => {
-      const res = await apiClient.post('/auth/forgot-password', { email });
+      const res = await apiClient.post('/api/auth/forgot-password/', { email });
       return res.data;
     },
     resetPassword: async (data: { email: string; newPassword: string }) => {
-      const res = await apiClient.post('/auth/reset-password', data);
+      const res = await apiClient.post('/api/auth/reset-password/', data);
       return res.data;
     }
   },
@@ -302,13 +302,13 @@ export const api = {
           queryParams.reporterEmail = storedUser.email;
         }
       }
-      const res = await apiClient.get('/reports', { params: queryParams });
+      const res = await apiClient.get('/api/reports/', { params: queryParams });
       const data = res.data || { items: [], total: 0 };
       const serverItems: any[] = Array.isArray(data.items) ? data.items : [];
       return { ...data, items: serverItems, total: Math.max(data.total || 0, serverItems.length) };
     },
     getById: async (id: string) => {
-      const res = await apiClient.get(`/reports/${id}`);
+      const res = await apiClient.get(`/api/reports/${id}/`);
       return res.data;
     },
     checkArea: async (params: {
@@ -318,7 +318,7 @@ export const api = {
       latitude?: number;
       longitude?: number;
     }) => {
-      const res = await apiClient.get('/reports/check-area', { params });
+      const res = await apiClient.get('/api/reports/check-area/', { params });
       return res.data;
     },
     create: async (data: {
@@ -344,11 +344,11 @@ export const api = {
         userName: data.reporterName || storedUser?.name,
         userId: storedUser?.id,
       };
-      const res = await apiClient.post('/reports', payload);
+      const res = await apiClient.post('/api/reports/', payload);
       return res.data;
     },
     getComments: async (id: string) => {
-      const res = await apiClient.get(`/reports/${id}/comments`);
+      const res = await apiClient.get(`/api/reports/${id}/comments/`);
       return res.data;
     },
     addComment: async (
@@ -362,12 +362,12 @@ export const api = {
         userEmail: storedUser?.email,
         userId: storedUser?.id,
       };
-      const res = await apiClient.post(`/reports/${id}/comments`, payload);
+      const res = await apiClient.post(`/api/reports/${id}/comments/`, payload);
       return res.data;
     },
     deleteComment: async (reportId: string, commentId: string) => {
       removeLocalCommentForReport(reportId, commentId);
-      const res = await apiClient.delete(`/reports/${reportId}/comments/${commentId}`);
+      const res = await apiClient.delete(`/api/reports/${reportId}/comments/${commentId}/`);
       return res.data;
     },
     react: async (id: string, data: { reactionType: string; guestId?: string }) => {
@@ -378,84 +378,84 @@ export const api = {
         userName: storedUser?.name,
         userId: storedUser?.id,
       };
-      const res = await apiClient.post(`/reports/${id}/react`, payload);
+      const res = await apiClient.post(`/api/reports/${id}/react/`, payload);
       return res.data;
     },
     support: async (id: string) => {
-      const res = await apiClient.post(`/reports/${id}/support`);
+      const res = await apiClient.post(`/api/reports/${id}/support/`);
       return res.data;
     },
     flag: async (id: string, reason?: string) => {
-      const res = await apiClient.post(`/reports/${id}/flag`, { reason });
+      const res = await apiClient.post(`/api/reports/${id}/flag/`, { reason });
       return res.data;
     },
     getLiveAlerts: async () => {
-      const res = await apiClient.get('/reports/live-alerts');
+      const res = await apiClient.get('/api/reports/live-alerts/');
       return res.data;
     },
     joinLive: async (
       id: string,
       data?: { viewerName?: string; viewerAvatar?: string; guestId?: string }
     ) => {
-      const res = await apiClient.post(`/reports/${id}/live-join`, data || {});
+      const res = await apiClient.post(`/api/reports/${id}/live-join/`, data || {});
       return res.data;
     },
     getLiveState: async (id: string) => {
-      const res = await apiClient.get(`/reports/${id}/live-state`);
+      const res = await apiClient.get(`/api/reports/${id}/live-state/`);
       return res.data;
     },
     pushLiveFrame: async (id: string, frameDataUrl: string) => {
-      const res = await apiClient.post(`/reports/${id}/live-frame`, { frameDataUrl });
+      const res = await apiClient.post(`/api/reports/${id}/live-frame/`, { frameDataUrl });
       return res.data;
     },
     updateLiveMedia: async (
       id: string,
       data: { videoUrl?: string; images?: string[]; title?: string; description?: string }
     ) => {
-      const res = await apiClient.patch(`/reports/${id}/live-media`, data);
+      const res = await apiClient.patch(`/api/reports/${id}/live-media/`, data);
       return res.data;
     },
     updateStatus: async (id: string, data: { status?: string; severity?: string; note?: string }) => {
-      const res = await apiClient.patch(`/reports/${id}/status`, data);
+      const res = await apiClient.patch(`/api/reports/${id}/status/`, data);
       return res.data;
     },
     verifyFix: async (id: string, data: { fixed: boolean; note?: string }) => {
-      const res = await apiClient.post(`/reports/${id}/verify-fix`, data);
+      const res = await apiClient.post(`/api/reports/${id}/verify-fix/`, data);
       return res.data;
     },
     assign: async (id: string, data: { assignedStaffId?: string; departmentId?: string }) => {
-      const res = await apiClient.patch(`/reports/${id}/assign`, data);
+      const res = await apiClient.patch(`/api/reports/${id}/assign/`, data);
       return res.data;
     },
     addInternalNote: async (id: string, content: string) => {
-      const res = await apiClient.post(`/reports/${id}/notes`, { content });
+      const res = await apiClient.post(`/api/reports/${id}/notes/`, { content });
       return res.data;
     },
     getInternalNotes: async (id: string) => {
-      const res = await apiClient.get(`/reports/${id}/notes`);
+      const res = await apiClient.get(`/api/reports/${id}/notes/`);
       return res.data;
     },
     addPublicResponse: async (id: string, content: string) => {
-      const res = await apiClient.post(`/reports/${id}/response`, { content });
+      const res = await apiClient.post(`/api/reports/${id}/response/`, { content });
       return res.data;
     },
     merge: async (id: string, targetReportId: string) => {
-      const res = await apiClient.post(`/reports/${id}/merge`, { targetReportId });
+      const res = await apiClient.post(`/api/reports/${id}/merge/`, { targetReportId });
       return res.data;
     },
     delete: async (id: string) => {
       removeReportFromLocalBackup(id);
-      const res = await apiClient.delete(`/reports/${id}`);
+      const res = await apiClient.delete(`/api/reports/${id}/`);
       return res.data;
     }
   },
   users: {
     listAll: async () => {
-      const res = await apiClient.get('/users/all');
+      const res = await apiClient.get('/api/users/all/');
       return res.data;
     },
     listStaff: async () => {
-      const res = await apiClient.get('/users/staff');
+      const res = await apiClient.get('/api/users/staff/');
       return res.data;
     },
     createStaff: async (data: {
@@ -471,7 +471,7 @@ export const api = {
       avatar?: string;
       bio?: string;
     }) => {
-      const res = await apiClient.post('/users/staff', data);
+      const res = await apiClient.post('/api/users/staff/', data);
       return res.data;
     },
     createAccount: async (data: {
@@ -487,59 +487,59 @@ export const api = {
       avatar?: string;
       bio?: string;
     }) => {
-      const res = await apiClient.post('/users/create', data);
+      const res = await apiClient.post('/api/users/create/', data);
       return res.data;
     },
     updateRole: async (id: string, role: string, departmentId?: string, position?: string) => {
-      const res = await apiClient.patch(`/users/${id}/role`, { role, departmentId, position });
+      const res = await apiClient.patch(`/api/users/${id}/role/`, { role, departmentId, position });
       return res.data;
     },
     deleteUser: async (id: string) => {
-      const res = await apiClient.delete(`/users/${id}`);
+      const res = await apiClient.delete(`/api/users/${id}/`);
       return res.data;
     }
   },
   notifications: {
     list: async () => {
-      const res = await apiClient.get('/users/notifications');
+      const res = await apiClient.get('/api/users/notifications/');
       return res.data;
     },
     markRead: async (id: string) => {
-      const res = await apiClient.post(`/users/notifications/${id}/read`);
+      const res = await apiClient.post(`/api/users/notifications/${id}/read/`);
       return res.data;
     },
     markAllRead: async () => {
-      const res = await apiClient.post('/users/notifications/read-all');
+      const res = await apiClient.post('/api/users/notifications/read-all/');
       return res.data;
     }
   },
   meta: {
     getStats: async () => {
-      const res = await apiClient.get('/meta/stats');
+      const res = await apiClient.get('/api/meta/stats/');
       return res.data;
     },
     getCategories: async () => {
-      const res = await apiClient.get('/meta/categories');
+      const res = await apiClient.get('/api/meta/categories/');
       return res.data;
     },
     createCategory: async (data: { name: string; description?: string }) => {
-      const res = await apiClient.post('/meta/categories', data);
+      const res = await apiClient.post('/api/meta/categories/', data);
       return res.data;
     },
     deleteCategory: async (id: string) => {
-      const res = await apiClient.delete(`/meta/categories/${id}`);
+      const res = await apiClient.delete(`/api/meta/categories/${id}/`);
       return res.data;
     },
     getDepartments: async () => {
-      const res = await apiClient.get('/meta/departments');
+      const res = await apiClient.get('/api/meta/departments/');
       return res.data;
     },
     createDepartment: async (data: { name: string }) => {
-      const res = await apiClient.post('/meta/departments', data);
+      const res = await apiClient.post('/api/meta/departments/', data);
       return res.data;
     },
     deleteDepartment: async (id: string) => {
-      const res = await apiClient.delete(`/meta/departments/${id}`);
+      const res = await apiClient.delete(`/api/meta/departments/${id}/`);
       return res.data;
     },
     getAuditLogs: async (params?: { limit?: number; offset?: number }) => {

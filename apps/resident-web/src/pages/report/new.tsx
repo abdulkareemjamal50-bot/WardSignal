@@ -735,7 +735,7 @@ export default function NewReportPage() {
       const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
       const repVideo = finalVideoUrl || videoUrl || '';
       const realSnapshot = posterFrame || lastRealCameraFrameRef.current;
-      const repImages = realSnapshot ? [realSnapshot] : [chosenCat.photo];
+      const repImages = realSnapshot ? [realSnapshot] : [];
       const finalTitle =
         title.trim() ||
         `Live Camera Report: ${chosenCat.label} in ${publicArea || 'Community'}`;
@@ -1107,9 +1107,6 @@ export default function NewReportPage() {
       }
 
       const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
-      if (resolvedImages.length === 0) {
-        resolvedImages = [chosenCat.photo];
-      }
 
       const finalTitle =
         title.trim() ||

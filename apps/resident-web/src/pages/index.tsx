@@ -215,13 +215,21 @@ export default function HomePage() {
     });
   };
 
-  const loadReports = async () => {
+  const loadReports = async (isRetry = false) => {
     try {
-      const repData = await api.reports.list({ limit: 50 }).catch(() => ({ items: [] }));
-      setReports(repData.items || []);
+      const repData = await api.reports.list({ limit: 50 });
+      if (Array.isArray(repData?.items)) {
+        setReports(repData.items);
+      }
+      setLoading(false);
     } catch (err) {
-      console.error('Failed to load community feed', err);
-    } finally {
+      if (!isRetry) {
+        setTimeout(() => {
+          loadReports(true);
+        }, 1500);
+        return;
+      }
+      console.error('Failed to load community feed after retry; preserving existing feed state.', err);
       setLoading(false);
     }
   };

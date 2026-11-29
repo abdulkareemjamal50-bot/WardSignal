@@ -158,16 +158,20 @@ REST_FRAMEWORK = {
 _default_cors = [
     'http://localhost:3000',
     'http://127.0.0.1:3000',
+    'http://localhost:3001',
+    'http://127.0.0.1:3001',
     'https://fix9ja-web.onrender.com',
     'https://fix9ja.onrender.com',
     'https://fix9ja-mobile.onrender.com',
 ]
 _env_cors = [
-    o.strip()
+    o.strip().rstrip('/')
     for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',')
     if o.strip()
 ]
-CORS_ALLOWED_ORIGINS = _env_cors if _env_cors else _default_cors
+# Always merge _default_cors with _env_cors so https://fix9ja-web.onrender.com is explicitly allowed
+# even if CORS_ALLOWED_ORIGINS is customized in environment variables.
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(_default_cors + _env_cors))
 CORS_ALLOW_ALL_ORIGINS = (
     os.environ.get('CORS_ALLOW_ALL_ORIGINS', '').lower() == 'true'
     if IS_PRODUCTION
@@ -178,6 +182,14 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r'^http://localhost:\d+$',
     r'^http://127\.0\.0\.1:\d+$',
     r'^https://[a-zA-Z0-9-]+\.onrender\.com$',
+]
+CORS_ALLOW_METHODS = [
+    'DELETE',
+    'GET',
+    'OPTIONS',
+    'PATCH',
+    'POST',
+    'PUT',
 ]
 CORS_ALLOW_HEADERS = [
     'accept',
