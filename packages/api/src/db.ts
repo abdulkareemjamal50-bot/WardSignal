@@ -109,9 +109,34 @@ try {
 
       ensureAccount('admin@fix9ja.org', 'Chief Operations Administrator', 'ADMIN', 'National Operations Command', 'F9J-ADM-001');
       ensureAccount('staff@fix9ja.org', 'Engr. Tunde Bakare (FERMA & State PW)', 'STAFF', 'Senior Field Inspector', 'F9J-STF-101');
-      ensureAccount('resident@fix9ja.org', 'Chidi Okafor', 'RESIDENT', '', '');
 
-      // Ensure all 6 core infrastructure categories exist AND every category has reports so filtering never returns empty
+      // Purge any legacy dummy resident accounts and dummy seeded reports
+      try {
+        const dummyTitles = [
+          'Deep crater on Wuse 2 Expressway near Aminu Kano Crescent causing severe gridlock',
+          'Blocked storm culvert causing flash flooding across Trans-Amadi Industrial corridor',
+          'Overflowing commercial refuse dump obstructing pedestrian walkway at Allen Roundabout',
+          'Burst public water pipeline gushing clean drinking water onto Bodija Market Road',
+          'Dark corridor & fallen solar streetlight pole on Sabon Gari Commercial Road',
+          'Restored and asphalted pedestrian crossing slabs on Independence Layout',
+          'Desilting needed for Ring Road flood channel before peak rainy season',
+          'Pothole cluster smoothed and resurfaced along Ahmadu Bello Way',
+          'Illegal roadside refuse heap near Tejuosho Market entrance',
+          'Severe crater on Awolowo Road near Falomo Roundabout',
+        ];
+        for (const t of dummyTitles) {
+          db.prepare('DELETE FROM "Report" WHERE title = ?').run(t);
+        }
+        db.prepare('DELETE FROM "User" WHERE email IN (?, ?, ?) OR email LIKE ? OR name = ?').run(
+          'resident@fix9ja.org',
+          'resident@wardsignal.org',
+          'guest@fix9ja.org',
+          'resident.test%',
+          'Chidi Okafor'
+        );
+      } catch {}
+
+      // Ensure all 6 core infrastructure categories exist
       const defaultCategories = [
         { name: "Potholes & Road Damage", description: "Craters, asphalt peeling, and dangerous road defects" },
         { name: "Flooding & Drainage", description: "Blocked gutters, storm drain overflows, and street flooding" },
@@ -124,170 +149,6 @@ try {
         const found = db.prepare('SELECT id FROM "Category" WHERE name = ?').get(c.name);
         if (!found) {
           db.prepare('INSERT INTO "Category" (id, name, description) VALUES (?, ?, ?)').run(crypto.randomUUID(), c.name, c.description);
-        }
-      }
-
-      const defaultReporter = (db.prepare('SELECT id FROM "User" WHERE role = ? LIMIT 1').get('RESIDENT') as any)
-        || (db.prepare('SELECT id FROM "User" LIMIT 1').get() as any);
-      const defaultStaffProfile = db.prepare('SELECT id, userId FROM "StaffProfile" LIMIT 1').get() as any;
-
-      if (defaultReporter) {
-        const seedSamples: {
-          catKeyword: string;
-          title: string;
-          description: string;
-          severity: string;
-          status: string;
-          area: string;
-          lat: number;
-          lng: number;
-          img: string;
-          isLive?: number;
-        }[] = [
-          {
-            catKeyword: 'Road',
-            title: 'Deep crater on Wuse 2 Expressway near Aminu Kano Crescent causing severe gridlock',
-            description: 'Large asphalt depression measuring 2 meters wide causing wheel damage and bottlenecks in the federal capital.',
-            severity: 'CRITICAL',
-            status: 'IN_PROGRESS',
-            area: 'Wuse 2, Abuja (FCT)',
-            lat: 9.0765,
-            lng: 7.4893,
-            img: '/images/awolowo-crater.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Drainage',
-            title: 'Blocked storm culvert causing flash flooding across Trans-Amadi Industrial corridor',
-            description: 'Heavy silt and debris have clogged the primary drainage line, submerging the access road and halting commercial freight vehicles.',
-            severity: 'CRITICAL',
-            status: 'ACKNOWLEDGED',
-            area: 'Trans-Amadi, Port Harcourt, Rivers State',
-            lat: 4.8156,
-            lng: 7.0498,
-            img: '/images/drainage.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Waste',
-            title: 'Overflowing commercial refuse dump obstructing pedestrian walkway at Allen Roundabout',
-            description: 'Uncollected sanitation waste bags and market refuse have spilled onto the service lane, requiring swift compactor evacuation.',
-            severity: 'HIGH',
-            status: 'IN_PROGRESS',
-            area: 'Allen Avenue, Ikeja, Lagos State',
-            lat: 6.6018,
-            lng: 3.3515,
-            img: '/images/waste-sanitation.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Water',
-            title: 'Burst public water pipeline gushing clean drinking water onto Bodija Market Road',
-            description: 'High-pressure distribution main ruptured near the market entrance, flooding the road shoulder and lowering water supply pressure.',
-            severity: 'HIGH',
-            status: 'SUBMITTED',
-            area: 'Bodija, Ibadan, Oyo State',
-            lat: 7.4333,
-            lng: 3.9000,
-            img: '/images/drainage.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Streetlight',
-            title: 'Dark corridor & fallen solar streetlight pole on Sabon Gari Commercial Road',
-            description: 'Solar panels and pole knocked down after heavy storm, creating dark hazardous blind spots for nighttime commuters.',
-            severity: 'HIGH',
-            status: 'ASSIGNED',
-            area: 'Kano Municipal, Kano State',
-            lat: 12.0022,
-            lng: 8.5920,
-            img: '/images/streetlight.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Public',
-            title: 'Restored and asphalted pedestrian crossing slabs on Independence Layout',
-            description: 'Culvert slab reconstructed and pedestrian pavement resurfaced with fresh reflective zebra markings by maintenance crew.',
-            severity: 'MEDIUM',
-            status: 'RESOLVED',
-            area: 'Independence Layout, Enugu, Enugu State',
-            lat: 6.4474,
-            lng: 7.5100,
-            img: '/images/fixed-road.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Drainage',
-            title: 'Desilting needed for Ring Road flood channel before peak rainy season',
-            description: 'Canal requires heavy mechanized excavator dredging to prevent recurrent overflow near the city center.',
-            severity: 'HIGH',
-            status: 'SUBMITTED',
-            area: 'Ring Road, Benin City, Edo State',
-            lat: 6.3350,
-            lng: 5.6037,
-            img: '/images/drainage.jpg',
-            isLive: 0
-          },
-          {
-            catKeyword: 'Road',
-            title: 'Pothole cluster smoothed and resurfaced along Ahmadu Bello Way',
-            description: 'State public works crew completed hot asphalt patching and leveled the surface for smooth vehicular traffic.',
-            severity: 'LOW',
-            status: 'RESOLVED',
-            area: 'Ahmadu Bello Way, Kaduna, Kaduna State',
-            lat: 10.5105,
-            lng: 7.4165,
-            img: '/images/fixed-road.jpg',
-            isLive: 0
-          }
-        ];
-
-        for (const sample of seedSamples) {
-          const catRow = db.prepare('SELECT id FROM "Category" WHERE name LIKE ? LIMIT 1').get(`%${sample.catKeyword}%`) as any;
-          if (catRow) {
-            const countRow = db.prepare('SELECT COUNT(id) as cnt FROM "Report" WHERE categoryId = ?').get(catRow.id) as any;
-            const titleExists = db.prepare('SELECT id FROM "Report" WHERE title = ?').get(sample.title) as any;
-            if ((!countRow || countRow.cnt === 0 || sample.catKeyword === 'Waste') && !titleExists) {
-              const repId = crypto.randomUUID();
-              const nowIso = new Date().toISOString();
-              db.prepare(`
-                INSERT INTO "Report" (id, title, description, severity, status, reporterId, categoryId, assignedStaffId, isLive, createdAt, updatedAt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-              `).run(
-                repId,
-                sample.title,
-                sample.description,
-                sample.severity,
-                sample.status,
-                defaultReporter.id,
-                catRow.id,
-                defaultStaffProfile?.id || null,
-                sample.isLive || 0,
-                nowIso,
-                nowIso
-              );
-              db.prepare('INSERT INTO "GeoLocation" (id, latitude, longitude, publicArea, reportId) VALUES (?, ?, ?, ?, ?)').run(
-                crypto.randomUUID(),
-                sample.lat,
-                sample.lng,
-                sample.area,
-                repId
-              );
-              db.prepare('INSERT INTO "ReportImage" (id, url, reportId) VALUES (?, ?, ?)').run(
-                crypto.randomUUID(),
-                sample.img,
-                repId
-              );
-              db.prepare('INSERT INTO "ReportStatusHistory" (id, status, changedById, reportId, timestamp, note) VALUES (?, ?, ?, ?, ?, ?)').run(
-                crypto.randomUUID(),
-                sample.status,
-                defaultReporter.id,
-                repId,
-                nowIso,
-                'Verified community report on Fix9ja'
-              );
-            }
-          }
         }
       }
     } catch (e) {

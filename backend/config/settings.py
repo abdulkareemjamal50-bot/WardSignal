@@ -123,8 +123,8 @@ else:
 AUTH_USER_MODEL = 'core.User'
 
 PASSWORD_HASHERS = [
-    'core.hashers.NodeScryptPasswordHasher',
     'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'core.hashers.NodeScryptPasswordHasher',
     'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
     'django.contrib.auth.hashers.Argon2PasswordHasher',
     'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',

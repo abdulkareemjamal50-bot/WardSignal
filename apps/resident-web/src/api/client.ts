@@ -7,8 +7,14 @@ const isLocalhost =
     window.location.hostname === '127.0.0.1' ||
     window.location.hostname === '0.0.0.0');
 
+const rawEnvApiUrl = (process.env.NEXT_PUBLIC_API_URL || '').trim();
+const resolvedEnvApiUrl =
+  rawEnvApiUrl === 'https://fix9ja.onrender.com' || rawEnvApiUrl === 'https://fix9ja.onrender.com/'
+    ? 'https://fix9ja-mobile.onrender.com'
+    : rawEnvApiUrl;
+
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
+  resolvedEnvApiUrl ||
   (isBrowser && !isLocalhost
     ? 'https://fix9ja-mobile.onrender.com'
     : 'http://localhost:8000');

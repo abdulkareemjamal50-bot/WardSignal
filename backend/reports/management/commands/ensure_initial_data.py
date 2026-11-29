@@ -128,19 +128,18 @@ class Command(BaseCommand):
                 if u_info and u_info.get('email'):
                     real_user = User.objects.filter(email__iexact=u_info['email']).first()
                     if not real_user:
-                        real_user = User(
+                        real_user = User.objects.create_user(
                             id=uuid.UUID(u_info['id']),
                             email=u_info['email'].lower().strip(),
+                            password='password123',
                             name=u_info.get('name') or 'Abdulkareem Jamal',
                             role=u_info.get('role') or 'RESIDENT',
                             phone=u_info.get('phone'),
                             community=u_info.get('community') or 'Command Road, Lagos State',
                             bio=u_info.get('bio'),
                             avatar=u_info.get('avatar'),
-                            password=u_info.get('password'),
                             is_active=True,
                         )
-                        real_user.save()
                     else:
                         updated_fields = []
                         if not real_user.name or real_user.name in ('Resident', 'Chidi Okafor'):
