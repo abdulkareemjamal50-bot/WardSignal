@@ -410,7 +410,7 @@ export const api = {
     },
     updateLiveMedia: async (
       id: string,
-      data: { videoUrl?: string; images?: string[]; title?: string; description?: string }
+      data: { videoUrl?: string; images?: string[]; title?: string; description?: string; isLive?: boolean }
     ) => {
       const res = await apiClient.patch(`/api/reports/${id}/live-media/`, data);
       return res.data;

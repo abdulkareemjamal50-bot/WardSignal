@@ -140,7 +140,17 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images):
                 if not os.path.exists(final_filepath) and os.path.exists(raw_filepath):
                     os.replace(raw_filepath, final_filepath)
 
-            if os.path.exists(final_filepath):
+            if os.path.exists(final_filepath) and os.path.getsize(final_filepath) > 0:
+                try:
+                    with open(final_filepath, 'rb') as vf:
+                        mp4_bytes = vf.read()
+                    # Store universal H.264 MP4 data URI directly in PostgreSQL so saved live videos
+                    # always play reliably across Web & Mobile even after Render container restarts
+                    if len(mp4_bytes) <= 45 * 1024 * 1024:
+                        b64_mp4 = base64.b64encode(mp4_bytes).decode('ascii')
+                        return f"data:video/mp4;base64,{b64_mp4}", images_out
+                except Exception as enc_err:
+                    print(f"Video base64 persistence fallback: {enc_err}")
                 return f"/media/videos/{final_filename}", images_out
         except Exception as e:
             print(f"Error decoding uploaded video: {e}")
@@ -570,23 +580,48 @@ class ReportListCreateView(APIView):
             {'title': report.title, 'categoryId': str(category.id), 'isLive': is_live}
         )
 
-        # Notify all staff of new incoming report
-        staff_recipients = User.objects.filter(role__in=['STAFF', 'SUPERVISOR', 'MODERATOR'])
-        notify_users(
-            staff_recipients,
-            'NEW_REPORT',
-            f"New Civic Report: {report.title}",
-            f"A new report was submitted in {public_area or 'Nigeria'}. Reference #{str(report.id)[:8]}.",
-            report=report,
-            actor=request.user
-        )
+        # Notify all staff and administrators of new incoming report or live stream
+        broadcaster_name = _resolve_real_user_name(request.user)
+        area_label = public_area.strip() if public_area and isinstance(public_area, str) and public_area.strip() else 'Nigeria Community'
+        staff_recipients = User.objects.filter(
+            role__in=['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
+        ).exclude(id=request.user.id)
+
+        if is_live:
+            notify_users(
+                staff_recipients,
+                'NEW_REPORT',
+                f"LIVE BROADCAST: {broadcaster_name} is live in {area_label}",
+                f"{broadcaster_name} started a live incident broadcast: '{report.title}'. Tap to watch live and dispatch response.",
+                report=report,
+                actor=request.user
+            )
+            # Also notify all other registered residents so their Mobile App and Web App pop up the live broadcast alert
+            resident_recipients = User.objects.filter(role='RESIDENT').exclude(id=request.user.id)
+            notify_users(
+                resident_recipients,
+                'NEW_REPORT',
+                f"{broadcaster_name} is LIVE in {area_label}",
+                f"Watch '{report.title}' live now on Fix9ja or view the saved replay on the community feed.",
+                report=report,
+                actor=request.user
+            )
+        else:
+            notify_users(
+                staff_recipients,
+                'NEW_REPORT',
+                f"New Civic Report: {report.title}",
+                f"{broadcaster_name} submitted a report in {area_label}. Reference #{str(report.id)[:8]}.",
+                report=report,
+                actor=request.user
+            )
 
         # Notify reporter of confirmation
         notify_users(
             [request.user],
             'NEW_REPORT',
-            "Report Submitted to Fix9ja",
-            f"Your report '{report.title}' has been registered in the municipal triage queue. Reference #{str(report.id)[:8]}.",
+            "Live Broadcast Started on Fix9ja" if is_live else "Report Submitted to Fix9ja",
+            f"Your {'live broadcast' if is_live else 'report'} '{report.title}' is now active on the Fix9ja community feed. Reference #{str(report.id)[:8]}.",
             report=report
         )
 
@@ -801,7 +836,7 @@ class LiveMediaPatchView(APIView):
     permission_classes = [IsAuthenticatedCustom]
 
     def patch(self, request, id):
-        report = Report.objects.filter(id=id).first()
+        report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -809,23 +844,28 @@ class LiveMediaPatchView(APIView):
         images = request.data.get('images')
         title = request.data.get('title')
         description = request.data.get('description')
+        is_live_param = request.data.get('isLive')
 
         saved_video_url, final_images = persist_video_and_extract_poster(str(report.id), video_url, images)
         if saved_video_url is not None:
             report.video_url = saved_video_url
-        if title:
+        if title and isinstance(title, str) and title.strip():
             report.title = title.strip()
-        if description:
+        if description and isinstance(description, str) and description.strip():
             report.description = description.strip()
+        if is_live_param is not None:
+            report.is_live = bool(is_live_param)
+            if not report.is_live:
+                LIVE_ROOM_FRAMES.pop(str(report.id), None)
         report.save()
 
         if isinstance(final_images, list):
             for img_url in final_images:
-                if img_url and not ReportImage.objects.filter(report=report, url=img_url).exists():
+                if img_url and isinstance(img_url, str) and not ReportImage.objects.filter(report=report, url=img_url).exists():
                     ReportImage.objects.create(report=report, url=img_url)
 
         return Response({
-            'message': 'Live broadcast media updated',
+            'message': 'Live broadcast media updated and saved',
             'report': serialize_report(report, is_detail=True, request=request)
         })
 

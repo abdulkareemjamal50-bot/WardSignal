@@ -286,6 +286,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       title: latest.title,
       message: latest.message,
     );
+    ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
   }
 });
     final reports = feedState.filteredReports;

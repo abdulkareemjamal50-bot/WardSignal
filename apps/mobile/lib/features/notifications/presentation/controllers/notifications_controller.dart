@@ -53,7 +53,7 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
 
   NotificationsNotifier(this._repository, this._ref) : super(const NotificationsState()) {
     loadNotifications();
-    _pollTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+    _pollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       loadNotifications(silent: true);
     });
   }

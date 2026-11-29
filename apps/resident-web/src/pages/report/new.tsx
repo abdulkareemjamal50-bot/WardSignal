@@ -201,6 +201,8 @@ export default function NewReportPage() {
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<BlobPart[]>([]);
   const liveTimerRef = useRef<any>(null);
+  const liveSyncRef = useRef<any>(null);
+  const liveReportIdRef = useRef<string | null>(null);
   const lastRealCameraFrameRef = useRef<string | null>(null);
 
   // Callback ref guarantees the <video> element immediately receives and plays the real hardware camera MediaStream
@@ -258,28 +260,24 @@ export default function NewReportPage() {
     }
   }, [isStreamingCamera]);
 
-  // Detect mobile phone viewport via CSS media query (Go Live camera is phone-only)
+  // Detect mobile phone viewport via CSS media query (Go Live works on both mobile & desktop)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 767px)');
     const sync = () => {
       setIsPhoneViewport(mq.matches);
-      if (!mq.matches && mediaTab === 'live') {
-        setMediaTab('photo');
-        setIsLiveReport(false);
-      }
     };
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
-  }, [mediaTab]);
+  }, []);
 
-  // Automatically open the Real Camera Preview when entering the "Go Live" tab on phone
+  // Automatically open the Real Camera Preview when entering the "Go Live" tab
   useEffect(() => {
-    if (mediaTab === 'live' && isPhoneViewport && user && !isStreamingCamera && !videoUrl) {
+    if (mediaTab === 'live' && user && !isStreamingCamera && !videoUrl) {
       openRealCameraPreview();
     }
-  }, [mediaTab, isPhoneViewport, user]);
+  }, [mediaTab, user]);
 
   // Watch browser camera permission changes so the moment the user clicks "Allow" in Chrome's address bar,
   // the real camera connects automatically without needing a page refresh!
@@ -308,6 +306,7 @@ export default function NewReportPage() {
         cameraStreamRef.current.getTracks().forEach((t) => t.stop());
       }
       if (liveTimerRef.current) clearInterval(liveTimerRef.current);
+      if (liveSyncRef.current) clearInterval(liveSyncRef.current);
       if (voiceTimerRef.current) clearInterval(voiceTimerRef.current);
     };
   }, []);
@@ -485,6 +484,64 @@ export default function NewReportPage() {
     return videoStream;
   };
 
+  const startLiveBroadcastSession = async (initialPoster?: string | null) => {
+    if (liveReportIdRef.current) return;
+    try {
+      const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
+      const finalTitle =
+        title.trim() ||
+        `Live Camera Report: ${chosenCat.label} in ${publicArea || 'Community'}`;
+      const finalDescription =
+        description.trim() ||
+        `Live incident broadcast for ${chosenCat.label} in ${publicArea || 'our community'}.`;
+      const res = await api.reports.create({
+        title: finalTitle,
+        description: finalDescription,
+        severity: severity || 'CRITICAL',
+        categoryId: resolveBackendCategoryId(),
+        publicArea: publicArea.trim() || user?.community || 'Nigeria Community',
+        latitude: latitude ? parseFloat(latitude) : 9.0765,
+        longitude: longitude ? parseFloat(longitude) : 7.3986,
+        images: initialPoster ? [initialPoster] : [],
+        isLive: true,
+        reporterName: user?.name || undefined
+      });
+      const createdId = res?.report?.id || res?.reportId;
+      if (createdId) {
+        liveReportIdRef.current = createdId;
+        if (initialPoster) {
+          api.reports.pushLiveFrame(createdId, initialPoster).catch(() => {});
+        }
+        if (liveSyncRef.current) clearInterval(liveSyncRef.current);
+        liveSyncRef.current = setInterval(() => {
+          const activeId = liveReportIdRef.current;
+          if (!activeId) return;
+          const frame = captureVideoPosterFrame() || lastRealCameraFrameRef.current;
+          if (frame && frame.startsWith('data:image/')) {
+            api.reports.pushLiveFrame(activeId, frame).catch(() => {});
+          }
+          api.reports
+            .getLiveState(activeId)
+            .then((st) => {
+              if (typeof st?.viewersCount === 'number') {
+                setLiveViewerCount(st.viewersCount);
+              }
+              if (Array.isArray(st?.comments) && st.comments.length > 0) {
+                setLiveComments(
+                  st.comments.slice(-8).map((c: any) => ({
+                    id: c.id || Date.now(),
+                    author: c.userName || 'Resident',
+                    text: c.content
+                  }))
+                );
+              }
+            })
+            .catch(() => {});
+        }, 2500);
+      }
+    } catch {}
+  };
+
   /**
    * Starts recording/broadcasting the active real camera stream (when user taps "Go Live")
    */
@@ -526,6 +583,15 @@ export default function NewReportPage() {
     setIsRecordingLiveVideo(true);
     setLiveSeconds(0);
     setLiveViewerCount(0);
+
+    const initialFrame = captureVideoPosterFrame();
+    if (initialFrame) {
+      lastRealCameraFrameRef.current = initialFrame;
+      setImages([initialFrame]);
+    }
+    if (liveMode) {
+      startLiveBroadcastSession(initialFrame);
+    }
 
     if (liveTimerRef.current) clearInterval(liveTimerRef.current);
     liveTimerRef.current = setInterval(() => {
@@ -581,17 +647,26 @@ export default function NewReportPage() {
 
   const handleSendLiveOverlayComment = () => {
     if (!liveCommentDraft.trim()) return;
+    const text = liveCommentDraft.trim();
     setLiveComments((prev) => [
       ...prev.slice(-6),
       {
         id: Date.now(),
         author: user?.name || 'You (Broadcaster)',
         role: 'HOST',
-        text: liveCommentDraft.trim()
+        text
       }
     ]);
     setLiveCommentDraft('');
     triggerFloatingHeart();
+    if (liveReportIdRef.current) {
+      api.reports
+        .addComment(liveReportIdRef.current, {
+          content: text,
+          userName: user?.name || undefined
+        })
+        .catch(() => {});
+    }
   };
 
   const startSimulatedLiveBroadcast = () => {
@@ -606,6 +681,7 @@ export default function NewReportPage() {
     const poster = activeCat.photo;
     setImages([poster]);
     lastRealCameraFrameRef.current = poster;
+    startLiveBroadcastSession(poster);
 
     const canvas = document.createElement('canvas');
     canvas.width = 960;
@@ -730,6 +806,10 @@ export default function NewReportPage() {
   const handleEndLiveAndPublishPost = async () => {
     setError('');
     setSubmitting(true);
+    if (liveSyncRef.current) {
+      clearInterval(liveSyncRef.current);
+      liveSyncRef.current = null;
+    }
     try {
       const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
       const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
@@ -743,30 +823,42 @@ export default function NewReportPage() {
         description.trim() ||
         `Recorded live incident video for ${chosenCat.label} in ${publicArea || 'our community'}. Real-time verified civic report saved to Community Feed.`;
 
-      const res = await api.reports.create({
-        title: finalTitle,
-        description: finalDescription,
-        severity: severity || 'CRITICAL',
-        categoryId: resolveBackendCategoryId(),
-        publicArea: publicArea.trim() || user?.community || 'Nigeria Community',
-        latitude: latitude ? parseFloat(latitude) : 9.0765,
-        longitude: longitude ? parseFloat(longitude) : 7.3986,
-        images: repImages,
-        videoUrl: repVideo || undefined,
-        isLive: true,
-        reporterName: user?.name || undefined
-      });
-      if (res.report?.id && liveComments.length > 0) {
-        for (const lc of liveComments) {
-          try {
-            await api.reports.addComment(res.report.id, {
-              content: lc.text,
-              userName: lc.author
-            });
-          } catch {}
+      if (liveReportIdRef.current) {
+        const res = await api.reports.updateLiveMedia(liveReportIdRef.current, {
+          videoUrl: repVideo || undefined,
+          images: repImages,
+          title: finalTitle,
+          description: finalDescription,
+          isLive: false
+        });
+        liveReportIdRef.current = null;
+        setCreatedReport(res.report);
+      } else {
+        const res = await api.reports.create({
+          title: finalTitle,
+          description: finalDescription,
+          severity: severity || 'CRITICAL',
+          categoryId: resolveBackendCategoryId(),
+          publicArea: publicArea.trim() || user?.community || 'Nigeria Community',
+          latitude: latitude ? parseFloat(latitude) : 9.0765,
+          longitude: longitude ? parseFloat(longitude) : 7.3986,
+          images: repImages,
+          videoUrl: repVideo || undefined,
+          isLive: false,
+          reporterName: user?.name || undefined
+        });
+        if (res.report?.id && liveComments.length > 0) {
+          for (const lc of liveComments) {
+            try {
+              await api.reports.addComment(res.report.id, {
+                content: lc.text,
+                userName: lc.author
+              });
+            } catch {}
+          }
         }
+        setCreatedReport(res.report);
       }
-      setCreatedReport(res.report);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Could not save live video post. Please try again.');
     } finally {
@@ -1458,7 +1550,7 @@ export default function NewReportPage() {
                   <span>Native Voice</span>
                 </button>
 
-                {isPhoneViewport && user && (
+                {user && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1661,7 +1753,7 @@ export default function NewReportPage() {
               )}
 
               {/* TAB D: INSTAGRAM / FACEBOOK STYLE REAL CAMERA LIVE STREAM */}
-              {mediaTab === 'live' && isPhoneViewport && Boolean(user) && (
+              {mediaTab === 'live' && Boolean(user) && (
                 <div className="rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 shadow-2xl text-white">
                   {/* Top Instagram/Facebook Live Overlay Bar */}
                   <div className="px-4 py-3 bg-gradient-to-b from-black/90 to-black/40 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">

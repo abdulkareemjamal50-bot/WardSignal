@@ -51,6 +51,26 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
   const [stories, setStories] = useState<StoryItem[]>([]);
   const [activeGroupIndex, setActiveGroupIndex] = useState<number | null>(null);
   const [isCreatingStory, setIsCreatingStory] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Automatically purge stories that reach 24 hours without needing a page refresh
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      setStories((prev) => {
+        const stillFresh = prev.filter((item) => current - parseStoryTimestamp(item.createdAt) < TWENTY_FOUR_HOURS_MS);
+        if (stillFresh.length !== prev.length) {
+          try {
+            localStorage.setItem('fix9ja_stories', JSON.stringify(stillFresh));
+          } catch {}
+          return stillFresh;
+        }
+        return prev;
+      });
+    }, 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Sync external viewer trigger (e.g. when user clicks on a post profile avatar)
   useEffect(() => {
@@ -116,13 +136,20 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
     const fresh = stories.filter((s) => {
       if (!s || !s.id || s.id.startsWith('story-civic-')) return false;
       const ts = parseStoryTimestamp(s.createdAt);
-      return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
+      return nowMs - ts < TWENTY_FOUR_HOURS_MS;
     });
 
     const reportBackedStories: StoryItem[] = (reports || [])
       .filter((r: any) => {
         const rName = (r?.reporterName || '').trim();
-        return r && r.id && rName && !['Chidi Okafor', 'Community Resident', 'Community Guest'].includes(rName);
+        const ts = parseStoryTimestamp(r?.createdAt);
+        return (
+          r &&
+          r.id &&
+          rName &&
+          !['Chidi Okafor', 'Community Resident', 'Community Guest'].includes(rName) &&
+          nowMs - ts < TWENTY_FOUR_HOURS_MS
+        );
       })
       .slice(0, 12)
       .map((r: any) => {
@@ -194,7 +221,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
     return Array.from(groupMap.values()).sort(
       (a, b) => b.latestTimestamp - a.latestTimestamp
     );
-  }, [stories, reports]);
+  }, [stories, reports, nowMs]);
 
   // Inform parent of stories & userGroups for matching with feed post avatars
   useEffect(() => {

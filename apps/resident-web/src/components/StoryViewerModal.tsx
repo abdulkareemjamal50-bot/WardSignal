@@ -41,7 +41,7 @@ export function formatStoryTime(timestamp: number): string {
   if (diffMins < 60) return `${diffMins}m ago`;
   const diffHours = Math.floor(diffMins / 60);
   if (diffHours < 24) return `${diffHours}h ago`;
-  return 'Expired';
+  return '24h';
 }
 
 export function getStoryBackground(bgGradient?: string): string {

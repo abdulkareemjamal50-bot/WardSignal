@@ -168,6 +168,31 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [bookmarked, setBookmarked] = useState<boolean>(false);
   const [heartBurst, setHeartBurst] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedIds: string[] = JSON.parse(localStorage.getItem('fix9ja_saved_posts_v1') || '[]');
+      setBookmarked(Array.isArray(savedIds) && savedIds.includes(report.id));
+    } catch {}
+  }, [report.id]);
+
+  const handleToggleBookmark = () => {
+    setBookmarked((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        try {
+          const savedIds: string[] = JSON.parse(localStorage.getItem('fix9ja_saved_posts_v1') || '[]');
+          const list = Array.isArray(savedIds) ? savedIds : [];
+          const updated = next
+            ? Array.from(new Set([report.id, ...list]))
+            : list.filter((id) => id !== report.id);
+          localStorage.setItem('fix9ja_saved_posts_v1', JSON.stringify(updated));
+        } catch {}
+      }
+      return next;
+    });
+  };
+
   // Comments State (Instagram / Facebook style)
   const [comments, setComments] = useState<any[]>(report.comments || []);
   const [commentsCount, setCommentsCount] = useState<number>(
@@ -615,8 +640,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             controls
             playsInline
             preload="metadata"
-            onClick={() => setShowLiveRoom(true)}
-            className="w-full max-h-[500px] object-contain mx-auto cursor-pointer"
+            className="w-full max-h-[500px] object-contain mx-auto bg-black"
           />
           <div className="absolute top-3.5 left-3.5 right-3.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
             <div className="flex items-center space-x-2">
@@ -628,10 +652,10 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               ) : (
                 <div className="px-3 py-1 rounded-full bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold flex items-center space-x-1.5">
                   <Icon name="video" className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Video Report</span>
+                  <span>Saved Replay</span>
                 </div>
               )}
-              <div className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-xs text-white/95 text-[11px] font-semibold">
+              <div className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-xs text-white/95 text-[11px] font-semibold hidden sm:block">
                 {formatFacebookLiveMeta(report.createdAt, report.updatedAt, Boolean(report.isLive))}
               </div>
             </div>
@@ -640,11 +664,35 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               type="button"
               onClick={() => setShowLiveRoom(true)}
               className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-[11px] font-extrabold shadow-md flex items-center space-x-1.5 transition-transform hover:scale-105 cursor-pointer"
-              title="Pop up in Mobile App / Fullscreen Live Viewer"
+              title="Open Fullscreen Live Theater"
             >
-              <Icon name="phone" className="w-3.5 h-3.5 text-white" />
-              <span>Pop Up Mobile Live View</span>
+              <Icon name="video" className="w-3.5 h-3.5 text-white" />
+              <span>{Boolean(report.isLive) ? 'Watch Live Theater' : 'Fullscreen Replay'}</span>
             </button>
+          </div>
+        </div>
+      ) : Boolean(report.isLive) ? (
+        <div
+          onClick={() => setShowLiveRoom(true)}
+          className="relative bg-slate-950 w-full min-h-[260px] flex flex-col items-center justify-center p-6 text-center text-white cursor-pointer group overflow-hidden"
+        >
+          {imageUrls[0] && (
+            <img
+              src={imageUrls[0]}
+              alt={report.title}
+              className="absolute inset-0 w-full h-full object-cover opacity-55 group-hover:scale-105 transition-transform duration-500"
+            />
+          )}
+          <div className="relative z-10 flex flex-col items-center space-y-3">
+            <span className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-red-600 text-white text-xs font-black uppercase tracking-wider shadow-lg">
+              <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+              <span>LIVE NOW</span>
+            </span>
+            <p className="text-sm font-bold text-white max-w-md drop-shadow">{report.title}</p>
+            <span className="px-5 py-2.5 rounded-full bg-white text-red-600 font-extrabold text-xs shadow-xl inline-flex items-center space-x-2 group-hover:scale-105 transition-transform">
+              <Icon name="radio" className="w-4 h-4" />
+              <span>Tap to Watch Live Broadcast</span>
+            </span>
           </div>
         </div>
       ) : (
@@ -891,65 +939,73 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               </button>
 
               {showShareMenu && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2.5 w-64 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl p-2 z-30 space-y-1 animate-emoji-tray">
-                  <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 pb-1.5">
-                    <span>Share Incident Report</span>
+                <div
+                  className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+                  onClick={() => setShowShareMenu(false)}
+                >
+                  <div
+                    className="w-full sm:max-w-sm bg-white border border-slate-200/90 rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 pb-6 sm:pb-4 space-y-1.5 animate-emoji-tray"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="px-2 py-2 text-xs font-extrabold text-slate-500 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 pb-2.5 mb-1">
+                      <span>Share Incident Report</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowShareMenu(false)}
+                        className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 rounded-full hover:bg-slate-100"
+                      >
+                        <Icon name="x" className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(shareText + ' ' + shareUrl)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowShareMenu(false)}
+                      className="flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl hover:bg-emerald-50 text-sm font-semibold text-slate-800 transition-colors"
+                    >
+                      <Icon name="phone" className="w-4 h-4 text-[#008751]" />
+                      <span>WhatsApp</span>
+                    </a>
+                    <a
+                      href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowShareMenu(false)}
+                      className="flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl hover:bg-slate-100 text-sm font-semibold text-slate-800 transition-colors"
+                    >
+                      <Icon name="share" className="w-4 h-4 text-slate-800" />
+                      <span>Post on X (Twitter)</span>
+                    </a>
+                    <a
+                      href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowShareMenu(false)}
+                      className="flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl hover:bg-blue-50 text-sm font-semibold text-slate-800 transition-colors"
+                    >
+                      <Icon name="globe" className="w-4 h-4 text-blue-600" />
+                      <span>Facebook</span>
+                    </a>
+                    <a
+                      href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowShareMenu(false)}
+                      className="flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl hover:bg-sky-50 text-sm font-semibold text-slate-800 transition-colors"
+                    >
+                      <Icon name="send" className="w-4 h-4 text-sky-600" />
+                      <span>Telegram</span>
+                    </a>
                     <button
                       type="button"
-                      onClick={() => setShowShareMenu(false)}
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
+                      onClick={handleCopyLink}
+                      className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl hover:bg-slate-100 text-sm font-semibold text-slate-800 text-left transition-colors cursor-pointer"
                     >
-                      <Icon name="x" className="w-3.5 h-3.5" />
+                      <Icon name={copiedLink ? 'check' : 'link'} className={`w-4 h-4 ${copiedLink ? 'text-[#008751]' : 'text-slate-600'}`} />
+                      <span>{copiedLink ? 'Link Copied!' : 'Copy Direct Link'}</span>
                     </button>
                   </div>
-                  <a
-                    href={`https://wa.me/?text=${encodeURIComponent(shareText + ' ' + shareUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs font-semibold text-slate-800 transition-colors"
-                  >
-                    <Icon name="phone" className="w-4 h-4 text-[#008751]" />
-                    <span>WhatsApp</span>
-                  </a>
-                  <a
-                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors"
-                  >
-                    <Icon name="share" className="w-4 h-4 text-slate-800" />
-                    <span>Post on X (Twitter)</span>
-                  </a>
-                  <a
-                    href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-blue-50 text-xs font-semibold text-slate-800 transition-colors"
-                  >
-                    <Icon name="globe" className="w-4 h-4 text-blue-600" />
-                    <span>Facebook</span>
-                  </a>
-                  <a
-                    href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShowShareMenu(false)}
-                    className="flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-sky-50 text-xs font-semibold text-slate-800 transition-colors"
-                  >
-                    <Icon name="send" className="w-4 h-4 text-sky-600" />
-                    <span>Telegram</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 text-xs font-semibold text-slate-800 text-left transition-colors cursor-pointer"
-                  >
-                    <Icon name={copiedLink ? 'check' : 'link'} className={`w-4 h-4 ${copiedLink ? 'text-[#008751]' : 'text-slate-600'}`} />
-                    <span>{copiedLink ? 'Link Copied!' : 'Copy Direct Link'}</span>
-                  </button>
                 </div>
               )}
             </div>
@@ -958,11 +1014,12 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
           {/* Bookmark Icon */}
           <button
             type="button"
-            onClick={() => setBookmarked((b) => !b)}
+            onClick={handleToggleBookmark}
             className={`p-2 rounded-full transition-colors cursor-pointer ${
               bookmarked ? 'text-[#008751] bg-emerald-50' : 'text-slate-400 hover:text-slate-900 hover:bg-slate-100/70'
             }`}
-            aria-label="Save post"
+            aria-label={bookmarked ? 'Remove saved post' : 'Save post'}
+            title={bookmarked ? 'Saved' : 'Save post'}
           >
             <Icon
               name="bookmark"
@@ -1278,7 +1335,15 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
       {/* Instagram Live Modal Overlay */}
       {showLiveRoom && (
-        <InstagramLiveModal report={report} onClose={() => setShowLiveRoom(false)} />
+        <InstagramLiveModal
+          report={report}
+          onClose={() => setShowLiveRoom(false)}
+          onDelete={(deletedId) => {
+            setShowLiveRoom(false);
+            setIsDeleted(true);
+            if (onDelete) onDelete(deletedId);
+          }}
+        />
       )}
     </article>
   );

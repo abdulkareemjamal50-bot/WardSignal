@@ -9,6 +9,8 @@ import '../../../../core/widgets/category_pill.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
 import '../../../../core/widgets/staff_composer_sheet.dart';
+import '../../../feed/presentation/screens/feed_screen.dart';
+import '../../../notifications/presentation/controllers/notifications_controller.dart';
 import '../../../reports/data/models/report_model.dart';
 import '../controllers/staff_controller.dart';
 
@@ -152,6 +154,20 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
   Widget build(BuildContext context) {
     final queueState = ref.watch(staffQueueProvider);
     final queueNotifier = ref.read(staffQueueProvider.notifier);
+
+    ref.listen<NotificationsState>(notificationsProvider, (prev, next) {
+      if (prev != null &&
+          next.unreadCount > prev.unreadCount &&
+          next.notifications.isNotEmpty) {
+        final latest = next.notifications.first;
+        showPhoneTopNotificationBanner(
+          context,
+          title: latest.title,
+          message: latest.message,
+        );
+        queueNotifier.loadQueue(forceRefresh: true);
+      }
+    });
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,

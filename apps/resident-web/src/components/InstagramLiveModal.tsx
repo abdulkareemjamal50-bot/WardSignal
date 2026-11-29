@@ -37,19 +37,18 @@ function formatClock(dateStr?: string) {
 export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, onClose, onDelete }) => {
   const { user } = useAuth();
   const [liveState, setLiveState] = useState<any | null>(null);
-  const [viewersCount, setViewersCount] = useState<number>(0);
-  const [viewers, setViewers] = useState<any[]>([]);
+  const [viewersCount, setViewersCount] = useState<number>(1);
   const [comments, setComments] = useState<any[]>(report.comments || []);
   const [commentInput, setCommentInput] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
   const [floatingHearts, setFloatingHearts] = useState<{ id: number; right: number; emoji: string }[]>([]);
-  const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount || 0);
+  const [reactionsCount, setReactionsCount] = useState<number>(report.reactionsCount || report.supportCount || 0);
   const [muted, setMuted] = useState<boolean>(false);
+  const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(true);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
-  const [viewMode, setViewMode] = useState<'phone' | 'fullscreen'>('phone');
 
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
-  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoPlayerRef = useRef<HTMLVideoElement | null>(null);
 
   const spawnFloatingHeart = (emoji = 'LOVE') => {
     const id = Date.now() + Math.random();
@@ -67,7 +66,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
         ? localStorage.getItem('wardsignal_guest_id') || 'guest-' + Math.random().toString(36).slice(2, 8)
         : 'guest';
 
-    const viewerName = user?.name || 'Community Resident';
+    const viewerName = user?.name || (user?.email ? user.email.split('@')[0] : 'Resident');
 
     api.reports
       .joinLive(report.id, {
@@ -78,8 +77,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
       .then((state) => {
         if (!active || !state) return;
         setLiveState(state);
-        if (typeof state.viewersCount === 'number') setViewersCount(state.viewersCount);
-        if (Array.isArray(state.viewers)) setViewers(state.viewers);
+        if (typeof state.viewersCount === 'number') setViewersCount(Math.max(1, state.viewersCount));
         if (Array.isArray(state.comments)) setComments(state.comments);
         if (typeof state.reactionsCount === 'number') setReactionsCount(state.reactionsCount);
       })
@@ -91,14 +89,15 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
         .then((state) => {
           if (!active || !state) return;
           setLiveState(state);
-          if (typeof state.viewersCount === 'number') setViewersCount(state.viewersCount);
-          if (Array.isArray(state.viewers)) setViewers(state.viewers);
+          if (typeof state.viewersCount === 'number') setViewersCount(Math.max(1, state.viewersCount));
           if (Array.isArray(state.comments)) setComments(state.comments);
           if (typeof state.reactionsCount === 'number') {
-            if (state.reactionsCount > reactionsCount) {
-              spawnFloatingHeart('LOVE');
-            }
-            setReactionsCount(state.reactionsCount);
+            setReactionsCount((prev) => {
+              if (state.reactionsCount > prev) {
+                spawnFloatingHeart('LOVE');
+              }
+              return state.reactionsCount;
+            });
           }
         })
         .catch(() => {});
@@ -119,67 +118,57 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [comments.length]);
 
-  const rawVideoUrl = report.videoUrl || liveState?.report?.videoUrl || '';
+  const rawVideoUrl = liveState?.report?.videoUrl || report.videoUrl || '';
   const resolvedVideoUrl =
     typeof rawVideoUrl === 'string' && rawVideoUrl.startsWith('/media/')
       ? `${API_BASE_URL}${rawVideoUrl}`
       : rawVideoUrl;
 
   const rawCover =
+    liveState?.report?.coverImage ||
     report.coverImage ||
     (Array.isArray(report.imageUrls) && report.imageUrls[0]) ||
-    '/images/awolowo-crater.jpg';
+    undefined;
   const resolvedCover =
     typeof rawCover === 'string' && rawCover.startsWith('/media/')
       ? `${API_BASE_URL}${rawCover}`
       : rawCover;
 
+  const isCurrentlyLive = Boolean(
+    liveState?.isLive !== undefined ? liveState.isLive : report.isLive
+  ) && Boolean(liveState?.liveFrame || !resolvedVideoUrl);
+
   useEffect(() => {
-    if (resolvedVideoUrl || liveState?.liveFrame) return;
-    const canvas = liveCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const vid = videoPlayerRef.current;
+    if (vid && resolvedVideoUrl) {
+      vid.muted = muted;
+      vid.play().then(() => setIsPlayingVideo(true)).catch(() => {
+        // Browsers sometimes require muted autoplay first
+        vid.muted = true;
+        setMuted(true);
+        vid.play().then(() => setIsPlayingVideo(true)).catch(() => setIsPlayingVideo(false));
+      });
+    }
+  }, [resolvedVideoUrl]);
 
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = resolvedCover;
+  const handleTogglePlayPause = () => {
+    const vid = videoPlayerRef.current;
+    if (!vid) return;
+    if (vid.paused) {
+      vid.play().then(() => setIsPlayingVideo(true)).catch(() => {});
+    } else {
+      vid.pause();
+      setIsPlayingVideo(false);
+    }
+  };
 
-    let animFrame: number;
-    const start = performance.now();
-
-    const draw = (now: number) => {
-      const t = (now - start) / 1000;
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.save();
-      ctx.fillStyle = '#090D16';
-      ctx.fillRect(0, 0, w, h);
-
-      if (img.complete && img.naturalWidth > 0) {
-        const scale = 1.08 + Math.sin(t * 0.7) * 0.025;
-        const offsetX = Math.sin(t * 1.1) * 14;
-        const offsetY = Math.cos(t * 0.85) * 9;
-        const drawW = w * scale;
-        const drawH = h * scale;
-        ctx.drawImage(img, (w - drawW) / 2 + offsetX, (h - drawH) / 2 + offsetY, drawW, drawH);
-      }
-
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, 'rgba(0,0,0,0.45)');
-      grad.addColorStop(0.25, 'rgba(0,0,0,0.02)');
-      grad.addColorStop(0.7, 'rgba(0,0,0,0.08)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.75)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      ctx.restore();
-      animFrame = requestAnimationFrame(draw);
-    };
-
-    animFrame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(animFrame);
-  }, [resolvedVideoUrl, resolvedCover, liveState?.liveFrame]);
+  const handleToggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    if (videoPlayerRef.current) {
+      videoPlayerRef.current.muted = next;
+    }
+  };
 
   const handleSendLiveComment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,27 +177,19 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     setCommentInput('');
     setSendingComment(true);
 
-    const optimistic = {
-      id: 'temp-' + Date.now(),
-      userId: user?.id,
-      userName: user?.name || 'Community Resident',
-      userAvatar: user?.avatar,
-      content: text,
-      createdAt: new Date().toISOString()
-    };
-    setComments((prev) => [...prev, optimistic]);
-    spawnFloatingHeart('LIKE');
-
     try {
       const res = await api.reports.addComment(report.id, {
         content: text,
-        userName: user?.name || 'Community Resident'
+        userName: user?.name || (user?.email ? user.email.split('@')[0] : 'Resident')
       });
-      if (Array.isArray(res.comments)) {
+      if (Array.isArray(res?.comments)) {
         setComments(res.comments);
+      } else if (res?.comment) {
+        setComments((prev) => [...prev, res.comment]);
       }
-    } catch {
-      // keep optimistic comment
+      spawnFloatingHeart('LIKE');
+    } catch (err: any) {
+      alert(err?.response?.data?.error || 'Could not post live comment. Please try again.');
     } finally {
       setSendingComment(false);
     }
@@ -216,9 +197,11 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
   const handleSendHeartReaction = async (reactionKind = 'LOVE') => {
     spawnFloatingHeart(reactionKind);
-    setReactionsCount((c) => c + 1);
     try {
-      await api.reports.react(report.id, { reactionType: reactionKind });
+      const res = await api.reports.react(report.id, { reactionType: reactionKind });
+      if (typeof res?.reactionsCount === 'number') {
+        setReactionsCount(res.reactionsCount);
+      }
     } catch {}
   };
 
@@ -228,10 +211,15 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  const reporterName = report.reporterName || 'Community Broadcaster';
+  const reporterName =
+    (report.reporterName && !['Chidi Okafor', 'Community Resident'].includes(report.reporterName)
+      ? report.reporterName
+      : null) ||
+    (report.reporterEmail ? report.reporterEmail.split('@')[0] : 'Resident');
   const isMyPost = Boolean(
     user &&
       (user.id === report.reporterId ||
+        (user.email && report.reporterEmail && user.email.toLowerCase() === report.reporterEmail.toLowerCase()) ||
         (user.name && reporterName.toLowerCase() === user.name.toLowerCase()))
   );
   const effectiveBroadcasterAvatar = isMyPost
@@ -259,205 +247,282 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/88 backdrop-blur-md p-2 sm:p-4 animate-fade-in">
-      {/* Top Mode Switcher Bar (Mobile Phone App Pop-Up vs Fullscreen Cinema View) */}
-      <div className="mb-2.5 flex items-center space-x-2 bg-slate-900/90 border border-white/15 px-3 py-1.5 rounded-full text-xs text-white shadow-lg">
-        <button
-          type="button"
-          onClick={() => setViewMode('phone')}
-          className={`px-3 py-1 rounded-full font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
-            viewMode === 'phone'
-              ? 'bg-[#008751] text-white shadow-xs'
-              : 'text-slate-300 hover:text-white'
-          }`}
-        >
-          <Icon name="phone" className="w-3.5 h-3.5" />
-          <span>Mobile App View</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('fullscreen')}
-          className={`px-3 py-1 rounded-full font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
-            viewMode === 'fullscreen'
-              ? 'bg-[#008751] text-white shadow-xs'
-              : 'text-slate-300 hover:text-white'
-          }`}
-        >
-          <Icon name="layers" className="w-3.5 h-3.5" />
-          <span>Full Screen Theater</span>
-        </button>
-        {canDeleteLive && (
-          <button
-            type="button"
-            onClick={handleDeleteLive}
-            className="px-2.5 py-1 rounded-full bg-red-700 hover:bg-red-800 text-white font-bold flex items-center space-x-1 cursor-pointer"
-            title="Delete this live video"
-          >
-            <Icon name="trash" className="w-3.5 h-3.5" />
-            <span>Delete Live</span>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-2.5 py-1 rounded-full bg-red-600/90 hover:bg-red-600 text-white font-bold cursor-pointer inline-flex items-center space-x-1"
-        >
-          <span>Close</span>
-          <Icon name="x" className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Main Container: Either Realistic Mobile Phone App Frame or Full-Screen Widescreen Frame */}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-0 md:p-6 animate-fade-in"
+      onClick={onClose}
+    >
+      {/* Responsive Facebook Live / Instagram Live Container:
+          - Mobile (< md): Full-screen 100dvh vertical stage with overlaid live chat
+          - Desktop (>= md): Clean 12-column theater split (7-col Video Stage + 5-col Live Chat Sidebar) */}
       <div
-        className={`relative overflow-hidden bg-slate-950 text-white flex flex-col justify-between transition-all duration-300 ${
-          viewMode === 'phone'
-            ? 'w-full max-w-[410px] h-[85vh] max-h-[790px] rounded-[42px] border-[7px] border-slate-800 shadow-[0_30px_90px_rgba(0,0,0,0.95)] ring-1 ring-white/20'
-            : 'w-full max-w-5xl h-[86vh] rounded-3xl border border-white/15 shadow-2xl'
-        }`}
+        className="relative w-full h-[100dvh] md:h-[85vh] md:max-h-[780px] md:max-w-5xl md:rounded-3xl overflow-hidden bg-slate-950 text-white border-0 md:border md:border-white/15 shadow-2xl flex flex-col md:grid md:grid-cols-12"
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Background Video / Live Frame / Handheld Camera Stream */}
-        <div className="absolute inset-0 bg-black flex items-center justify-center overflow-hidden">
-          {liveState?.liveFrame ? (
-            <img
-              src={liveState.liveFrame}
-              alt={report.title}
-              className="w-full h-full object-cover"
-            />
-          ) : resolvedVideoUrl ? (
-            <video
-              src={resolvedVideoUrl}
-              poster={resolvedCover}
-              autoPlay
-              loop
-              controls
-              muted={muted}
-              playsInline
-              className={`w-full h-full ${viewMode === 'phone' ? 'object-cover' : 'object-contain'}`}
-            />
-          ) : (
-            <canvas
-              ref={liveCanvasRef}
-              width={640}
-              height={960}
-              className="w-full h-full object-cover"
-            />
-          )}
-        </div>
+        {/* LEFT / MAIN STAGE: Live Video Stream or Saved Video Replay (7 cols on Desktop, Fullscreen on Mobile) */}
+        <div className="relative flex-1 md:col-span-7 bg-black flex flex-col justify-between overflow-hidden h-full">
+          {/* Video / Live Frame Surface */}
+          <div className="absolute inset-0 flex items-center justify-center bg-black">
+            {liveState?.liveFrame && isCurrentlyLive ? (
+              <img
+                src={liveState.liveFrame}
+                alt={report.title}
+                className="w-full h-full object-contain"
+              />
+            ) : resolvedVideoUrl ? (
+              <video
+                ref={videoPlayerRef}
+                src={resolvedVideoUrl}
+                poster={resolvedCover}
+                autoPlay
+                playsInline
+                controls
+                muted={muted}
+                onPlay={() => setIsPlayingVideo(true)}
+                onPause={() => setIsPlayingVideo(false)}
+                className="w-full h-full object-contain bg-black"
+              />
+            ) : resolvedCover ? (
+              <img
+                src={resolvedCover}
+                alt={report.title}
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <div className="p-8 text-center space-y-3">
+                <div className="w-16 h-16 rounded-full bg-red-600/20 border border-red-500/40 flex items-center justify-center mx-auto text-red-400">
+                  <Icon name="video" className="w-8 h-8" />
+                </div>
+                <p className="text-sm font-bold text-white">{report.title}</p>
+                <p className="text-xs text-slate-400 max-w-xs mx-auto">{report.description}</p>
+              </div>
+            )}
 
-        {/* TOP HEADER BAR (Includes Mobile Phone Status Bar in Phone Mode + Facebook Live Time & Last Seen) */}
-        <div className="relative z-20 px-4 pt-2.5 pb-4 bg-gradient-to-b from-black/90 via-black/55 to-transparent pointer-events-none">
-          {viewMode === 'phone' && (
-            <div className="flex items-center justify-between text-[10px] font-bold text-white/85 px-2 pb-2">
-              <span>{broadcastClock}</span>
-              <div className="w-20 h-3.5 rounded-full bg-black border border-white/15" />
-              <span>Fix9ja 5G • 100%</span>
-            </div>
-          )}
+            {/* Center Play Button Overlay when Saved Video is Paused */}
+            {resolvedVideoUrl && !isPlayingVideo && (
+              <button
+                type="button"
+                onClick={handleTogglePlayPause}
+                className="absolute z-20 w-16 h-16 rounded-full bg-[#008751]/90 hover:bg-[#008751] text-white border-2 border-white flex items-center justify-center shadow-2xl transition-transform hover:scale-105 cursor-pointer"
+                aria-label="Play saved live video"
+              >
+                <Icon name="play" fill="currentColor" className="w-7 h-7 ml-0.5" />
+              </button>
+            )}
+          </div>
 
-          <div className="flex items-center justify-between gap-2 pointer-events-auto">
-            {/* Broadcaster Profile Pill */}
-            <div className="flex items-center space-x-2.5 min-w-0 bg-black/55 backdrop-blur-md pr-3 py-1 pl-1 rounded-full border border-white/15">
-              <div className="p-0.5 rounded-full bg-gradient-to-tr from-rose-500 via-red-500 to-amber-500 shrink-0">
-                {effectiveBroadcasterAvatar ? (
-                  <img
-                    src={effectiveBroadcasterAvatar}
-                    alt={reporterName}
-                    className="w-8 h-8 rounded-full object-cover border border-black"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[#008751] text-white font-bold text-xs flex items-center justify-center">
-                    {reporterName.charAt(0).toUpperCase()}
+          {/* TOP BAR OVERLAY: Broadcaster Info, LIVE / SAVED REPLAY Badge, Viewers, Audio & Close */}
+          <div className="relative z-20 p-3.5 sm:p-4 bg-gradient-to-b from-black/90 via-black/55 to-transparent">
+            <div className="flex items-center justify-between gap-2">
+              {/* Broadcaster Profile Pill */}
+              <div className="flex items-center space-x-2.5 min-w-0 bg-black/55 backdrop-blur-md pr-3 py-1 pl-1 rounded-full border border-white/15">
+                <div className="p-0.5 rounded-full bg-gradient-to-tr from-rose-500 via-red-500 to-amber-500 shrink-0">
+                  {effectiveBroadcasterAvatar ? (
+                    <img
+                      src={effectiveBroadcasterAvatar}
+                      alt={reporterName}
+                      className="w-8 h-8 rounded-full object-cover border border-black"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-[#008751] text-white font-bold text-xs flex items-center justify-center">
+                      {reporterName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center space-x-1">
+                    <span className="text-xs font-extrabold text-white truncate max-w-[140px]">
+                      {reporterName}
+                    </span>
+                    <Icon name="checkCircle" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   </div>
-                )}
+                  <div className="text-[10px] text-emerald-300 truncate max-w-[180px] flex items-center space-x-1">
+                    <Icon name="clock" className="w-2.5 h-2.5 shrink-0" />
+                    <span className="truncate">{broadcastClock} • {lastSeenAgo}</span>
+                  </div>
+                </div>
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center space-x-1">
-                  <span className="text-xs font-extrabold text-white truncate max-w-[125px]">
-                    {reporterName}
+
+              {/* LIVE / REPLAY Badge + Viewers + Controls */}
+              <div className="flex items-center space-x-1.5 shrink-0">
+                {isCurrentlyLive ? (
+                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-gradient-to-r from-red-600 via-rose-600 to-pink-600 text-white text-[10px] font-black tracking-wider uppercase shadow-lg">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                    <span>LIVE • {formatTimer(elapsedSec)}</span>
                   </span>
-                  <Icon name="checkCircle" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                </div>
-                <div className="text-[10px] text-emerald-300 truncate max-w-[165px] flex items-center space-x-1">
-                  <Icon name="clock" className="w-2.5 h-2.5 shrink-0" />
-                  <span className="truncate">{broadcastClock} • Last seen {lastSeenAgo}</span>
-                </div>
+                ) : (
+                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-[#008751] text-white text-[10px] font-black tracking-wider uppercase shadow-lg">
+                    <Icon name="video" className="w-3 h-3" />
+                    <span>SAVED REPLAY</span>
+                  </span>
+                )}
+
+                <span
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-black/60 backdrop-blur-md border border-white/15 text-[11px] font-bold text-white"
+                  title="Viewers"
+                >
+                  <Icon name="users" className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{viewersCount}</span>
+                </span>
+
+                {resolvedVideoUrl && (
+                  <button
+                    type="button"
+                    onClick={handleToggleMute}
+                    className="p-2 rounded-full bg-black/55 hover:bg-black/80 text-white border border-white/15 transition-colors cursor-pointer"
+                    title={muted ? 'Unmute audio' : 'Mute audio'}
+                  >
+                    <Icon name={muted ? 'volumeMute' : 'volume'} className="w-4 h-4" />
+                  </button>
+                )}
+
+                {canDeleteLive && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteLive}
+                    className="p-2 rounded-full bg-red-600/80 hover:bg-red-600 text-white border border-white/15 transition-colors cursor-pointer"
+                    title="Delete this live video post"
+                  >
+                    <Icon name="trash" className="w-4 h-4" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="p-2 rounded-full bg-black/55 hover:bg-red-600 text-white border border-white/15 transition-colors cursor-pointer"
+                  title="Close Live Viewer"
+                >
+                  <Icon name="x" className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            {/* LIVE Badge + Real Viewer Counter + Controls */}
-            <div className="flex items-center space-x-1.5 shrink-0">
-              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-gradient-to-r from-red-600 via-rose-600 to-pink-600 text-white text-[10px] font-black tracking-wider uppercase shadow-lg">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                <span>{Boolean(report.isLive) ? `LIVE • ${formatTimer(elapsedSec)}` : 'VIDEO'}</span>
-              </span>
-
-              <span
-                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-black/60 backdrop-blur-md border border-white/15 text-[11px] font-bold text-white"
-                title="Active Live Viewers"
-              >
-                <Icon name="users" className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{viewersCount}</span>
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setMuted((m) => !m)}
-                className="p-2 rounded-full bg-black/55 hover:bg-black/80 text-white border border-white/15 transition-colors cursor-pointer"
-                title={muted ? 'Unmute audio' : 'Mute audio'}
-              >
-                <Icon name="volume" className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
+            {/* Pinned Incident Topic & Location Banner */}
+            <div className="mt-2.5 px-3 py-2 rounded-2xl bg-black/60 backdrop-blur-md border border-white/15 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 truncate flex items-center space-x-1">
+                  <Icon name="pin" className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{areaName} • {report.categoryName || 'Civic Broadcast'}</span>
+                </div>
+                <div className="text-xs font-bold text-white truncate">{report.title}</div>
+              </div>
+              <Link
+                href={`/report/${report.id}`}
                 onClick={onClose}
-                className="p-2 rounded-full bg-black/55 hover:bg-red-600 text-white border border-white/15 transition-colors cursor-pointer"
-                title="Close Live Viewer"
+                className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-bold text-white shrink-0 inline-flex items-center space-x-1"
               >
-                <Icon name="x" className="w-4 h-4" />
-              </button>
+                <span>Details</span>
+                <Icon name="arrowRight" className="w-3 h-3" />
+              </Link>
             </div>
           </div>
 
-          {/* Pinned Incident Topic & Location Banner */}
-          <div className="mt-2.5 px-3 py-2 rounded-2xl bg-black/60 backdrop-blur-md border border-white/15 flex items-center justify-between gap-2 pointer-events-auto">
-            <div className="min-w-0">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 truncate flex items-center space-x-1">
-                <Icon name="pin" className="w-3 h-3 shrink-0" />
-                <span className="truncate">{areaName} • {report.categoryName || 'Civic Broadcast'}</span>
+          {/* FLOATING REACTIONS STREAM */}
+          <div className="absolute right-4 bottom-24 flex flex-col items-center space-y-2 pointer-events-none z-30">
+            {floatingHearts.map((h) => (
+              <div
+                key={h.id}
+                style={{ marginRight: `${h.right}px` }}
+                className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-xs flex items-center justify-center shadow-lg animate-bounce"
+              >
+                <ReactionBadge type={h.emoji} size="lg" />
               </div>
-              <div className="text-xs font-bold text-white truncate">{report.title}</div>
-            </div>
-            <Link
-              href={`/report/${report.id}`}
-              onClick={onClose}
-              className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-bold text-white shrink-0 inline-flex items-center space-x-1"
-            >
-              <span>Details</span>
-              <Icon name="arrowRight" className="w-3 h-3" />
-            </Link>
+            ))}
+          </div>
+
+          {/* MOBILE-ONLY OVERLAID LIVE CHAT & COMPOSER (< md) */}
+          <div className="md:hidden relative z-20 p-3.5 pb-5 bg-gradient-to-t from-black/95 via-black/75 to-transparent space-y-2.5">
+            {comments.length > 0 && (
+              <div className="max-h-32 overflow-y-auto space-y-1.5 pr-4 scrollbar-thin">
+                {comments.slice(-6).map((c: any) => {
+                  const cName = c.userName || 'Resident';
+                  return (
+                    <div
+                      key={c.id}
+                      className="px-3 py-1.5 rounded-2xl bg-black/60 backdrop-blur-md border border-white/10 text-xs text-white flex items-start space-x-2"
+                    >
+                      <span className="font-extrabold text-emerald-300 shrink-0">{cName}:</span>
+                      <span className="text-white/95 break-words flex-1">{c.content}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <form onSubmit={handleSendLiveComment} className="flex items-center space-x-2">
+              <div className="relative flex-1">
+                <input
+                  type="text"
+                  value={commentInput}
+                  onChange={(e) => setCommentInput(e.target.value)}
+                  placeholder="Write a comment..."
+                  className="w-full pl-4 pr-16 py-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs text-white placeholder-white/65 focus:outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!commentInput.trim() || sendingComment}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1 rounded-full bg-[#008751] hover:bg-[#006B3F] disabled:opacity-40 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  Send
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSendHeartReaction('LOVE')}
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <ReactionBadge type="LOVE" size="md" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSendHeartReaction('FIRE')}
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <ReactionBadge type="FIRE" size="md" />
+              </button>
+            </form>
           </div>
         </div>
 
-        {/* FLOATING REACTIONS STREAM ON RIGHT */}
-        <div className="absolute right-4 bottom-28 flex flex-col items-center space-y-2 pointer-events-none z-30">
-          {floatingHearts.map((h) => (
-            <div
-              key={h.id}
-              style={{ marginRight: `${h.right}px` }}
-              className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-xs flex items-center justify-center shadow-lg animate-bounce"
-            >
-              <ReactionBadge type={h.emoji} size="lg" />
+        {/* RIGHT SIDEBAR (Desktop >= md): Authentic Facebook Live / Instagram Web Chat & Reactions Panel */}
+        <div className="hidden md:flex md:col-span-5 flex-col justify-between bg-slate-900 border-l border-white/10 h-full">
+          {/* Sidebar Header */}
+          <div className="p-4 border-b border-white/10 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-extrabold text-white flex items-center space-x-2">
+                <span>{isCurrentlyLive ? 'Live Community Chat' : 'Broadcast Comments & Replay'}</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-emerald-300 font-bold">
+                  {comments.length}
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {reactionsCount} Community Endorsement{reactionsCount === 1 ? '' : 's'} • {areaName}
+              </p>
             </div>
-          ))}
-        </div>
+            {canDeleteLive && (
+              <button
+                type="button"
+                onClick={handleDeleteLive}
+                className="px-3 py-1.5 rounded-full bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/30 text-xs font-bold flex items-center space-x-1.5 transition-colors cursor-pointer"
+              >
+                <Icon name="trash" className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            )}
+          </div>
 
-        {/* BOTTOM FACEBOOK LIVE COMMENTS & INTERACTION BAR */}
-        <div className="relative z-20 p-4 bg-gradient-to-t from-black/95 via-black/75 to-transparent space-y-2.5">
-          {/* Scrolling Real Live Chat Stream (Zero Dummy Comments) */}
-          {comments.length > 0 && (
-            <div className="max-h-36 overflow-y-auto space-y-1.5 pr-8 scrollbar-thin">
-              {comments.slice(-8).map((c: any) => {
+          {/* Comments List */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {comments.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 space-y-2 py-12">
+                <Icon name="comment" className="w-8 h-8 text-slate-600" />
+                <p className="text-xs font-semibold text-slate-300">No comments yet</p>
+                <p className="text-[11px] text-slate-500 max-w-xs">
+                  Be the first to comment or react to this community broadcast.
+                </p>
+              </div>
+            ) : (
+              comments.map((c: any) => {
                 const cName = c.userName || 'Resident';
                 const isMe = Boolean(
                   user && (user.id === c.userId || (user.name && cName.toLowerCase() === user.name.toLowerCase()))
@@ -466,70 +531,69 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                 return (
                   <div
                     key={c.id}
-                    className="px-3 py-1.5 rounded-2xl bg-black/60 backdrop-blur-md border border-white/10 text-xs text-white flex items-start space-x-2"
+                    className="p-3 rounded-2xl bg-slate-800/80 border border-white/10 text-xs text-white flex items-start space-x-2.5"
                   >
                     {cAvatar ? (
                       <img
                         src={cAvatar}
                         alt={cName}
-                        className="w-5 h-5 rounded-full object-cover shrink-0 mt-0.5"
+                        className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5"
                       />
                     ) : (
-                      <div className="w-5 h-5 rounded-full bg-[#008751] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      <div className="w-7 h-7 rounded-full bg-[#008751] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                         {cName.charAt(0).toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <span className="font-extrabold text-emerald-300 mr-1.5">
-                        {cName}:
-                      </span>
-                      <span className="text-white/95 break-words">{c.content}</span>
-                      <span className="ml-2 text-[10px] text-white/50">{formatAgo(c.createdAt)}</span>
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-emerald-300">{cName}</span>
+                        <span className="text-[10px] text-slate-400">{formatAgo(c.createdAt)}</span>
+                      </div>
+                      <p className="text-white/95 break-words mt-1 leading-relaxed">{c.content}</p>
                     </div>
                   </div>
                 );
-              })}
-              <div ref={commentsEndRef} />
-            </div>
-          )}
+              })
+            )}
+            <div ref={commentsEndRef} />
+          </div>
 
-          {/* Comment Input + Heart / Fire Reactions */}
-          <form onSubmit={handleSendLiveComment} className="flex items-center space-x-2 pt-1">
-            <div className="relative flex-1">
+          {/* Desktop Comment Input & Quick Reaction Bar */}
+          <div className="p-4 border-t border-white/10 bg-slate-950/60 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">React to Broadcast:</span>
+              <div className="flex items-center space-x-1.5">
+                {['LOVE', 'LIKE', 'FIRE', 'CLAP', 'ALERT'].map((rx) => (
+                  <button
+                    key={rx}
+                    type="button"
+                    onClick={() => handleSendHeartReaction(rx)}
+                    className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 transition-transform hover:scale-110 active:scale-95 cursor-pointer"
+                    title={rx}
+                  >
+                    <ReactionBadge type={rx} size="sm" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleSendLiveComment} className="flex items-center space-x-2">
               <input
                 type="text"
                 value={commentInput}
                 onChange={(e) => setCommentInput(e.target.value)}
-                placeholder="Write a live comment..."
-                className="w-full pl-4 pr-16 py-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs text-white placeholder-white/65 focus:outline-none focus:border-emerald-400"
+                placeholder="Write a comment..."
+                className="flex-1 px-4 py-2.5 rounded-full bg-slate-800 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400"
               />
               <button
                 type="submit"
                 disabled={!commentInput.trim() || sendingComment}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1 rounded-full bg-[#008751] hover:bg-[#006B3F] disabled:opacity-40 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                className="px-4 py-2.5 rounded-full bg-[#008751] hover:bg-[#006B3F] disabled:opacity-40 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
               >
                 Send
               </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => handleSendHeartReaction('LOVE')}
-              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center shrink-0 transition-transform active:scale-125 cursor-pointer"
-              title="Send Support Reaction"
-            >
-              <ReactionBadge type="LOVE" size="md" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSendHeartReaction('FIRE')}
-              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center shrink-0 transition-transform active:scale-125 cursor-pointer"
-              title="Urgent Reaction"
-            >
-              <ReactionBadge type="FIRE" size="md" />
-            </button>
-          </form>
+            </form>
+          </div>
         </div>
       </div>
     </div>
