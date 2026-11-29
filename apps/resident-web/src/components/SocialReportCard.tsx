@@ -114,23 +114,27 @@ function extractImageUrls(report: any): string[] {
   const urls: string[] = [];
   if (Array.isArray(report.imageUrls)) {
     report.imageUrls.forEach((u: any) => {
-      if (typeof u === 'string' && u.trim()) urls.push(u);
+      if (typeof u === 'string' && u.trim() && !u.trim().startsWith('/images/')) {
+        urls.push(u);
+      }
     });
   }
   if (urls.length === 0 && Array.isArray(report.images)) {
     report.images.forEach((item: any) => {
-      if (typeof item === 'string' && item.trim()) {
+      if (typeof item === 'string' && item.trim() && !item.trim().startsWith('/images/')) {
         urls.push(item);
-      } else if (item && typeof item.url === 'string' && item.url.trim()) {
+      } else if (item && typeof item.url === 'string' && item.url.trim() && !item.url.trim().startsWith('/images/')) {
         urls.push(item.url);
       }
     });
   }
-  if (urls.length === 0 && typeof report.coverImage === 'string' && report.coverImage.trim()) {
+  if (
+    urls.length === 0 &&
+    typeof report.coverImage === 'string' &&
+    report.coverImage.trim() &&
+    !report.coverImage.trim().startsWith('/images/')
+  ) {
     urls.push(report.coverImage);
-  }
-  if (urls.length === 0 && !report.videoUrl) {
-    urls.push(getDistinctReportPhoto(report.categoryName || report.categoryId, report.id || report.title));
   }
   return urls;
 }

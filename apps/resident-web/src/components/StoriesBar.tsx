@@ -119,28 +119,36 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
       return Date.now() - ts < TWENTY_FOUR_HOURS_MS;
     });
 
-    const reportBackedStories: StoryItem[] = (reports || []).slice(0, 12).map((r: any) => {
-      const rName =
-        (r.reporterName && r.reporterName !== 'Community Resident' ? r.reporterName : null) ||
-        (r.reporterEmail ? r.reporterEmail.split('@')[0] : 'Resident');
-      const mediaUrl =
-        r.videoUrl ||
-        r.coverImage ||
-        (Array.isArray(r.imageUrls) && r.imageUrls[0]) ||
-        undefined;
-      return {
-        id: `report-story-${r.id}`,
-        userId: r.reporterId,
-        userName: rName,
-        userAvatar: r.reporterAvatar || undefined,
-        mediaUrl,
-        mediaType: r.videoUrl ? 'video' : mediaUrl ? 'image' : 'text',
-        text: r.title,
-        bgGradient: 'from-emerald-600 via-[#008751] to-teal-950',
-        location: r.publicArea || r.location?.publicArea || 'Nigeria Community',
-        createdAt: parseStoryTimestamp(r.createdAt),
-      };
-    });
+    const reportBackedStories: StoryItem[] = (reports || [])
+      .filter((r: any) => {
+        const rName = (r?.reporterName || '').trim();
+        return r && r.id && rName && !['Chidi Okafor', 'Community Resident', 'Community Guest'].includes(rName);
+      })
+      .slice(0, 12)
+      .map((r: any) => {
+        const rName =
+          (r.reporterName && r.reporterName !== 'Community Resident' ? r.reporterName : null) ||
+          (r.reporterEmail ? r.reporterEmail.split('@')[0] : 'Resident');
+        const rawMedia =
+          r.videoUrl ||
+          r.coverImage ||
+          (Array.isArray(r.imageUrls) && r.imageUrls[0]) ||
+          undefined;
+        const mediaUrl =
+          typeof rawMedia === 'string' && !rawMedia.startsWith('/images/') ? rawMedia : undefined;
+        return {
+          id: `report-story-${r.id}`,
+          userId: r.reporterId,
+          userName: rName,
+          userAvatar: r.reporterAvatar || undefined,
+          mediaUrl,
+          mediaType: r.videoUrl ? 'video' : mediaUrl ? 'image' : 'text',
+          text: r.title,
+          bgGradient: 'from-emerald-600 via-[#008751] to-teal-950',
+          location: r.publicArea || r.location?.publicArea || 'Nigeria Community',
+          createdAt: parseStoryTimestamp(r.createdAt),
+        };
+      });
 
     const allItems = [...fresh, ...reportBackedStories];
     const groupMap = new Map<string, UserStoryGroup>();

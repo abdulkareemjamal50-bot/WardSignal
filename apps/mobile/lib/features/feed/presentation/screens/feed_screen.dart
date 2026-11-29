@@ -2319,7 +2319,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             ),
                             children: [
                               TextSpan(
-                                text: '${report.comments.last.userName ?? 'Chidi Okafor'}  ',
+                                text: '${report.comments.last.userName ?? 'Resident'}  ',
                                 style: const TextStyle(fontWeight: FontWeight.w800),
                               ),
                               TextSpan(

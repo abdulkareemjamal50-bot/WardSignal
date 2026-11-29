@@ -13,6 +13,7 @@ def fix_placeholder_resident_names(apps, schema_editor):
         'Citizen',
         'Citizen Resident',
         'Community Neighbor',
+        'Chidi Okafor',
     }
 
     for u in User.objects.all():
@@ -26,7 +27,7 @@ def fix_placeholder_resident_names(apps, schema_editor):
             elif 'staff' in email_local.lower():
                 u.name = 'Engr. Tunde Bakare'
             else:
-                u.name = 'Chidi Okafor'
+                u.name = email_local.replace('.', ' ').replace('_', ' ').title() or 'Resident'
             u.save(update_fields=['name'])
 
     for c in ReportComment.objects.select_related('user').all():
@@ -34,8 +35,10 @@ def fix_placeholder_resident_names(apps, schema_editor):
         if not cname or cname in placeholder_names:
             if c.user and c.user.name and c.user.name.strip() not in placeholder_names:
                 c.user_name = c.user.name.strip()
+            elif c.user and c.user.email:
+                c.user_name = c.user.email.split('@')[0].replace('.', ' ').title()
             else:
-                c.user_name = 'Chidi Okafor'
+                c.user_name = 'Resident'
             c.save(update_fields=['user_name'])
 
 
