@@ -9,7 +9,7 @@ import '../../../../core/widgets/category_pill.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
 import '../../../../core/widgets/staff_composer_sheet.dart';
-import '../../../feed/presentation/screens/feed_screen.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../notifications/presentation/controllers/notifications_controller.dart';
 import '../../../reports/data/models/report_model.dart';
 import '../controllers/staff_controller.dart';
