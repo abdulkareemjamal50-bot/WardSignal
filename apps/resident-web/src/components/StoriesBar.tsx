@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Icon } from './Icon';
+import { api } from '../api/client';
 import {
   StoryItem,
   StorySlide,
@@ -33,6 +34,7 @@ interface StoriesBarProps {
   liveReports: any[];
   reports?: any[];
   onOpenLiveModal: (report: any) => void;
+  onDeleteReport?: (reportId: string) => void;
   // External control from post avatar clicks
   externalViewerIndex?: number | null;
   onCloseExternalViewer?: () => void;
@@ -44,6 +46,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
   liveReports,
   reports = [],
   onOpenLiveModal,
+  onDeleteReport,
   externalViewerIndex,
   onCloseExternalViewer,
   onStoriesUpdated,
@@ -126,7 +129,15 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
     }, 50);
   };
 
-  const handleDeleteSlide = (slideId: string) => {
+  const handleDeleteSlide = async (slideId: string) => {
+    if (slideId.startsWith('report-story-')) {
+      const reportId = slideId.replace('report-story-', '');
+      try {
+        await api.reports.delete(reportId);
+        onDeleteReport?.(reportId);
+      } catch {}
+      return;
+    }
     const updated = stories.filter((s) => s.id !== slideId);
     saveStories(updated);
   };
@@ -311,36 +322,41 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
           </button>
         </div>
 
-        {/* 2. Active Instagram Live Broadcast Circle (if live stream is active) */}
-        {liveReports.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onOpenLiveModal(liveReports[0])}
-            className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group focus:outline-none cursor-pointer"
-            title="Tap to join live incident room"
-          >
-            <div className="p-0.5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-600 to-red-600 ring-2 ring-red-500/40 animate-pulse transition-transform group-hover:scale-105">
-              <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
-                <img
-                  src={liveReports[0].coverImage || '/images/awolowo-crater.jpg'}
-                  alt="Live Incident Stream"
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-red-900/30 flex items-center justify-center">
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping absolute" />
-                  <Icon name="radio" className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow relative" />
-                </div>
-                <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[7px] sm:text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
-                  LIVE
+        {/* 2. Active Instagram Live Broadcast Circles (small status circles for every active live) */}
+        {liveReports.map((liveRep) => {
+          const liveAvatar = liveRep.reporterAvatar || liveRep.coverImage || '/images/awolowo-crater.jpg';
+          const liveLabel = liveRep.reporterName ? liveRep.reporterName.split(' ')[0] : 'Live Now';
+          return (
+            <button
+              key={`live-circle-${liveRep.id}`}
+              type="button"
+              onClick={() => onOpenLiveModal(liveRep)}
+              className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group focus:outline-none cursor-pointer"
+              title={`Tap to join ${liveRep.reporterName || 'Resident'}'s live broadcast`}
+            >
+              <div className="p-0.5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-600 to-red-600 ring-2 ring-red-500/40 animate-pulse transition-transform group-hover:scale-105">
+                <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
+                  <img
+                    src={liveAvatar}
+                    alt={liveRep.reporterName || 'Live Incident Stream'}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-red-900/25 flex items-center justify-center">
+                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping absolute" />
+                    <Icon name="radio" className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow relative" />
+                  </div>
+                  <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[7px] sm:text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
+                    LIVE
+                  </div>
                 </div>
               </div>
-            </div>
-            <span className="text-[11px] sm:text-xs font-bold text-red-600 tracking-tight flex items-center space-x-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
-              <span>Live Now</span>
-            </span>
-          </button>
-        )}
+              <span className="text-[11px] sm:text-xs font-bold text-red-600 tracking-tight flex items-center space-x-1 max-w-[74px] truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping shrink-0" />
+                <span className="truncate">{liveLabel}</span>
+              </span>
+            </button>
+          );
+        })}
 
         {/* 3. Community Residents Status Rings (One Ring per User Account) */}
         {userGroups.map((group, index) => {

@@ -143,12 +143,15 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images):
             if os.path.exists(final_filepath) and os.path.getsize(final_filepath) > 0:
                 try:
                     with open(final_filepath, 'rb') as vf:
-                        mp4_bytes = vf.read()
-                    # Store universal H.264 MP4 data URI directly in PostgreSQL so saved live videos
+                        video_bytes = vf.read()
+                    # Detect actual container format (MP4 ftyp vs WebM 0x1A45DFA3) so browsers always decode it
+                    is_actually_webm = video_bytes[:4] == b'\x1a\x45\xdf\xa3'
+                    mime_out = 'video/webm' if is_actually_webm else 'video/mp4'
+                    # Store video data URI directly in PostgreSQL so saved live videos
                     # always play reliably across Web & Mobile even after Render container restarts
-                    if len(mp4_bytes) <= 45 * 1024 * 1024:
-                        b64_mp4 = base64.b64encode(mp4_bytes).decode('ascii')
-                        return f"data:video/mp4;base64,{b64_mp4}", images_out
+                    if len(video_bytes) <= 45 * 1024 * 1024:
+                        b64_vid = base64.b64encode(video_bytes).decode('ascii')
+                        return f"data:{mime_out};base64,{b64_vid}", images_out
                 except Exception as enc_err:
                     print(f"Video base64 persistence fallback: {enc_err}")
                 return f"/media/videos/{final_filename}", images_out

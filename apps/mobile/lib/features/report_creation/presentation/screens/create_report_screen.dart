@@ -277,7 +277,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         longitude: _longitude ?? 7.3986,
         images: _base64Images,
         videoUrl: finalVideoPayload,
-        audioUrl: _hasVoiceNote ? 'data:audio/wav;base64,fix9ja-voice-note' : null,
+        audioUrl: null,
         isLive: _isLive,
         reporterName: currentUser?.name,
         userEmail: currentUser?.email,

@@ -1016,11 +1016,9 @@ export default function NewReportPage() {
     const templateText = chosenCat.voiceTemplate;
 
     if (!stream) {
-      setDeviceStatusNote('Recording voice note description.');
-      setDescription(templateText);
-      if (!title.trim()) {
-        setTitle(chosenCat.defaultTitle);
-      }
+      setDeviceStatusNote('Microphone unavailable or permission denied. Please allow microphone access in your browser or upload an audio file below.');
+      setError('Microphone access is needed to record a playable voice note.');
+      return;
     } else {
       setDeviceStatusNote('Microphone connected — recording your real voice.');
       const recorder = createSafeMediaRecorder(stream, 'audio');
@@ -1104,17 +1102,25 @@ export default function NewReportPage() {
       recorder.onstop = () => {
         const mimeType = recorder.mimeType || 'audio/mp4';
         const blob = new Blob(voiceChunksRef.current, { type: mimeType });
+        if (blob.size === 0) {
+          resolve(audioUrl);
+          recorder.stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
         const reader = new FileReader();
         reader.onload = (ev) => {
           const base64Audio = (ev.target?.result as string) || '';
           if (base64Audio) setAudioUrl(base64Audio);
-          resolve(base64Audio);
+          resolve(base64Audio || audioUrl);
         };
         reader.onerror = () => resolve(audioUrl);
         reader.readAsDataURL(blob);
         recorder.stream.getTracks().forEach((t) => t.stop());
       };
       try {
+        if (recorder.state === 'recording') {
+          recorder.requestData();
+        }
         recorder.stop();
       } catch {
         resolve(audioUrl);

@@ -232,6 +232,23 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     user &&
       (isMyPost || ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN'].includes(user.role))
   );
+  const canModerateComments = Boolean(
+    user && ['ADMIN', 'SUPERADMIN', 'MODERATOR'].includes(user.role)
+  );
+
+  const handleDeleteLiveComment = async (commentId: string) => {
+    if (!window.confirm('Delete this comment?')) return;
+    try {
+      const res = await api.reports.deleteComment(report.id, commentId);
+      if (Array.isArray(res?.comments)) {
+        setComments(res.comments);
+      } else {
+        setComments((prev) => prev.filter((c) => c.id !== commentId));
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.error || 'Could not delete comment.');
+    }
+  };
 
   const handleDeleteLive = async () => {
     if (!window.confirm('Are you sure you want to delete this live video post? This cannot be undone.')) {
@@ -547,7 +564,19 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between">
                         <span className="font-extrabold text-emerald-300">{cName}</span>
-                        <span className="text-[10px] text-slate-400">{formatAgo(c.createdAt)}</span>
+                        <div className="flex items-center space-x-2">
+                          <span className="text-[10px] text-slate-400">{formatAgo(c.createdAt)}</span>
+                          {canModerateComments && c.id && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLiveComment(c.id)}
+                              className="text-red-400 hover:text-red-300 p-0.5 cursor-pointer"
+                              title="Delete comment"
+                            >
+                              <Icon name="trash" className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <p className="text-white/95 break-words mt-1 leading-relaxed">{c.content}</p>
                     </div>

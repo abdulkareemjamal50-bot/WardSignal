@@ -241,7 +241,7 @@ export default function HomePage() {
     loadReports();
   }, []);
 
-  // Poll live broadcasts every 12s so newly started lives pop up immediately on the feed
+  // Poll live broadcasts every 10s so the small Live Now status circle updates and finished lives auto-save to feed
   useEffect(() => {
     let active = true;
     const pollLiveAlerts = async () => {
@@ -249,17 +249,17 @@ export default function HomePage() {
         const res = await api.reports.getLiveAlerts();
         if (!active || !Array.isArray(res?.alerts)) return;
         setLiveAlerts(res.alerts);
-        const hasNewLive = res.alerts.some((a: any) => a?.id && !knownLiveIdsRef.current.has(a.id));
-        res.alerts.forEach((a: any) => {
-          if (a?.id) knownLiveIdsRef.current.add(a.id);
-        });
-        if (hasNewLive) {
+        const currentIds = new Set<string>(res.alerts.map((a: any) => a?.id).filter(Boolean));
+        const hasNewLive = Array.from(currentIds).some((id) => !knownLiveIdsRef.current.has(id));
+        const hadLiveThatEnded = Array.from(knownLiveIdsRef.current).some((id) => !currentIds.has(id));
+        knownLiveIdsRef.current = currentIds;
+        if (hasNewLive || hadLiveThatEnded) {
           loadReports(true);
         }
       } catch {}
     };
     pollLiveAlerts();
-    const timer = setInterval(pollLiveAlerts, 12000);
+    const timer = setInterval(pollLiveAlerts, 10000);
     return () => {
       active = false;
       clearInterval(timer);
@@ -523,12 +523,13 @@ export default function HomePage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left/Center Column: Stories + Composer + Feed (7 cols) */}
             <div className="lg:col-span-7 xl:col-span-8 space-y-6">
-              {/* 1. Instagram/Facebook Stories Bar: Add Status, Live Room & Clickable Civic Stories */}
+              {/* 1. Instagram/Facebook Stories Bar: Add Status, Live Room Circle & Clickable Civic Stories */}
               <StoriesBar
                 currentUser={user}
-                liveReports={liveReports}
+                liveReports={liveAlerts.length > 0 ? liveAlerts : liveReports}
                 reports={reports}
                 onOpenLiveModal={(rep) => setActiveLiveModalReport(rep)}
+                onDeleteReport={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
                 externalViewerIndex={externalStoryIndex}
                 onCloseExternalViewer={() => setExternalStoryIndex(null)}
                 onStoriesUpdated={(_stories, groups) => setStoryGroups(groups)}
@@ -590,45 +591,6 @@ export default function HomePage() {
                   )}
                 </div>
               </div>
-
-              {/* Live Broadcasts Now Banner (Instagram / Facebook Live Popup on Feed) */}
-              {liveAlerts.length > 0 && (
-                <div className="rounded-3xl bg-gradient-to-r from-red-600 via-rose-600 to-pink-600 p-4 sm:p-5 text-white shadow-lg space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center space-x-2.5">
-                      <span className="relative flex h-3 w-3 shrink-0">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
-                        <span className="relative inline-flex rounded-full h-3 w-3 bg-white" />
-                      </span>
-                      <span className="text-xs font-black uppercase tracking-wider">
-                        Live Broadcasts Happening Now ({liveAlerts.length})
-                      </span>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    {liveAlerts.slice(0, 3).map((alertItem) => (
-                      <div
-                        key={alertItem.id}
-                        className="flex items-center justify-between gap-3 bg-black/25 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 border border-white/15"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold truncate">
-                            {alertItem.reporterName || 'Resident'} is LIVE in {alertItem.publicArea || 'Community'}
-                          </div>
-                          <div className="text-[11px] text-white/90 truncate">{alertItem.title}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveLiveModalReport(alertItem)}
-                          className="px-3.5 py-1.5 rounded-full bg-white text-red-600 hover:bg-slate-100 text-xs font-extrabold shrink-0 shadow-sm cursor-pointer"
-                        >
-                          Watch Live
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {/* 3. Unified Pan-Nigeria Civic Feed Control Hub */}
               <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">

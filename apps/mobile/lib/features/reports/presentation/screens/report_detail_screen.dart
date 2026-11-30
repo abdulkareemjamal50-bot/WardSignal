@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,14 +34,40 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
   final _commentController = TextEditingController();
   final FocusNode _commentFocusNode = FocusNode();
   bool _isSpeaking = false;
+  bool _isPlayingVoiceNote = false;
+  final AudioPlayer _voicePlayer = AudioPlayer();
   ReportCommentModel? _replyingTo;
   final Set<String> _likedComments = {};
 
   @override
   void dispose() {
+    _voicePlayer.dispose();
     _commentController.dispose();
     _commentFocusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleVoiceNote(String audioUrl) async {
+    try {
+      if (_isPlayingVoiceNote) {
+        await _voicePlayer.stop();
+        if (mounted) setState(() => _isPlayingVoiceNote = false);
+        return;
+      }
+      _voicePlayer.onPlayerComplete.listen((_) {
+        if (mounted) setState(() => _isPlayingVoiceNote = false);
+      });
+      if (audioUrl.startsWith('data:audio/') && audioUrl.contains(',')) {
+        final b64 = audioUrl.split(',').last;
+        final bytes = base64Decode(b64);
+        await _voicePlayer.play(BytesSource(bytes));
+      } else {
+        await _voicePlayer.play(UrlSource(audioUrl));
+      }
+      if (mounted) setState(() => _isPlayingVoiceNote = true);
+    } catch (_) {
+      if (mounted) setState(() => _isPlayingVoiceNote = false);
+    }
   }
 
   Future<void> _submitComment() async {
@@ -562,6 +589,57 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           publicArea: report.publicArea,
                           createdAt: report.createdAt,
                           updatedAt: report.updatedAt,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      // Resident Voice Note Player (if real audio attached)
+                      if (report.audioUrl != null &&
+                          (report.audioUrl!.startsWith('http') ||
+                              (report.audioUrl!.startsWith('data:audio/') &&
+                                  report.audioUrl!.length > 60))) ...[
+                        Fix9jaCard(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                onPressed: () =>
+                                    _toggleVoiceNote(report.audioUrl!),
+                                icon: Icon(
+                                  _isPlayingVoiceNote
+                                      ? Icons.stop_circle_rounded
+                                      : Icons.play_circle_fill_rounded,
+                                  color: AppColors.primary,
+                                  size: 36,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Resident Voice Note',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      _isPlayingVoiceNote
+                                          ? 'Playing audio...'
+                                          : 'Tap play to listen to recorded audio',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textMutedLight,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 14),
                       ],

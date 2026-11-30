@@ -1166,8 +1166,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                       >
                         Reply
                       </button>
-                      {/* Delete comment: strictly Admin only */}
-                      {Boolean(user && ['ADMIN', 'SUPERADMIN'].includes(user.role)) && (
+                      {/* Delete comment: Admin / Moderator */}
+                      {Boolean(user && ['ADMIN', 'SUPERADMIN', 'MODERATOR'].includes(user.role)) && (
                         <button
                           type="button"
                           onClick={() => handleDeleteComment(c.id)}
