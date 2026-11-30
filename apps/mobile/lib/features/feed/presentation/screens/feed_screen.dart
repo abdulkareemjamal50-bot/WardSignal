@@ -267,6 +267,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
+  String? _lastAnnouncedNotifId;
+
   @override
   Widget build(BuildContext context) {
     final feedState = ref.watch(feedReportsProvider);
@@ -281,12 +283,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       next.unreadCount > prev.unreadCount &&
       next.notifications.isNotEmpty) {
     final latest = next.notifications.first;
-    showPhoneTopNotificationBanner(
-      context,
-      title: latest.title,
-      message: latest.message,
-    );
-    ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+    if (_lastAnnouncedNotifId != latest.id) {
+      _lastAnnouncedNotifId = latest.id;
+      showPhoneTopNotificationBanner(
+        context,
+        title: latest.title,
+        message: latest.message,
+      );
+      ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+    }
   }
 });
     final reports = feedState.filteredReports;

@@ -853,6 +853,7 @@ class LiveMediaPatchView(APIView):
         title = request.data.get('title')
         description = request.data.get('description')
         is_live_param = request.data.get('isLive')
+        was_live = bool(report.is_live)
 
         saved_video_url, final_images = persist_video_and_extract_poster(str(report.id), video_url, images)
         if saved_video_url is not None:
@@ -876,6 +877,35 @@ class LiveMediaPatchView(APIView):
                 except Exception:
                     pass
         report.save()
+
+        # Send a single one-time notification when a live broadcast ends and is saved as a replay
+        if was_live and not report.is_live:
+            try:
+                broadcaster_name = _resolve_real_user_name(report.reporter)
+                loc = getattr(report, 'location', None)
+                area_label = (loc.public_area if loc and loc.public_area else None) or 'Nigeria Community'
+                staff_recipients = User.objects.filter(
+                    role__in=['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
+                ).exclude(id=request.user.id)
+                resident_recipients = User.objects.filter(role='RESIDENT').exclude(id=request.user.id)
+                notify_users(
+                    staff_recipients,
+                    'NEW_REPORT',
+                    f"Live Ended & Saved: {broadcaster_name} ({area_label})",
+                    f"{broadcaster_name}'s live broadcast '{report.title}' has ended and is now saved for replay.",
+                    report=report,
+                    actor=request.user
+                )
+                notify_users(
+                    resident_recipients,
+                    'NEW_REPORT',
+                    f"Live Replay Saved: {broadcaster_name}",
+                    f"{broadcaster_name}'s live broadcast '{report.title}' has ended. Watch the saved replay on the feed.",
+                    report=report,
+                    actor=request.user
+                )
+            except Exception:
+                pass
 
         if isinstance(final_images, list):
             for img_url in final_images:

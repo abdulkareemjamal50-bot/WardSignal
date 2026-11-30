@@ -150,6 +150,8 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
 
   String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
 
+  String? _lastAnnouncedNotifId;
+
   @override
   Widget build(BuildContext context) {
     final queueState = ref.watch(staffQueueProvider);
@@ -160,12 +162,15 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
           next.unreadCount > prev.unreadCount &&
           next.notifications.isNotEmpty) {
         final latest = next.notifications.first;
-        showPhoneTopNotificationBanner(
-          context,
-          title: latest.title,
-          message: latest.message,
-        );
-        queueNotifier.loadQueue(forceRefresh: true);
+        if (_lastAnnouncedNotifId != latest.id) {
+          _lastAnnouncedNotifId = latest.id;
+          showPhoneTopNotificationBanner(
+            context,
+            title: latest.title,
+            message: latest.message,
+          );
+          queueNotifier.loadQueue(forceRefresh: true);
+        }
       }
     });
 

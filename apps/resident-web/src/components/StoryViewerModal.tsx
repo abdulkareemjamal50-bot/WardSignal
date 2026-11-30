@@ -129,7 +129,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     (currentGroup?.userId === currentUser?.id ||
       currentGroup?.userName === currentUser?.name ||
       currentGroup?.userName === 'You' ||
-      ['ADMIN', 'SUPERADMIN', 'STAFF'].includes(currentUser?.role));
+      ['ADMIN', 'SUPERADMIN', 'STAFF', 'MODERATOR'].includes(currentUser?.role));
 
   // Lock background scroll on mount
   useEffect(() => {

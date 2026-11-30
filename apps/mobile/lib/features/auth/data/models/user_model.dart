@@ -33,8 +33,15 @@ class UserModel extends Equatable {
     this.employeeCode,
   });
 
+  bool get isAdminRole => role == 'ADMIN' || role == 'SUPERADMIN';
+
   bool get isStaffRole =>
-      role == 'STAFF' || role == 'SUPERVISOR' || role == 'MODERATOR' || isStaff;
+      role == 'STAFF' ||
+      role == 'SUPERVISOR' ||
+      role == 'MODERATOR' ||
+      role == 'ADMIN' ||
+      role == 'SUPERADMIN' ||
+      isStaff;
 
   bool get isResidentRole => role == 'RESIDENT';
 
