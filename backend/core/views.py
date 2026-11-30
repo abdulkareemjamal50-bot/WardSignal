@@ -441,6 +441,11 @@ def notify_users(recipients, notification_type, title, message, report=None, act
         notifs = []
         for r in recipients:
             if r:
+                # Deduplication check for live start/end and similar announcements:
+                # ensure a user only receives one notification per event
+                if report and ('LIVE' in title.upper() or 'REPLAY' in title.upper()):
+                    if Notification.objects.filter(recipient=r, report=report, title=title).exists():
+                        continue
                 notifs.append(
                     Notification(
                         recipient=r,

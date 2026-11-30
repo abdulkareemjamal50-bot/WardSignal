@@ -51,5 +51,15 @@ abstract class IReportsRepository {
   Future<List<CategoryModel>> getCategories({bool forceRefresh = false});
   Future<List<DepartmentModel>> getDepartments({bool forceRefresh = false});
   Future<Map<String, dynamic>> getStats();
+  Future<void> pushLiveFrame(String reportId, String frameDataUrl);
+  Future<ReportModel> updateLiveMedia(
+    String reportId, {
+    String? videoUrl,
+    List<String>? images,
+    bool? isLive,
+    String? title,
+    String? description,
+  });
+  Future<Map<String, dynamic>> getLiveState(String reportId);
   Future<void> syncOfflineReports();
 }

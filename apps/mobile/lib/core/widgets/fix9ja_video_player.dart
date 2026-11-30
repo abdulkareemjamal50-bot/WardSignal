@@ -541,11 +541,45 @@ class _FullscreenLiveVideoDialog extends ConsumerStatefulWidget {
 class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideoDialog> {
   final TextEditingController _commentController = TextEditingController();
   bool _isMuted = false;
+  Timer? _livePollTimer;
+  Uint8List? _liveFrameBytes;
+  int _viewersCount = 1;
 
   @override
   void initState() {
     super.initState();
     widget.controller?.addListener(_onTick);
+    if (widget.isLive && widget.reportId != null) {
+      _startLivePolling();
+    }
+  }
+
+  void _startLivePolling() {
+    _pollLiveState();
+    _livePollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) => _pollLiveState());
+  }
+
+  Future<void> _pollLiveState() async {
+    if (!mounted || widget.reportId == null) return;
+    try {
+      final repo = ref.read(reportsRepositoryProvider);
+      final state = await repo.getLiveState(widget.reportId!);
+      if (!mounted) return;
+      if (state['liveFrame'] != null && state['liveFrame'] is String) {
+        final frameStr = state['liveFrame'] as String;
+        if (frameStr.contains(',')) {
+          final b64 = frameStr.split(',').last;
+          setState(() {
+            _liveFrameBytes = base64Decode(b64);
+          });
+        }
+      }
+      if (state['viewersCount'] != null) {
+        setState(() {
+          _viewersCount = (state['viewersCount'] as num).toInt();
+        });
+      }
+    } catch (_) {}
   }
 
   void _onTick() {
@@ -554,6 +588,7 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
 
   @override
   void dispose() {
+    _livePollTimer?.cancel();
     widget.controller?.removeListener(_onTick);
     _commentController.dispose();
     super.dispose();
@@ -605,6 +640,27 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                     },
                     child: VideoPlayer(ctrl),
                   ),
+                ),
+              )
+            else if (_liveFrameBytes != null)
+              Center(
+                child: Image.memory(
+                  _liveFrameBytes!,
+                  fit: BoxFit.contain,
+                ),
+              )
+            else
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(color: AppColors.primary),
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.isLive ? 'Connecting to live broadcast stream...' : 'Loading video evidence...',
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                  ],
                 ),
               ),
 
@@ -666,6 +722,28 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                                   ),
                                 ),
                               ),
+                              if (widget.isLive) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black45,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: Colors.white24),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.remove_red_eye_rounded, size: 10, color: Colors.white),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '$_viewersCount',
+                                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                           const SizedBox(height: 2),

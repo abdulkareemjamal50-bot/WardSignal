@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+// @ts-ignore
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { api, API_BASE_URL, saveUserReactionLocal, getSavedUserReactions, saveLocalCommentForReport } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -241,6 +243,16 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [activeImageIdx, setActiveImageIdx] = useState<number>(0);
   const [showLiveRoom, setShowLiveRoom] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (showShareMenu) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [showShareMenu]);
 
   useEffect(() => {
     setReactionsCount(report.reactionsCount ?? 0);
@@ -779,48 +791,56 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
       {/* 3. Recorded Resident Voice Note Waveform Player (if attached) */}
       {report.audioUrl && (
-        <div className="px-5 py-3 bg-emerald-50/60 border-b border-emerald-100 flex items-center justify-between gap-3">
-          <div className="flex items-center space-x-3 min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={handleToggleVoiceNote}
-              className="w-9 h-9 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white flex items-center justify-center shrink-0 transition-colors shadow-xs"
-              aria-label={playingVoiceNote ? 'Pause voice note' : 'Play voice note'}
-            >
-              <Icon
-                name={playingVoiceNote ? 'pause' : 'play'}
-                fill="currentColor"
-                className="w-4 h-4"
-              />
-            </button>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-[#008751] flex items-center space-x-1.5">
-                <Icon name="mic" className="w-3.5 h-3.5" />
-                <span>Resident Voice Note</span>
-              </div>
-              <div className="flex items-center space-x-1 mt-1 h-3">
-                {[40, 75, 55, 95, 60, 85, 45, 90, 70, 50, 80, 65, 95, 55, 75, 45].map((h, i) => (
-                  <span
-                    key={i}
-                    style={{ height: `${playingVoiceNote ? Math.max(25, (h + i * 11) % 100) : h}%` }}
-                    className={`w-1 rounded-full transition-all duration-200 ${
-                      playingVoiceNote ? 'bg-[#008751] animate-pulse' : 'bg-[#008751]/45'
-                    }`}
+        (() => {
+          const resolvedAudioUrl =
+            typeof report.audioUrl === 'string' && report.audioUrl.startsWith('/media/')
+              ? `${API_BASE_URL}${report.audioUrl}`
+              : report.audioUrl;
+          return (
+            <div className="px-5 py-3 bg-emerald-50/60 border-b border-emerald-100 flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={handleToggleVoiceNote}
+                  className="w-9 h-9 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white flex items-center justify-center shrink-0 transition-colors shadow-xs"
+                  aria-label={playingVoiceNote ? 'Pause voice note' : 'Play voice note'}
+                >
+                  <Icon
+                    name={playingVoiceNote ? 'pause' : 'play'}
+                    fill="currentColor"
+                    className="w-4 h-4"
                   />
-                ))}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-[#008751] flex items-center space-x-1.5">
+                    <Icon name="mic" className="w-3.5 h-3.5" />
+                    <span>Resident Voice Note</span>
+                  </div>
+                  <div className="flex items-center space-x-1 mt-1 h-3">
+                    {[40, 75, 55, 95, 60, 85, 45, 90, 70, 50, 80, 65, 95, 55, 75, 45].map((h, i) => (
+                      <span
+                        key={i}
+                        style={{ height: `${playingVoiceNote ? Math.max(25, (h + i * 11) % 100) : h}%` }}
+                        className={`w-1 rounded-full transition-all duration-200 ${
+                          playingVoiceNote ? 'bg-[#008751] animate-pulse' : 'bg-[#008751]/45'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
+              <audio
+                ref={voiceNoteAudioRef}
+                src={resolvedAudioUrl}
+                onEnded={() => setPlayingVoiceNote(false)}
+                onPause={() => setPlayingVoiceNote(false)}
+                onPlay={() => setPlayingVoiceNote(true)}
+                controls
+                className="h-8 max-w-[150px] sm:max-w-[220px]"
+              />
             </div>
-          </div>
-          <audio
-            ref={voiceNoteAudioRef}
-            src={report.audioUrl}
-            onEnded={() => setPlayingVoiceNote(false)}
-            onPause={() => setPlayingVoiceNote(false)}
-            onPlay={() => setPlayingVoiceNote(true)}
-            controls
-            className="h-8 max-w-[150px] sm:max-w-[220px]"
-          />
-        </div>
+          );
+        })()
       )}
 
       {/* 5. Modern Social Interaction & Reaction Bar */}
@@ -938,9 +958,9 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                 <span>Share</span>
               </button>
 
-              {showShareMenu && (
+              {showShareMenu && typeof document !== 'undefined' && createPortal(
                 <div
-                  className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+                  className="fixed inset-0 w-screen h-screen z-[99999] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 select-none"
                   onClick={() => setShowShareMenu(false)}
                 >
                   <div
@@ -957,6 +977,25 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                         <Icon name="x" className="w-4 h-4" />
                       </button>
                     </div>
+                    {typeof navigator !== 'undefined' && 'share' in navigator && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.share({
+                              title: report.title,
+                              text: shareText,
+                              url: shareUrl,
+                            });
+                            setShowShareMenu(false);
+                          } catch {}
+                        }}
+                        className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-sm font-bold text-[#008751] transition-colors cursor-pointer"
+                      >
+                        <Icon name="share" className="w-4 h-4 text-[#008751]" />
+                        <span>Share via Mobile Apps...</span>
+                      </button>
+                    )}
                     <a
                       href={`https://wa.me/?text=${encodeURIComponent(shareText + ' ' + shareUrl)}`}
                       target="_blank"
@@ -1006,7 +1045,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                       <span>{copiedLink ? 'Link Copied!' : 'Copy Direct Link'}</span>
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
             </div>
           </div>

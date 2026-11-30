@@ -400,8 +400,19 @@ export const api = {
       const res = await apiClient.post(`/api/reports/${id}/live-join/`, data || {});
       return res.data;
     },
-    getLiveState: async (id: string) => {
-      const res = await apiClient.get(`/api/reports/${id}/live-state/`);
+    leaveLive: async (id: string, data?: { viewerId?: string; guestId?: string }) => {
+      try {
+        const res = await apiClient.post(`/api/reports/${id}/live-leave/`, data || {});
+        return res.data;
+      } catch {
+        return { ok: false };
+      }
+    },
+    getLiveState: async (id: string, viewerId?: string) => {
+      const url = viewerId
+        ? `/api/reports/${id}/live-state/?viewerId=${encodeURIComponent(viewerId)}`
+        : `/api/reports/${id}/live-state/`;
+      const res = await apiClient.get(url);
       return res.data;
     },
     pushLiveFrame: async (id: string, frameDataUrl: string) => {

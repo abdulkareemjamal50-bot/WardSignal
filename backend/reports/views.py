@@ -772,7 +772,8 @@ class LiveJoinView(APIView):
             'name': resolved_name,
             'avatar': resolved_avatar,
             'role': resolved_role,
-            'joinedAt': time.time()
+            'joinedAt': time.time(),
+            'lastSeen': time.time(),
         }
 
         # Add join notification comment
@@ -786,9 +787,16 @@ class LiveJoinView(APIView):
     def build_room_state(self, report, request=None):
         rep_id = str(report.id)
         room = LIVE_ROOM_VIEWERS.get(rep_id, {})
-        viewers_list = list(room.values())
+        # Purge inactive/ghost viewers older than 18 seconds
+        now = time.time()
+        active_room = {
+            vid: v for vid, v in room.items()
+            if (now - v.get('lastSeen', v.get('joinedAt', 0))) < 18
+        }
+        LIVE_ROOM_VIEWERS[rep_id] = active_room
+        viewers_list = list(active_room.values())
         frame_info = LIVE_ROOM_FRAMES.get(rep_id)
-        frame_data = frame_info['frame'] if frame_info and (time.time() - frame_info['time']) < 60 else None
+        frame_data = frame_info['frame'] if frame_info and (now - frame_info['time']) < 60 else None
 
         rep_data = serialize_report(report, is_detail=True, request=request)
         return {
@@ -812,9 +820,26 @@ class LiveStateView(APIView):
 
         rep_id = str(report.id)
         room = LIVE_ROOM_VIEWERS.get(rep_id, {})
-        viewers_list = list(room.values())
+        now = time.time()
+
+        # Update heartbeat for current viewer if specified
+        auth_user = get_optional_auth_user(request)
+        current_viewer_id = request.query_params.get('viewerId') or request.query_params.get('guestId')
+        if auth_user:
+            current_viewer_id = str(auth_user.id)
+        if current_viewer_id and current_viewer_id in room:
+            room[current_viewer_id]['lastSeen'] = now
+
+        # Purge stale ghost viewers
+        active_room = {
+            vid: v for vid, v in room.items()
+            if (now - v.get('lastSeen', v.get('joinedAt', 0))) < 18
+        }
+        LIVE_ROOM_VIEWERS[rep_id] = active_room
+        viewers_list = list(active_room.values())
+
         frame_info = LIVE_ROOM_FRAMES.get(rep_id)
-        frame_data = frame_info['frame'] if frame_info and (time.time() - frame_info['time']) < 60 else None
+        frame_data = frame_info['frame'] if frame_info and (now - frame_info['time']) < 60 else None
 
         rep_data = serialize_report(report, is_detail=True, request=request)
         return Response({
@@ -827,6 +852,19 @@ class LiveStateView(APIView):
             'reactionsCount': rep_data.get('reactionsCount', 0),
             'liveFrame': frame_data
         })
+
+class LiveLeaveView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, id):
+        viewer_id = request.data.get('viewerId') or request.data.get('guestId')
+        auth_user = get_optional_auth_user(request)
+        if auth_user:
+            viewer_id = str(auth_user.id)
+        rep_id = str(id)
+        if rep_id in LIVE_ROOM_VIEWERS and viewer_id:
+            LIVE_ROOM_VIEWERS[rep_id].pop(viewer_id, None)
+        return Response({'ok': True})
 
 class LiveFrameView(APIView):
     permission_classes = [AllowAny]

@@ -97,7 +97,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
     const pollInterval = setInterval(() => {
       api.reports
-        .getLiveState(report.id)
+        .getLiveState(report.id, guestId)
         .then((state) => {
           if (!active || !state) return;
           setLiveState(state);
@@ -113,7 +113,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
           }
         })
         .catch(() => {});
-    }, 2500);
+    }, 850);
 
     const timerInterval = setInterval(() => {
       setElapsedSec((s) => s + 1);
@@ -123,6 +123,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
       active = false;
       clearInterval(pollInterval);
       clearInterval(timerInterval);
+      api.reports.leaveLive(report.id, { viewerId: guestId, guestId });
     };
   }, [report.id]);
 
@@ -279,14 +280,14 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 backdrop-blur-md p-0 md:p-6 animate-fade-in"
+      className="fixed inset-0 w-screen h-screen z-[99999] flex items-center justify-center bg-black/95 backdrop-blur-md p-0 md:p-6 overflow-hidden select-none animate-fade-in"
       onClick={onClose}
     >
       {/* Responsive Facebook Live / Instagram Live Container:
           - Mobile (< md): Full-screen 100dvh vertical stage with overlaid live chat
           - Desktop (>= md): Clean 12-column theater split (7-col Video Stage + 5-col Live Chat Sidebar) */}
       <div
-        className="relative w-full h-[100dvh] md:h-[85vh] md:max-h-[780px] md:max-w-5xl md:rounded-3xl overflow-hidden bg-slate-950 text-white border-0 md:border md:border-white/15 shadow-2xl flex flex-col md:grid md:grid-cols-12"
+        className="relative w-full h-full max-h-[100dvh] md:h-[85vh] md:max-h-[780px] md:max-w-5xl md:rounded-3xl overflow-hidden bg-slate-950 text-white border-0 md:border md:border-white/15 shadow-2xl flex flex-col md:grid md:grid-cols-12"
         onClick={(e) => e.stopPropagation()}
       >
         {/* LEFT / MAIN STAGE: Live Video Stream or Saved Video Replay (7 cols on Desktop, Fullscreen on Mobile) */}

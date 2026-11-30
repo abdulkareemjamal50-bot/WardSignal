@@ -247,6 +247,35 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }
 
   @override
+  Future<void> pushLiveFrame(String reportId, String frameDataUrl) async {
+    return await _remoteDataSource.pushLiveFrame(reportId, frameDataUrl);
+  }
+
+  @override
+  Future<ReportModel> updateLiveMedia(
+    String reportId, {
+    String? videoUrl,
+    List<String>? images,
+    bool? isLive,
+    String? title,
+    String? description,
+  }) async {
+    return await _remoteDataSource.updateLiveMedia(
+      reportId,
+      videoUrl: videoUrl,
+      images: images,
+      isLive: isLive,
+      title: title,
+      description: description,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> getLiveState(String reportId) async {
+    return await _remoteDataSource.getLiveState(reportId);
+  }
+
+  @override
   Future<void> syncOfflineReports() async {
     await _offlineQueue.loadQueue();
     final items = _offlineQueue.items.where((i) => i.status == QueueSyncStatus.pendingSync || i.status == QueueSyncStatus.failed).toList();

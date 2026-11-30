@@ -50,6 +50,16 @@ abstract class IReportsRemoteDataSource {
   Future<List<CategoryModel>> getCategories();
   Future<List<DepartmentModel>> getDepartments();
   Future<Map<String, dynamic>> getStats();
+  Future<void> pushLiveFrame(String reportId, String frameDataUrl);
+  Future<ReportModel> updateLiveMedia(
+    String reportId, {
+    String? videoUrl,
+    List<String>? images,
+    bool? isLive,
+    String? title,
+    String? description,
+  });
+  Future<Map<String, dynamic>> getLiveState(String reportId);
 }
 
 class ReportsRemoteDataSource implements IReportsRemoteDataSource {
@@ -337,6 +347,54 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
   Future<Map<String, dynamic>> getStats() async {
     try {
       final response = await _dioClient.dio.get('/api/meta/stats/');
+      return response.data as Map<String, dynamic>;
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<void> pushLiveFrame(String reportId, String frameDataUrl) async {
+    try {
+      await _dioClient.dio.post(
+        '/api/reports/$reportId/live-frame/',
+        data: {'frameDataUrl': frameDataUrl},
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<ReportModel> updateLiveMedia(
+    String reportId, {
+    String? videoUrl,
+    List<String>? images,
+    bool? isLive,
+    String? title,
+    String? description,
+  }) async {
+    try {
+      final response = await _dioClient.dio.patch(
+        '/api/reports/$reportId/live-media/',
+        data: {
+          if (videoUrl != null) 'videoUrl': videoUrl,
+          if (images != null) 'images': images,
+          if (isLive != null) 'isLive': isLive,
+          if (title != null) 'title': title,
+          if (description != null) 'description': description,
+        },
+      );
+      final data = response.data as Map<String, dynamic>;
+      final reportJson = (data['report'] ?? data) as Map<String, dynamic>;
+      return ReportModel.fromJson(reportJson);
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> getLiveState(String reportId) async {
+    try {
+      final response = await _dioClient.dio.get('/api/reports/$reportId/live-state/');
       return response.data as Map<String, dynamic>;
     } catch (e) {
       throw _dioClient.handleDioError(e);

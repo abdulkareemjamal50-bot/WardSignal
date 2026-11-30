@@ -44,6 +44,9 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
   String _recordedDurationStr = '00:00';
   String _recordedSizeStr = '0 MB';
   bool _isPosting = false;
+  String? _activeLiveReportId;
+  Timer? _liveHeartbeatTimer;
+  int _activeViewers = 1;
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descController = TextEditingController();
@@ -148,8 +151,48 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
     if (_cameras.length < 2) return;
     ref.read(audioServiceProvider).playClickSound();
 
+    final prev = _cameraController;
+    final wasRecording = _isBroadcasting && (prev?.value.isRecordingVideo ?? false);
+
     _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
-    await _setupController(_cameras[_selectedCameraIndex]);
+    final nextDesc = _cameras[_selectedCameraIndex];
+
+    try {
+      if (wasRecording && prev != null) {
+        try {
+          await prev.stopVideoRecording();
+        } catch (_) {}
+      }
+
+      await prev?.dispose();
+
+      final controller = CameraController(
+        nextDesc,
+        ResolutionPreset.high,
+        enableAudio: true,
+      );
+
+      await controller.initialize();
+      if (!mounted) return;
+
+      if (wasRecording) {
+        try {
+          await controller.startVideoRecording();
+        } catch (_) {}
+      }
+
+      setState(() {
+        _cameraController = controller;
+        _isCameraInitialized = true;
+        _errorMessage = null;
+        _isFlashOn = false;
+      });
+    } catch (e) {
+      debugPrint('Error flipping camera: $e');
+      if (mounted) {
+        _setupController(_cameras[_selectedCameraIndex]);
+      }
+    }
   }
 
   Future<void> _startBroadcast() async {
@@ -175,6 +218,52 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
         }
         setState(() => _secondsElapsed++);
       });
+
+      // Synchronize live incident creation with backend so other residents/staff are notified immediately
+      final authState = ref.read(authNotifierProvider);
+      final repo = ref.read(reportsRepositoryProvider);
+      final loc = widget.locationTag.isNotEmpty ? widget.locationTag : 'Nigeria Community';
+
+      if (authState.isAuthenticated) {
+        try {
+          final categoriesAsync = await ref.read(categoriesProvider.future);
+          String categoryId = '1';
+          if (categoriesAsync.isNotEmpty) {
+            final match = categoriesAsync.firstWhere(
+              (c) => c.name.toLowerCase().contains(_selectedCategoryName.toLowerCase().split(' ').first),
+              orElse: () => categoriesAsync.first,
+            );
+            categoryId = match.id;
+          }
+
+          final created = await repo.createReport(
+            title: 'Live Camera Report: Defect in $loc',
+            description: 'Live continuous broadcast stream on Fix9ja civic network.',
+            categoryId: categoryId,
+            severity: 'CRITICAL',
+            publicArea: loc,
+            isLive: true,
+          );
+          _activeLiveReportId = created.id;
+
+          _liveHeartbeatTimer = Timer.periodic(const Duration(milliseconds: 1500), (t) async {
+            if (!mounted || !_isBroadcasting || _activeLiveReportId == null) {
+              t.cancel();
+              return;
+            }
+            try {
+              final state = await repo.getLiveState(_activeLiveReportId!);
+              if (mounted && state['viewersCount'] != null) {
+                setState(() {
+                  _activeViewers = (state['viewersCount'] as num).toInt();
+                });
+              }
+            } catch (_) {}
+          });
+        } catch (err) {
+          debugPrint('Error initializing live broadcast report: $err');
+        }
+      }
     } catch (e) {
       debugPrint('Failed to start video recording: $e');
       _fallbackNativeVideoRecord();
@@ -206,6 +295,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
     if (controller == null || !controller.value.isRecordingVideo) return;
 
     _timer?.cancel();
+    _liveHeartbeatTimer?.cancel();
     ref.read(audioServiceProvider).playSuccessSound();
 
     try {
@@ -217,6 +307,27 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
       final minutes = (_secondsElapsed ~/ 60).toString().padLeft(2, '0');
       final seconds = (_secondsElapsed % 60).toString().padLeft(2, '0');
       final durationStr = '$minutes:$seconds';
+
+      if (_activeLiveReportId != null) {
+        // Automatically save recorded replay to existing live report on backend (Facebook-style auto-save)
+        try {
+          String? encodedVideoDataUrl;
+          if (file.existsSync()) {
+            final bytes = await file.readAsBytes();
+            encodedVideoDataUrl = 'data:video/mp4;base64,${base64Encode(bytes)}';
+          }
+          final repo = ref.read(reportsRepositoryProvider);
+          await repo.updateLiveMedia(
+            _activeLiveReportId!,
+            videoUrl: encodedVideoDataUrl,
+            isLive: false,
+          );
+          ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+          ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
+        } catch (saveErr) {
+          debugPrint('Error auto-saving live replay: $saveErr');
+        }
+      }
 
       _preparePostSummary(recordedFile.path, durationStr, '$sizeMb MB');
     } catch (e) {
@@ -321,6 +432,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _liveHeartbeatTimer?.cancel();
     _cameraController?.dispose();
     _titleController.dispose();
     _descController.dispose();
