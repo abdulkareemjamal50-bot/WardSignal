@@ -280,7 +280,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
   return createPortal(
     <div
-      className="fixed inset-0 w-screen h-screen z-[99999] flex items-center justify-center bg-black/95 backdrop-blur-md p-0 md:p-6 overflow-hidden select-none animate-fade-in"
+      className="fixed inset-0 top-0 left-0 w-screen h-screen z-[99999] flex items-center justify-center bg-black/95 backdrop-blur-md p-0 md:p-6 overflow-hidden select-none animate-fade-in"
       onClick={onClose}
     >
       {/* Responsive Facebook Live / Instagram Live Container:
@@ -294,12 +294,27 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
         <div className="relative flex-1 md:col-span-7 bg-black flex flex-col justify-between overflow-hidden h-full">
           {/* Video / Live Frame Surface */}
           <div className="absolute inset-0 flex items-center justify-center bg-black">
-            {liveState?.liveFrame && isCurrentlyLive ? (
-              <img
-                src={liveState.liveFrame}
-                alt={report.title}
-                className="w-full h-full object-contain"
-              />
+            {isCurrentlyLive ? (
+              liveState?.liveFrame ? (
+                <img
+                  src={liveState.liveFrame}
+                  alt={report.title}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center p-8 text-center space-y-3">
+                  <div className="w-14 h-14 rounded-full bg-red-600/20 border border-red-500/50 flex items-center justify-center text-red-500 animate-pulse">
+                    <Icon name="radio" className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-sm font-extrabold text-white flex items-center justify-center space-x-2">
+                      <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                      <span>Connecting to live broadcast stream...</span>
+                    </div>
+                    <p className="text-xs text-slate-400">Receiving on-the-scene camera feed from broadcaster</p>
+                  </div>
+                </div>
+              )
             ) : resolvedVideoUrl ? (
               <video
                 ref={videoPlayerRef}
@@ -329,15 +344,16 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
               </div>
             )}
 
-            {/* Center Play Button Overlay when Saved Video is Paused */}
-            {resolvedVideoUrl && !isPlayingVideo && (
+            {/* Tap to Watch Saved Video Overlay when Autoplay is Paused */}
+            {!isCurrentlyLive && resolvedVideoUrl && !isPlayingVideo && (
               <button
                 type="button"
                 onClick={handleTogglePlayPause}
-                className="absolute z-20 w-16 h-16 rounded-full bg-[#008751]/90 hover:bg-[#008751] text-white border-2 border-white flex items-center justify-center shadow-2xl transition-transform hover:scale-105 cursor-pointer"
-                aria-label="Play saved live video"
+                className="absolute z-20 px-5 py-3 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white border-2 border-white flex items-center space-x-2.5 shadow-2xl transition-transform hover:scale-105 cursor-pointer"
+                aria-label="Tap to watch video replay"
               >
-                <Icon name="play" fill="currentColor" className="w-7 h-7 ml-0.5" />
+                <Icon name="play" fill="currentColor" className="w-5 h-5 ml-0.5" />
+                <span className="text-xs font-extrabold uppercase tracking-wider">Tap to Watch Replay</span>
               </button>
             )}
           </div>

@@ -537,7 +537,7 @@ export default function NewReportPage() {
               }
             })
             .catch(() => {});
-        }, 2500);
+        }, 800);
       }
     } catch {}
   };

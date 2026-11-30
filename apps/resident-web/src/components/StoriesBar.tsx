@@ -246,6 +246,92 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
   );
   const myGroup = myGroupIndex >= 0 ? userGroups[myGroupIndex] : null;
 
+  // Check if current user is actively broadcasting live
+  const myActiveLive = useMemo(() => {
+    if (!currentUser) return null;
+    return (liveReports || []).find((r: any) => {
+      const isId = r.reporterId && currentUser.id && r.reporterId === currentUser.id;
+      const isEmail = r.reporterEmail && currentUser.email && r.reporterEmail.toLowerCase() === currentUser.email.toLowerCase();
+      const isName = r.reporterName && currentUser.name && r.reporterName.toLowerCase() === currentUser.name.toLowerCase();
+      return isId || isEmail || isName;
+    });
+  }, [liveReports, currentUser]);
+
+  // Unified community user circles: EXACTLY ONE circle per resident identity.
+  // If a resident is currently live, their permanent circle displays the red LIVE badge and ring.
+  // When live ends, the LIVE ring disappears and their circle reverts to regular story / post.
+  const unifiedUserCircles = useMemo(() => {
+    const map = new Map<string, {
+      userId?: string;
+      userName: string;
+      userAvatar?: string;
+      isLive: boolean;
+      liveReport?: any;
+      groupIndex?: number;
+      slidesCount?: number;
+      mediaUrl?: string;
+      mediaType?: string;
+      text?: string;
+    }>();
+
+    // 1. Add active live broadcasters
+    (liveReports || []).forEach((liveRep: any) => {
+      const isMe = currentUser && (
+        (liveRep.reporterId && liveRep.reporterId === currentUser.id) ||
+        (liveRep.reporterEmail && currentUser.email && liveRep.reporterEmail.toLowerCase() === currentUser.email.toLowerCase()) ||
+        (liveRep.reporterName && currentUser.name && liveRep.reporterName.toLowerCase() === currentUser.name.toLowerCase())
+      );
+      if (isMe) return;
+
+      const rName =
+        (liveRep.reporterName && liveRep.reporterName !== 'Community Resident' ? liveRep.reporterName : null) ||
+        (liveRep.reporterEmail ? liveRep.reporterEmail.split('@')[0] : 'Resident');
+      const key = liveRep.reporterId ? `user-${liveRep.reporterId}` : `name-${rName.toLowerCase().trim()}`;
+      const avatar = liveRep.reporterAvatar || liveRep.coverImage;
+
+      map.set(key, {
+        userId: liveRep.reporterId,
+        userName: rName,
+        userAvatar: avatar,
+        isLive: true,
+        liveReport: liveRep,
+      });
+    });
+
+    // 2. Merge regular community status groups for other users
+    userGroups.forEach((group, index) => {
+      if (myGroup && index === myGroupIndex) return;
+
+      const key = group.userId ? `user-${group.userId}` : `name-${group.userName.toLowerCase().trim()}`;
+      const existing = map.get(key);
+      const latestSlide = group.slides[group.slides.length - 1];
+
+      if (existing) {
+        // User is currently live: retain their single circle and attach story group index
+        existing.groupIndex = index;
+        existing.slidesCount = group.slides.length;
+        if (!existing.userAvatar && group.userAvatar) {
+          existing.userAvatar = group.userAvatar;
+        }
+      } else {
+        // User is not live: single permanent story circle
+        map.set(key, {
+          userId: group.userId,
+          userName: group.userName,
+          userAvatar: group.userAvatar,
+          isLive: false,
+          groupIndex: index,
+          slidesCount: group.slides.length,
+          mediaUrl: latestSlide?.mediaUrl,
+          mediaType: latestSlide?.mediaType,
+          text: latestSlide?.text,
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [liveReports, userGroups, currentUser, myGroup, myGroupIndex]);
+
   const handleCloseViewer = () => {
     setActiveGroupIndex(null);
     onCloseExternalViewer?.();
@@ -257,24 +343,34 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
         className="flex items-center space-x-3.5 sm:space-x-5 overflow-x-auto pb-1 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden select-none"
         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
       >
-        {/* 1. Add Status / Your Story Circle */}
+        {/* 1. Add Status / Your Permanent Profile Circle (Shows LIVE ring when You are broadcasting) */}
         <div className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group">
           <div className="relative p-0.5 rounded-full transition-transform group-hover:scale-105">
             <button
               type="button"
               onClick={() => {
-                if (myGroup) {
+                if (myActiveLive) {
+                  onOpenLiveModal(myActiveLive);
+                } else if (myGroup) {
                   setActiveGroupIndex(myGroupIndex);
                 } else {
                   setIsCreatingStory(true);
                 }
               }}
               className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 ${
-                myGroup
+                myActiveLive
+                  ? 'border-red-500 ring-2 ring-red-500/50'
+                  : myGroup
                   ? 'border-[#008751] ring-2 ring-[#008751]/30'
                   : 'border-slate-200'
               } bg-slate-100 flex items-center justify-center focus:outline-none cursor-pointer`}
-              title={myGroup ? `View your active status (${myGroup.slides.length} slides)` : 'Post a status update'}
+              title={
+                myActiveLive
+                  ? 'You are LIVE! Tap to view your live broadcast'
+                  : myGroup
+                  ? `View your active status (${myGroup.slides.length} slides)`
+                  : 'Post a status update'
+              }
             >
               {currentUser?.avatar ? (
                 <img
@@ -291,113 +387,133 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
                   )}
                 </div>
               )}
+
+              {/* LIVE badge overlay when You are broadcasting */}
+              {myActiveLive && (
+                <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[7px] sm:text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
+                  LIVE
+                </div>
+              )}
             </button>
 
-            {/* Quick "+ Add" Button Overlay */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsCreatingStory(true);
-              }}
-              className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#008751] hover:bg-emerald-700 border-2 border-white flex items-center justify-center text-white shadow-xs focus:outline-none transition-transform active:scale-95 cursor-pointer"
-              title="Add new status update"
-            >
-              <Icon name="plus" className="w-3 h-3" strokeWidth={3} />
-            </button>
+            {/* Quick "+ Add" Button Overlay (shown when not currently broadcasting) */}
+            {!myActiveLive && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsCreatingStory(true);
+                }}
+                className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#008751] hover:bg-emerald-700 border-2 border-white flex items-center justify-center text-white shadow-xs focus:outline-none transition-transform active:scale-95 cursor-pointer"
+                title="Add new status update"
+              >
+                <Icon name="plus" className="w-3 h-3" strokeWidth={3} />
+              </button>
+            )}
           </div>
 
           <button
             type="button"
             onClick={() => {
-              if (myGroup) {
+              if (myActiveLive) {
+                onOpenLiveModal(myActiveLive);
+              } else if (myGroup) {
                 setActiveGroupIndex(myGroupIndex);
               } else {
                 setIsCreatingStory(true);
               }
             }}
-            className="text-[11px] sm:text-xs font-bold text-slate-800 tracking-tight hover:text-[#008751] transition-colors cursor-pointer"
+            className={`text-[11px] sm:text-xs font-bold tracking-tight transition-colors cursor-pointer flex items-center space-x-1 ${
+              myActiveLive ? 'text-red-600' : 'text-slate-800 hover:text-[#008751]'
+            }`}
           >
-            {myGroup ? `You (${myGroup.slides.length})` : 'Add Status'}
+            {myActiveLive && <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping shrink-0" />}
+            <span>{myActiveLive ? 'You (LIVE)' : myGroup ? `You (${myGroup.slides.length})` : 'Add Status'}</span>
           </button>
         </div>
 
-        {/* 2. Active Instagram Live Broadcast Circles (small status circles for every active live) */}
-        {liveReports.map((liveRep) => {
-          const liveAvatar = liveRep.reporterAvatar || liveRep.coverImage || '/images/awolowo-crater.jpg';
-          const liveLabel = liveRep.reporterName ? liveRep.reporterName.split(' ')[0] : 'Live Now';
-          return (
-            <button
-              key={`live-circle-${liveRep.id}`}
-              type="button"
-              onClick={() => onOpenLiveModal(liveRep)}
-              className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group focus:outline-none cursor-pointer"
-              title={`Tap to join ${liveRep.reporterName || 'Resident'}'s live broadcast`}
-            >
-              <div className="p-0.5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-600 to-red-600 ring-2 ring-red-500/40 animate-pulse transition-transform group-hover:scale-105">
-                <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
-                  <img
-                    src={liveAvatar}
-                    alt={liveRep.reporterName || 'Live Incident Stream'}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-red-900/25 flex items-center justify-center">
-                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping absolute" />
-                    <Icon name="radio" className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow relative" />
-                  </div>
-                  <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[7px] sm:text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
-                    LIVE
+        {/* 2. Unified Community Resident Status Circles (Strictly ONE Circle per User Account) */}
+        {unifiedUserCircles.map((userCircle) => {
+          const hasMultiple = (userCircle.slidesCount ?? 0) > 1;
+          const displayLabel = userCircle.userName ? userCircle.userName.split(' ')[0] : 'Resident';
+
+          if (userCircle.isLive && userCircle.liveReport) {
+            // Active Live Broadcast Circle for this user
+            const liveAvatar = userCircle.userAvatar || userCircle.liveReport.coverImage || '/images/awolowo-crater.jpg';
+            return (
+              <button
+                key={userCircle.userId ? `live-user-${userCircle.userId}` : `live-user-${userCircle.userName}`}
+                type="button"
+                onClick={() => onOpenLiveModal(userCircle.liveReport)}
+                className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group focus:outline-none cursor-pointer"
+                title={`${userCircle.userName} is LIVE. Tap to watch broadcast.`}
+              >
+                <div className="p-0.5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-600 to-red-600 ring-2 ring-red-500/40 animate-pulse transition-transform group-hover:scale-105">
+                  <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
+                    <img
+                      src={liveAvatar}
+                      alt={userCircle.userName}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-red-900/25 flex items-center justify-center">
+                      <span className="w-2 h-2 rounded-full bg-red-500 animate-ping absolute" />
+                      <Icon name="radio" className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow relative" />
+                    </div>
+                    <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[7px] sm:text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
+                      LIVE
+                    </div>
                   </div>
                 </div>
-              </div>
-              <span className="text-[11px] sm:text-xs font-bold text-red-600 tracking-tight flex items-center space-x-1 max-w-[74px] truncate">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping shrink-0" />
-                <span className="truncate">{liveLabel}</span>
-              </span>
-            </button>
-          );
-        })}
-
-        {/* 3. Community Residents Status Rings (One Ring per User Account) */}
-        {userGroups.map((group, index) => {
-          if (myGroup && index === myGroupIndex) {
-            return null;
+                <span className="text-[11px] sm:text-xs font-bold text-red-600 tracking-tight flex items-center space-x-1 max-w-[74px] truncate">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping shrink-0" />
+                  <span className="truncate">{displayLabel}</span>
+                </span>
+              </button>
+            );
           }
 
-          const latestSlide = group.slides[group.slides.length - 1];
-          const hasMultiple = group.slides.length > 1;
-
+          // Regular 24h Civic Story Circle for this user
           return (
             <button
-              key={group.userId || group.userName}
+              key={userCircle.userId ? `story-user-${userCircle.userId}` : `story-user-${userCircle.userName}`}
               type="button"
-              onClick={() => setActiveGroupIndex(index)}
+              onClick={() => {
+                if (typeof userCircle.groupIndex === 'number') {
+                  setActiveGroupIndex(userCircle.groupIndex);
+                }
+              }}
               className="flex flex-col items-center space-y-1 sm:space-y-1.5 shrink-0 group focus:outline-none cursor-pointer"
-              title={`${group.userName}: ${group.slides.length} status update${hasMultiple ? 's' : ''} (Disappears after 24h)`}
+              title={`${userCircle.userName}: ${userCircle.slidesCount || 1} status update${hasMultiple ? 's' : ''}`}
             >
               <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-500 to-amber-400 ring-2 ring-[#008751]/25 transition-transform group-hover:scale-105">
                 <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-900 flex items-center justify-center">
-                  {latestSlide.mediaUrl ? (
-                    latestSlide.mediaType === 'video' ? (
+                  {userCircle.mediaUrl ? (
+                    userCircle.mediaType === 'video' ? (
                       <video
-                        src={latestSlide.mediaUrl}
+                        src={userCircle.mediaUrl}
                         muted
                         playsInline
                         className="w-full h-full object-cover"
                       />
                     ) : (
                       <img
-                        src={latestSlide.mediaUrl}
-                        alt={group.userName}
+                        src={userCircle.mediaUrl}
+                        alt={userCircle.userName}
                         className="w-full h-full object-cover"
                       />
                     )
+                  ) : userCircle.userAvatar ? (
+                    <img
+                      src={userCircle.userAvatar}
+                      alt={userCircle.userName}
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <div
                       className="w-full h-full flex items-center justify-center p-1.5 bg-gradient-to-br from-emerald-600 via-[#008751] to-teal-950"
                     >
                       <span className="text-[9px] sm:text-[10px] text-white font-extrabold line-clamp-2 text-center leading-tight">
-                        {latestSlide.text}
+                        {userCircle.text || userCircle.userName.charAt(0)}
                       </span>
                     </div>
                   )}
@@ -405,13 +521,13 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
 
                 {hasMultiple && (
                   <div className="absolute top-0 right-0 w-4 h-4 rounded-full bg-slate-900 text-white text-[8px] sm:text-[9px] font-black border border-white flex items-center justify-center shadow-xs">
-                    {group.slides.length}
+                    {userCircle.slidesCount}
                   </div>
                 )}
               </div>
 
               <span className="text-[11px] sm:text-xs font-semibold text-slate-700 truncate max-w-[70px] sm:max-w-[78px] tracking-tight">
-                {group.userName.split(' ')[0]}
+                {displayLabel}
               </span>
             </button>
           );
