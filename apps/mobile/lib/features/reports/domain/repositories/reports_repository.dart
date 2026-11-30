@@ -40,6 +40,7 @@ abstract class IReportsRepository {
     String? userId,
   });
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId);
+  Future<void> deleteReport(String reportId);
   Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType);
   Future<int> supportReport(String reportId);
   Future<ReportModel> updateStatus(String reportId, String status, {String? note});

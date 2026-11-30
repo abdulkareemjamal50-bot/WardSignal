@@ -39,6 +39,7 @@ abstract class IReportsRemoteDataSource {
     String? userId,
   });
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId);
+  Future<void> deleteReport(String reportId);
   Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType);
   Future<int> supportReport(String reportId);
   Future<ReportModel> updateStatus(String reportId, String status, {String? note});
@@ -178,6 +179,15 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
       final data = response.data as Map<String, dynamic>;
       final list = (data['comments'] ?? []) as List;
       return list.map((c) => ReportCommentModel.fromJson(c as Map<String, dynamic>)).toList();
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<void> deleteReport(String reportId) async {
+    try {
+      await _dioClient.dio.delete('/api/reports/$reportId/');
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }

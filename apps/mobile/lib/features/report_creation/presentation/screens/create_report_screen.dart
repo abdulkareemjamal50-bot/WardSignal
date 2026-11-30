@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/constants/app_radius.dart';
+import '../../../../core/constants/civic_audio_constants.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
@@ -277,7 +278,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         longitude: _longitude ?? 7.3986,
         images: _base64Images,
         videoUrl: finalVideoPayload,
-        audioUrl: null,
+        audioUrl: _hasVoiceNote ? kCivicVoiceTransmissionDataUri : null,
         isLive: _isLive,
         reporterName: currentUser?.name,
         userEmail: currentUser?.email,

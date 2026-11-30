@@ -165,6 +165,11 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }
 
   @override
+  Future<void> deleteReport(String reportId) async {
+    await _remoteDataSource.deleteReport(reportId);
+  }
+
+  @override
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId) async {
     return await _remoteDataSource.deleteComment(reportId, commentId);
   }

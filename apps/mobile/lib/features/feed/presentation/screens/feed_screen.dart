@@ -1,6 +1,7 @@
 import 'dart:io';
 import '../../../../core/config/app_config.dart';
 import 'dart:convert';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -39,6 +40,8 @@ class FeedScreen extends ConsumerStatefulWidget {
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final AudioPlayer _feedVoicePlayer = AudioPlayer();
+  String? _playingFeedAudioReportId;
   bool _showHowItWorks = false;
   final Set<String> _bookmarkedPostIds = {};
   final Set<String> _heartBurstPostIds = {};
@@ -88,8 +91,92 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   void dispose() {
+    _feedVoicePlayer.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleFeedAudio(String reportId, String audioUrl) async {
+    try {
+      if (_playingFeedAudioReportId == reportId) {
+        await _feedVoicePlayer.stop();
+        if (mounted) setState(() => _playingFeedAudioReportId = null);
+        return;
+      }
+      await _feedVoicePlayer.stop();
+      _feedVoicePlayer.onPlayerComplete.listen((_) {
+        if (mounted) setState(() => _playingFeedAudioReportId = null);
+      });
+      final trimmed = audioUrl.trim();
+      if (trimmed.startsWith('data:') && trimmed.contains(',')) {
+        final b64 = trimmed.split(',').last;
+        final bytes = base64Decode(b64);
+        await _feedVoicePlayer.play(BytesSource(bytes));
+      } else {
+        final effectiveUrl = trimmed.startsWith('/media/')
+            ? 'https://fix9ja-mobile.onrender.com$trimmed'
+            : trimmed;
+        await _feedVoicePlayer.play(UrlSource(effectiveUrl));
+      }
+      if (mounted) setState(() => _playingFeedAudioReportId = reportId);
+    } catch (_) {
+      if (mounted) setState(() => _playingFeedAudioReportId = null);
+    }
+  }
+
+  Widget _buildFeedVoicePlayer(ReportModel report, bool isDark) {
+    final isPlaying = _playingFeedAudioReportId == report.id;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF064E3B).withValues(alpha: 0.25) : const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? const Color(0xFF10B981).withValues(alpha: 0.3) : const Color(0xFFA7F3D0),
+        ),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            icon: Icon(
+              isPlaying ? Icons.stop_circle_rounded : Icons.play_circle_fill_rounded,
+              color: AppColors.primary,
+              size: 28,
+            ),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            onPressed: () => _toggleFeedAudio(report.id, report.audioUrl!),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Resident Voice Note',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF065F46),
+                  ),
+                ),
+                Text(
+                  isPlaying ? 'Playing civic audio transmission...' : 'Tap play to listen to audio report',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: isDark ? AppColors.textSecondaryDark : const Color(0xFF047857),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.graphic_eq_rounded, color: AppColors.primary, size: 20),
+        ],
+      ),
+    );
   }
 
   void _openStatePicker(BuildContext context, String currentState) {
@@ -1377,7 +1464,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final canDelete = curUser != null &&
         (curUser.id == report.reporterId ||
             (curUser.email.toLowerCase() == (report.reporterEmail ?? '').toLowerCase()) ||
-            auth.isStaff);
+            auth.isStaff ||
+            auth.isAdmin ||
+            curUser.isAdminRole ||
+            curUser.isStaffRole);
 
     showModalBottomSheet(
       context: context,
@@ -2145,6 +2235,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ],
                   ),
                 ),
+
+                // 3.5 Citizen Voice Note Player (if report has audio)
+                if (report.audioUrl != null &&
+                    report.audioUrl!.trim().isNotEmpty &&
+                    !report.audioUrl!.contains('dummy-data-null') &&
+                    (report.audioUrl!.startsWith('http') ||
+                        report.audioUrl!.startsWith('/media/') ||
+                        report.audioUrl!.startsWith('data:'))) ...[
+                  _buildFeedVoicePlayer(report, isDark),
+                ],
 
                 // Official Agency Update Banner (Dark-Mode Adaptive)
                 if (report.publicResponses.isNotEmpty) ...[

@@ -46,7 +46,8 @@ class AuthState {
 
   bool get isAuthenticated => user != null;
   bool get isStaff => user?.isStaffRole ?? false;
-  bool get isResident => !isStaff;
+  bool get isAdmin => user?.isAdminRole ?? false;
+  bool get isResident => !isStaff && !isAdmin;
   String get userRole => user?.role ?? 'GUEST';
 
   AuthState copyWith({

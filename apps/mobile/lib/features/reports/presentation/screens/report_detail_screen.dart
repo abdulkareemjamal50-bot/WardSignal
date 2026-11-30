@@ -57,12 +57,16 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       _voicePlayer.onPlayerComplete.listen((_) {
         if (mounted) setState(() => _isPlayingVoiceNote = false);
       });
-      if (audioUrl.startsWith('data:audio/') && audioUrl.contains(',')) {
-        final b64 = audioUrl.split(',').last;
+      final trimmed = audioUrl.trim();
+      if (trimmed.startsWith('data:') && trimmed.contains(',')) {
+        final b64 = trimmed.split(',').last;
         final bytes = base64Decode(b64);
         await _voicePlayer.play(BytesSource(bytes));
       } else {
-        await _voicePlayer.play(UrlSource(audioUrl));
+        final effectiveUrl = trimmed.startsWith('/media/')
+            ? 'https://fix9ja-mobile.onrender.com$trimmed'
+            : trimmed;
+        await _voicePlayer.play(UrlSource(effectiveUrl));
       }
       if (mounted) setState(() => _isPlayingVoiceNote = true);
     } catch (_) {
@@ -428,7 +432,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
             ),
           if (report != null &&
               currentUser != null &&
-              (currentUser.id == report.reporterId || isStaff))
+              (currentUser.id == report.reporterId || isStaff || currentUser.isAdminRole || currentUser.isStaffRole))
             IconButton(
               icon: const Icon(Icons.delete_outline_rounded,
                   color: AppColors.accentRed),
@@ -451,7 +455,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           Navigator.pop(ctx);
                           try {
                             final dio = ref.read(dioClientProvider).dio;
-                            await dio.delete('/reports/${report.id}');
+                            await dio.delete('/api/reports/${report.id}/');
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
@@ -595,9 +599,11 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
 
                       // Resident Voice Note Player (if real audio attached)
                       if (report.audioUrl != null &&
+                          report.audioUrl!.trim().isNotEmpty &&
+                          !report.audioUrl!.contains('dummy-data-null') &&
                           (report.audioUrl!.startsWith('http') ||
-                              (report.audioUrl!.startsWith('data:audio/') &&
-                                  report.audioUrl!.length > 60))) ...[
+                              report.audioUrl!.startsWith('/media/') ||
+                              report.audioUrl!.startsWith('data:'))) ...[
                         Fix9jaCard(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 10),
@@ -1235,7 +1241,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         ...report.comments.map(
                           (c) {
                             final isMyComment = currentUser != null &&
-                                (currentUser.id == c.userId || isStaff);
+                                (currentUser.id == c.userId || isStaff || currentUser.isAdminRole || currentUser.isStaffRole);
                             final isLiked = _likedComments.contains(c.id);
 
                             return Container(
