@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -46,6 +48,9 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
   bool _isPosting = false;
   String? _activeLiveReportId;
   Timer? _liveHeartbeatTimer;
+  Timer? _liveFramePushTimer;
+  final GlobalKey _previewKey = GlobalKey();
+  bool _isFlipping = false;
   int _activeViewers = 1;
 
   final TextEditingController _titleController = TextEditingController();
@@ -88,7 +93,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
 
     final controller = CameraController(
       cameraDescription,
-      ResolutionPreset.high,
+      ResolutionPreset.medium,
       enableAudio: true,
     );
 
@@ -148,7 +153,8 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
   }
 
   Future<void> _flipCamera() async {
-    if (_cameras.length < 2) return;
+    if (_cameras.length < 2 || _isFlipping) return;
+    _isFlipping = true;
     ref.read(audioServiceProvider).playClickSound();
 
     final prev = _cameraController;
@@ -156,6 +162,10 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
 
     _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
     final nextDesc = _cameras[_selectedCameraIndex];
+
+    setState(() {
+      _isCameraInitialized = false;
+    });
 
     try {
       if (wasRecording && prev != null) {
@@ -168,7 +178,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
 
       final controller = CameraController(
         nextDesc,
-        ResolutionPreset.high,
+        ResolutionPreset.medium,
         enableAudio: true,
       );
 
@@ -192,7 +202,25 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
       if (mounted) {
         _setupController(_cameras[_selectedCameraIndex]);
       }
+    } finally {
+      _isFlipping = false;
     }
+  }
+
+  Future<void> _captureAndPushLiveFrame() async {
+    if (!mounted || !_isBroadcasting || _activeLiveReportId == null) return;
+    try {
+      final boundary = _previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null || boundary.debugNeedsPaint) return;
+      final image = await boundary.toImage(pixelRatio: 0.35);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return;
+      final bytes = byteData.buffer.asUint8List();
+      final b64 = base64Encode(bytes);
+      final dataUrl = 'data:image/png;base64,$b64';
+      final repo = ref.read(reportsRepositoryProvider);
+      await repo.pushLiveFrame(_activeLiveReportId!, dataUrl);
+    } catch (_) {}
   }
 
   Future<void> _startBroadcast() async {
@@ -246,6 +274,9 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
           );
           _activeLiveReportId = created.id;
 
+          // Start continuous live frame streaming (800ms) for real-device viewers
+          _liveFramePushTimer = Timer.periodic(const Duration(milliseconds: 800), (_) => _captureAndPushLiveFrame());
+
           _liveHeartbeatTimer = Timer.periodic(const Duration(milliseconds: 1500), (t) async {
             if (!mounted || !_isBroadcasting || _activeLiveReportId == null) {
               t.cancel();
@@ -296,6 +327,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
 
     _timer?.cancel();
     _liveHeartbeatTimer?.cancel();
+    _liveFramePushTimer?.cancel();
     ref.read(audioServiceProvider).playSuccessSound();
 
     try {
@@ -433,6 +465,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _liveHeartbeatTimer?.cancel();
+    _liveFramePushTimer?.cancel();
     _cameraController?.dispose();
     _titleController.dispose();
     _descController.dispose();
@@ -466,7 +499,10 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
             // Live Hardware Camera Viewfinder
             if (_isCameraInitialized && _cameraController != null)
               Center(
-                child: CameraPreview(_cameraController!),
+                child: RepaintBoundary(
+                  key: _previewKey,
+                  child: CameraPreview(_cameraController!),
+                ),
               )
             else
               Container(

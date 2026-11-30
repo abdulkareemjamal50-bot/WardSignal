@@ -280,7 +280,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
   return createPortal(
     <div
-      className="fixed inset-0 top-0 left-0 w-screen h-screen z-[99999] flex items-center justify-center bg-black/95 backdrop-blur-md p-0 md:p-6 overflow-hidden select-none animate-fade-in"
+      className="fixed inset-0 top-0 left-0 w-screen h-[100dvh] z-[99999] flex items-center justify-center bg-black/95 backdrop-blur-md p-0 md:p-6 overflow-hidden select-none animate-fade-in"
       onClick={onClose}
     >
       {/* Responsive Facebook Live / Instagram Live Container:

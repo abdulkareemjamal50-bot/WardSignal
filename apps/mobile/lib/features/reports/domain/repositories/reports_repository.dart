@@ -60,6 +60,8 @@ abstract class IReportsRepository {
     String? title,
     String? description,
   });
-  Future<Map<String, dynamic>> getLiveState(String reportId);
+  Future<Map<String, dynamic>> getLiveState(String reportId, {String? viewerId, String? guestId});
+  Future<Map<String, dynamic>> joinLive(String reportId, {String? viewerName, String? viewerAvatar, String? guestId});
+  Future<void> leaveLive(String reportId, {String? viewerId, String? guestId});
   Future<void> syncOfflineReports();
 }

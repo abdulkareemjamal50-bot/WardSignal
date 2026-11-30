@@ -59,7 +59,9 @@ abstract class IReportsRemoteDataSource {
     String? title,
     String? description,
   });
-  Future<Map<String, dynamic>> getLiveState(String reportId);
+  Future<Map<String, dynamic>> getLiveState(String reportId, {String? viewerId, String? guestId});
+  Future<Map<String, dynamic>> joinLive(String reportId, {String? viewerName, String? viewerAvatar, String? guestId});
+  Future<void> leaveLive(String reportId, {String? viewerId, String? guestId});
 }
 
 class ReportsRemoteDataSource implements IReportsRemoteDataSource {
@@ -392,12 +394,48 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
   }
 
   @override
-  Future<Map<String, dynamic>> getLiveState(String reportId) async {
+  Future<Map<String, dynamic>> getLiveState(String reportId, {String? viewerId, String? guestId}) async {
     try {
-      final response = await _dioClient.dio.get('/api/reports/$reportId/live-state/');
+      final response = await _dioClient.dio.get(
+        '/api/reports/$reportId/live-state/',
+        queryParameters: {
+          if (viewerId != null) 'viewerId': viewerId,
+          if (guestId != null) 'guestId': guestId,
+        },
+      );
       return response.data as Map<String, dynamic>;
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }
+  }
+
+  @override
+  Future<Map<String, dynamic>> joinLive(String reportId, {String? viewerName, String? viewerAvatar, String? guestId}) async {
+    try {
+      final response = await _dioClient.dio.post(
+        '/api/reports/$reportId/live-join/',
+        data: {
+          if (viewerName != null) 'viewerName': viewerName,
+          if (viewerAvatar != null) 'viewerAvatar': viewerAvatar,
+          if (guestId != null) 'guestId': guestId,
+        },
+      );
+      return response.data as Map<String, dynamic>;
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<void> leaveLive(String reportId, {String? viewerId, String? guestId}) async {
+    try {
+      await _dioClient.dio.post(
+        '/api/reports/$reportId/live-leave/',
+        data: {
+          if (viewerId != null) 'viewerId': viewerId,
+          if (guestId != null) 'guestId': guestId,
+        },
+      );
+    } catch (_) {}
   }
 }

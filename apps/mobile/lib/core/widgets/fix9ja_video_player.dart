@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -8,7 +11,9 @@ import '../config/app_config.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_radius.dart';
 import '../services/audio_service_provider.dart';
+import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/reports/presentation/controllers/report_detail_controller.dart';
+import '../../features/reports/presentation/controllers/reports_controller.dart';
 import '../../features/reports/data/models/report_model.dart';
 
 class Fix9jaVideoPlayer extends StatefulWidget {
@@ -544,42 +549,106 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
   Timer? _livePollTimer;
   Uint8List? _liveFrameBytes;
   int _viewersCount = 1;
+  int _reactionsCount = 0;
+  bool _isLive = true;
+  late final String _viewerGuestId;
+  List<ReportCommentModel> _liveComments = [];
+  final List<_FloatingHeartItem> _floatingHearts = [];
 
   @override
   void initState() {
     super.initState();
+    _isLive = widget.isLive;
+    _viewerGuestId = 'm-guest-${DateTime.now().millisecondsSinceEpoch}-${math.Random().nextInt(9999)}';
     widget.controller?.addListener(_onTick);
-    if (widget.isLive && widget.reportId != null) {
-      _startLivePolling();
+    if (widget.reportId != null) {
+      final authState = ref.read(authNotifierProvider);
+      final viewerName = authState.user?.name ?? authState.user?.email.split('@').first ?? 'Resident';
+      final viewerAvatar = authState.user?.avatar;
+      ref.read(reportsRepositoryProvider).joinLive(
+        widget.reportId!,
+        viewerName: viewerName,
+        viewerAvatar: viewerAvatar,
+        guestId: _viewerGuestId,
+      ).then((state) {
+        if (!mounted || state.isEmpty) return;
+        _applyLiveState(state);
+      }).catchError((_) {});
+
+      if (widget.isLive) {
+        _startLivePolling();
+      }
     }
   }
 
   void _startLivePolling() {
     _pollLiveState();
-    _livePollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) => _pollLiveState());
+    _livePollTimer = Timer.periodic(const Duration(milliseconds: 850), (_) => _pollLiveState());
   }
 
   Future<void> _pollLiveState() async {
     if (!mounted || widget.reportId == null) return;
     try {
       final repo = ref.read(reportsRepositoryProvider);
-      final state = await repo.getLiveState(widget.reportId!);
+      final state = await repo.getLiveState(widget.reportId!, guestId: _viewerGuestId);
       if (!mounted) return;
-      if (state['liveFrame'] != null && state['liveFrame'] is String) {
-        final frameStr = state['liveFrame'] as String;
-        if (frameStr.contains(',')) {
-          final b64 = frameStr.split(',').last;
-          setState(() {
-            _liveFrameBytes = base64Decode(b64);
-          });
-        }
-      }
-      if (state['viewersCount'] != null) {
+      _applyLiveState(state);
+    } catch (_) {}
+  }
+
+  void _applyLiveState(Map<String, dynamic> state) {
+    if (state['liveFrame'] != null && state['liveFrame'] is String) {
+      final frameStr = state['liveFrame'] as String;
+      if (frameStr.contains(',')) {
+        final b64 = frameStr.split(',').last;
         setState(() {
-          _viewersCount = (state['viewersCount'] as num).toInt();
+          _liveFrameBytes = base64Decode(b64);
         });
       }
-    } catch (_) {}
+    }
+    if (state['viewersCount'] != null) {
+      setState(() {
+        _viewersCount = (state['viewersCount'] as num).toInt();
+      });
+    }
+    if (state['reactionsCount'] != null) {
+      final newCount = (state['reactionsCount'] as num).toInt();
+      if (newCount > _reactionsCount) {
+        _spawnHeart('❤️');
+      }
+      setState(() {
+        _reactionsCount = newCount;
+      });
+    }
+    if (state['isLive'] != null) {
+      setState(() {
+        _isLive = state['isLive'] == true;
+      });
+    }
+    if (state['comments'] != null && state['comments'] is List) {
+      final rawList = state['comments'] as List;
+      final parsedComments = rawList
+          .map((c) => ReportCommentModel.fromJson(Map<String, dynamic>.from(c as Map)))
+          .toList();
+      setState(() {
+        _liveComments = parsedComments;
+      });
+    }
+  }
+
+  void _spawnHeart(String emoji) {
+    final id = DateTime.now().millisecondsSinceEpoch + math.Random().nextInt(9999);
+    final right = 20.0 + math.Random().nextInt(60);
+    setState(() {
+      _floatingHearts.add(_FloatingHeartItem(id: id, right: right, emoji: emoji));
+    });
+    Future.delayed(const Duration(milliseconds: 1800), () {
+      if (mounted) {
+        setState(() {
+          _floatingHearts.removeWhere((h) => h.id == id);
+        });
+      }
+    });
   }
 
   void _onTick() {
@@ -591,6 +660,12 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
     _livePollTimer?.cancel();
     widget.controller?.removeListener(_onTick);
     _commentController.dispose();
+    if (widget.reportId != null) {
+      ref.read(reportsRepositoryProvider).leaveLive(
+        widget.reportId!,
+        guestId: _viewerGuestId,
+      );
+    }
     super.dispose();
   }
 
@@ -600,12 +675,45 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
     return '$mins:$secs';
   }
 
-  void _submitLiveComment() {
+  Future<void> _submitLiveComment() async {
     final text = _commentController.text.trim();
     if (text.isEmpty || widget.reportId == null) return;
-    ref.read(reportDetailProvider(widget.reportId!).notifier).postComment(text);
-    ref.read(audioServiceProvider).playClickSound();
     _commentController.clear();
+    ref.read(audioServiceProvider).playClickSound();
+
+    try {
+      final repo = ref.read(reportsRepositoryProvider);
+      final authState = ref.read(authNotifierProvider);
+      final user = authState.user;
+      final updatedComments = await repo.addComment(
+        widget.reportId!,
+        text,
+        userName: user?.name,
+        userEmail: user?.email,
+        userId: user?.id,
+      );
+      if (mounted) {
+        setState(() {
+          _liveComments = updatedComments;
+        });
+      }
+      ref.read(reportDetailProvider(widget.reportId!).notifier).loadReportDetails(widget.reportId!);
+    } catch (_) {}
+  }
+
+  Future<void> _sendReaction(String reactionType, String emoji) async {
+    if (widget.reportId == null) return;
+    ref.read(audioServiceProvider).playClickSound();
+    _spawnHeart(emoji);
+    try {
+      final repo = ref.read(reportsRepositoryProvider);
+      final res = await repo.reactToReport(widget.reportId!, reactionType);
+      if (mounted && res['reactionsCount'] != null) {
+        setState(() {
+          _reactionsCount = (res['reactionsCount'] as num).toInt();
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -616,7 +724,8 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
     final dur = ctrl != null && widget.initialized ? ctrl.value.duration : Duration.zero;
 
     final detailState = widget.reportId != null ? ref.watch(reportDetailProvider(widget.reportId!)) : null;
-    final List<ReportCommentModel> comments = detailState?.report?.comments ?? const [];
+    final List<ReportCommentModel> fallbackComments = detailState?.report?.comments ?? const [];
+    final List<ReportCommentModel> activeComments = _liveComments.isNotEmpty ? _liveComments : fallbackComments;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -710,11 +819,11 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: widget.isLive ? const Color(0xFFDC2626) : AppColors.primary,
+                                  color: _isLive ? const Color(0xFFDC2626) : AppColors.primary,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  widget.isLive ? 'LIVE' : 'VIDEO',
+                                  _isLive ? 'LIVE' : 'SAVED REPLAY',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 9,
@@ -722,7 +831,7 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                                   ),
                                 ),
                               ),
-                              if (widget.isLive) ...[
+                              if (_isLive) ...[
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -738,6 +847,28 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                                       const SizedBox(width: 3),
                                       Text(
                                         '$_viewersCount',
+                                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              if (_reactionsCount > 0) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black45,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: Colors.white24),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text('❤️', style: TextStyle(fontSize: 10)),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '$_reactionsCount',
                                         style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
                                       ),
                                     ],
@@ -808,14 +939,14 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                   const SizedBox(height: 8),
 
                   // Recent Real Live Comments Overlay (Zero Dummy Comments)
-                  if (comments.isNotEmpty)
+                  if (activeComments.isNotEmpty)
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 130),
                       child: ListView.builder(
                         shrinkWrap: true,
-                        itemCount: comments.length > 4 ? 4 : comments.length,
+                        itemCount: activeComments.length > 4 ? 4 : activeComments.length,
                         itemBuilder: (ctx, i) {
-                          final c = comments[comments.length - (comments.length > 4 ? 4 : comments.length) + i];
+                          final c = activeComments[activeComments.length - (activeComments.length > 4 ? 4 : activeComments.length) + i];
                           return Container(
                             margin: const EdgeInsets.only(bottom: 5),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -849,6 +980,25 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                         },
                       ),
                     ),
+
+                  // Quick Live Reaction Emojis
+                  if (widget.reportId != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        _reactionPill('❤️', 'LOVE', () => _sendReaction('LOVE', '❤️')),
+                        const SizedBox(width: 6),
+                        _reactionPill('👍', 'SUPPORT', () => _sendReaction('SUPPORT', '👍')),
+                        const SizedBox(width: 6),
+                        _reactionPill('👏', 'CHEER', () => _sendReaction('CHEER', '👏')),
+                        const SizedBox(width: 6),
+                        _reactionPill('💡', 'INSIGHT', () => _sendReaction('INSIGHT', '💡')),
+                        const SizedBox(width: 6),
+                        _reactionPill('⚠️', 'URGENT', () => _sendReaction('URGENT', '⚠️')),
+                      ],
+                    ),
+                  ],
 
                   const SizedBox(height: 8),
 
@@ -955,9 +1105,55 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                 ],
               ),
             ),
+
+            // Floating Hearts Overlay
+            for (final heart in _floatingHearts)
+              Positioned(
+                bottom: 120,
+                right: heart.right,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 1600),
+                  builder: (context, val, child) {
+                    return Opacity(
+                      opacity: (1.0 - val).clamp(0.0, 1.0),
+                      child: Transform.translate(
+                        offset: Offset(0, -160 * val),
+                        child: Text(
+                          heart.emoji,
+                          style: TextStyle(fontSize: 22 + (val * 8)),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       ),
     );
   }
+
+  Widget _reactionPill(String emoji, String type, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Text(emoji, style: const TextStyle(fontSize: 15)),
+      ),
+    );
+  }
+}
+
+class _FloatingHeartItem {
+  final int id;
+  final double right;
+  final String emoji;
+
+  _FloatingHeartItem({required this.id, required this.right, required this.emoji});
 }

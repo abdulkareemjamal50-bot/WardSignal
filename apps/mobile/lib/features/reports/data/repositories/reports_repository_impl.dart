@@ -271,8 +271,18 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> getLiveState(String reportId) async {
-    return await _remoteDataSource.getLiveState(reportId);
+  Future<Map<String, dynamic>> getLiveState(String reportId, {String? viewerId, String? guestId}) async {
+    return await _remoteDataSource.getLiveState(reportId, viewerId: viewerId, guestId: guestId);
+  }
+
+  @override
+  Future<Map<String, dynamic>> joinLive(String reportId, {String? viewerName, String? viewerAvatar, String? guestId}) async {
+    return await _remoteDataSource.joinLive(reportId, viewerName: viewerName, viewerAvatar: viewerAvatar, guestId: guestId);
+  }
+
+  @override
+  Future<void> leaveLive(String reportId, {String? viewerId, String? guestId}) async {
+    return await _remoteDataSource.leaveLive(reportId, viewerId: viewerId, guestId: guestId);
   }
 
   @override

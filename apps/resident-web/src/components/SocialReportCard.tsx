@@ -960,11 +960,11 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
               {showShareMenu && typeof document !== 'undefined' && createPortal(
                 <div
-                  className="fixed inset-0 w-screen h-screen z-[99999] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 select-none"
+                  className="fixed inset-0 top-0 left-0 w-screen h-[100dvh] z-[99999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 select-none"
                   onClick={() => setShowShareMenu(false)}
                 >
                   <div
-                    className="w-full sm:max-w-sm bg-white border border-slate-200/90 rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 pb-6 sm:pb-4 space-y-1.5 animate-emoji-tray"
+                    className="w-full max-w-sm bg-white border border-slate-200/90 rounded-3xl shadow-2xl p-4 sm:p-5 space-y-1.5 animate-emoji-tray"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="px-2 py-2 text-xs font-extrabold text-slate-500 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 pb-2.5 mb-1">
