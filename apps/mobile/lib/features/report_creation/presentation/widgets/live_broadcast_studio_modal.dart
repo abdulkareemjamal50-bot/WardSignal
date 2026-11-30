@@ -288,7 +288,7 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
         severity: _selectedSeverity,
         publicArea: widget.locationTag.isNotEmpty ? widget.locationTag : 'Nigeria Civic Network',
         videoUrl: encodedVideoDataUrl ?? (_recordedVideoPath != null ? 'file://$_recordedVideoPath' : null),
-        isLive: true,
+        isLive: false,
       );
 
       audio.playSuccessSound();

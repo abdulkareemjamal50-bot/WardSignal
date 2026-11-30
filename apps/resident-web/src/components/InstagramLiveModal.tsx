@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+// @ts-ignore
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { api, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -49,6 +51,16 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
   const videoPlayerRef = useRef<HTMLVideoElement | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   const spawnFloatingHeart = (emoji = 'LOVE') => {
     const id = Date.now() + Math.random();
@@ -263,9 +275,11 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     }
   };
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-0 md:p-6 animate-fade-in"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 backdrop-blur-md p-0 md:p-6 animate-fade-in"
       onClick={onClose}
     >
       {/* Responsive Facebook Live / Instagram Live Container:
@@ -625,6 +639,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

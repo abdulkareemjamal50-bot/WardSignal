@@ -602,8 +602,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
         </div>
       </div>
 
-      {/* Instagram Live Alert & Join Banner (When report is live) */}
-      {Boolean(report.isLive) && (
+      {/* Instagram Live Alert & Join Banner (Only while live stream is active without saved replay yet) */}
+      {Boolean(report.isLive) && !report.videoUrl && (
         <div className="bg-gradient-to-r from-red-600 via-rose-600 to-pink-600 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-white shadow-xs">
           <div className="flex items-center space-x-3 min-w-0">
             <span className="relative flex h-3.5 w-3.5 shrink-0">

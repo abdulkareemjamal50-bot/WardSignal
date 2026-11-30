@@ -59,6 +59,9 @@ def resolve_media_url(url, request=None):
     if not url or not isinstance(url, str):
         return url
     trimmed = url.strip()
+    # Fix legacy WebM recordings that were saved with a data:video/mp4 prefix
+    if trimmed.startswith('data:video/mp4;base64,GkXf'):
+        return 'data:video/webm;base64,' + trimmed[len('data:video/mp4;base64,'):]
     if trimmed.startswith('/media/'):
         if request is not None:
             try:
@@ -493,7 +496,9 @@ class ReportListCreateView(APIView):
                         images.append(f"data:{ctype};base64,{b64_img}")
         video_url = data.get('videoUrl')
         audio_url = data.get('audioUrl')
-        is_live = bool(data.get('isLive'))
+        # If a final video_url is already supplied on creation, the broadcast is already finished (saved replay)
+        has_final_video = bool(video_url and isinstance(video_url, str) and video_url.strip())
+        is_live = bool(data.get('isLive')) and not has_final_video
 
         if not title or not isinstance(title, str) or not title.strip():
             return Response({'error': 'Title is required'}, status=status.HTTP_400_BAD_REQUEST)
@@ -860,6 +865,16 @@ class LiveMediaPatchView(APIView):
             report.is_live = bool(is_live_param)
             if not report.is_live:
                 LIVE_ROOM_FRAMES.pop(str(report.id), None)
+                LIVE_ROOM_VIEWERS.pop(str(report.id), None)
+                try:
+                    from core.models import Notification
+                    Notification.objects.filter(
+                        report=report,
+                        is_read=False,
+                        title__icontains='LIVE'
+                    ).update(is_read=True)
+                except Exception:
+                    pass
         report.save()
 
         if isinstance(final_images, list):
