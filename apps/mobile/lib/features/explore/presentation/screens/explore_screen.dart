@@ -148,7 +148,9 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${_selectedReport!.publicArea ?? 'Nigeria'} • Reported by ${_selectedReport!.reporterName ?? 'Chidi Okafor'}',
+                      '${_selectedReport!.publicArea ?? 'Nigeria'} • Reported by ${_selectedReport!.reporterName ?? 'Resident'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
                     ),
                     const SizedBox(height: 12),

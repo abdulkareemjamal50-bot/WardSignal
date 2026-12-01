@@ -287,30 +287,56 @@ class ReportsRepositoryImpl implements IReportsRepository {
 
   @override
   Future<void> syncOfflineReports() async {
-    await _offlineQueue.loadQueue();
-    final items = _offlineQueue.items.where((i) => i.status == QueueSyncStatus.pendingSync || i.status == QueueSyncStatus.failed).toList();
+    if (_offlineQueue.isSyncing) return;
+    _offlineQueue.setSyncing(true);
+    try {
+      await _offlineQueue.loadQueue();
+      final items = _offlineQueue.items
+          .where((i) =>
+              i.status == QueueSyncStatus.pendingSync ||
+              i.status == QueueSyncStatus.failed)
+          .toList();
 
-    for (final item in items) {
-      await _offlineQueue.updateStatus(item.id, QueueSyncStatus.syncing);
-      try {
-        final payload = item.payload;
-        await _remoteDataSource.createReport(
-          title: payload['title'] as String,
-          description: payload['description'] as String,
-          categoryId: payload['categoryId'] as String,
-          severity: payload['severity'] as String? ?? 'MEDIUM',
-          publicArea: payload['publicArea'] as String?,
-          latitude: payload['latitude'] as double?,
-          longitude: payload['longitude'] as double?,
-          images: (payload['images'] as List?)?.map((e) => e.toString()).toList(),
-          videoUrl: payload['videoUrl'] as String?,
-          audioUrl: payload['audioUrl'] as String?,
-          isLive: payload['isLive'] == true,
-        );
-        await _offlineQueue.updateStatus(item.id, QueueSyncStatus.synced);
-      } catch (e) {
-        await _offlineQueue.updateStatus(item.id, QueueSyncStatus.failed, error: e.toString());
+      for (final item in items) {
+        await _offlineQueue.updateStatus(item.id, QueueSyncStatus.syncing);
+        try {
+          final payload = item.payload;
+          final rawLat = payload['latitude'];
+          final rawLng = payload['longitude'];
+          await _remoteDataSource.createReport(
+            title: (payload['title'] ?? 'Civic Report').toString(),
+            description: (payload['description'] ?? '').toString(),
+            categoryId: (payload['categoryId'] ?? '1').toString(),
+            severity: (payload['severity'] ?? 'MEDIUM').toString(),
+            publicArea: payload['publicArea']?.toString(),
+            latitude: rawLat is num ? rawLat.toDouble() : double.tryParse(rawLat?.toString() ?? ''),
+            longitude: rawLng is num ? rawLng.toDouble() : double.tryParse(rawLng?.toString() ?? ''),
+            images: (payload['images'] as List?)?.map((e) => e.toString()).toList(),
+            videoUrl: payload['videoUrl']?.toString(),
+            audioUrl: payload['audioUrl']?.toString(),
+            isLive: payload['isLive'] == true,
+            reporterName: payload['reporterName']?.toString(),
+            userEmail: payload['userEmail']?.toString(),
+            userId: payload['userId']?.toString(),
+          );
+          // Successfully synced — remove permanently from Hive & memory queue
+          await _offlineQueue.updateStatus(item.id, QueueSyncStatus.synced);
+        } catch (e) {
+          final isNetwork = e is NetworkFailure || e is SocketException;
+          if (!isNetwork || item.retryCount >= 3) {
+            // Unrecoverable validation/server error or max retries reached: remove so banner does not stick forever
+            await _offlineQueue.removeItem(item.id);
+          } else {
+            await _offlineQueue.updateStatus(
+              item.id,
+              QueueSyncStatus.failed,
+              error: e.toString(),
+            );
+          }
+        }
       }
+    } finally {
+      _offlineQueue.setSyncing(false);
     }
   }
 }

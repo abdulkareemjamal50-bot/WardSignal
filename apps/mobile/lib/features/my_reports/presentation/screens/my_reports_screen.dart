@@ -126,9 +126,12 @@ class MyReportsScreen extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       report.publicArea ?? 'Nigeria',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
                     ),
                   ),
+                  const SizedBox(width: 6),
                   Text(
                     report.createdAt != null
                         ? DateFormat('dd MMM yyyy').format(report.createdAt!.toLocal())

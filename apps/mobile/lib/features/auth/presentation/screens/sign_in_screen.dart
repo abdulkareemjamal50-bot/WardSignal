@@ -166,25 +166,28 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 onPressed: _handleSignIn,
               ),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    "Don't have an account? ",
-                    style: TextStyle(color: AppColors.textSecondaryLight, fontSize: 14),
-                  ),
-                  InkWell(
-                    onTap: () => context.go(RoutePaths.signUp),
-                    child: const Text(
-                      'Create Account',
-                      style: TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
+              Center(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      "Don't have an account? ",
+                      style: TextStyle(color: AppColors.textSecondaryLight, fontSize: 14),
+                    ),
+                    InkWell(
+                      onTap: () => context.go(RoutePaths.signUp),
+                      child: const Text(
+                        'Create Account',
+                        style: TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

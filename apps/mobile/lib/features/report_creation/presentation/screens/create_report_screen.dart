@@ -420,12 +420,17 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
 
                   return DropdownButtonFormField<String>(
                     initialValue: validCategory,
+                    isExpanded: true,
                     decoration: const InputDecoration(hintText: 'Choose category...'),
                     items: categories
                         .map(
                           (c) => DropdownMenuItem(
                             value: c.id,
-                            child: Text(c.name),
+                            child: Text(
+                              c.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(),
@@ -628,8 +633,10 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                           children: [
                             Text(
                               _isLive
-                                  ? 'Live Broadcast Video Saved () • '
-                                  : 'Defect Video Attached () • ',
+                                  ? 'Live Broadcast Video Attached'
+                                  : 'Defect Video Attached',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,

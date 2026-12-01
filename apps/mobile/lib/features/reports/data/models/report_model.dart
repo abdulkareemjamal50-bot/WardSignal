@@ -297,14 +297,25 @@ class ReportModel extends Equatable {
   });
 
   factory ReportModel.fromJson(Map<String, dynamic> json) {
-    // Extract images safely
+    // Extract images safely (prefer imageUrls strings; extract 'url' from Map objects in 'images')
     List<String> images = [];
-    if (json['images'] is List) {
-      images = (json['images'] as List).map((e) => e.toString()).toList();
-    } else if (json['imageUrls'] is List) {
-      images = (json['imageUrls'] as List).map((e) => e.toString()).toList();
-    } else if (json['coverImage'] != null) {
-      images = [json['coverImage'].toString()];
+    if (json['imageUrls'] is List) {
+      images = (json['imageUrls'] as List)
+          .map((e) => e is Map ? (e['url']?.toString() ?? '') : e.toString())
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+    }
+    if (images.isEmpty && json['images'] is List) {
+      images = (json['images'] as List)
+          .map((e) => e is Map ? (e['url']?.toString() ?? '') : e.toString())
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+    }
+    final rawCover = json['coverImage']?.toString().trim();
+    if (images.isEmpty && rawCover != null && rawCover.isNotEmpty) {
+      images = [rawCover];
     }
 
     // Extract reactions safely
@@ -376,7 +387,9 @@ class ReportModel extends Equatable {
       latitude: json['latitude'] != null ? double.tryParse(json['latitude'].toString()) : null,
       longitude: json['longitude'] != null ? double.tryParse(json['longitude'].toString()) : null,
       publicArea: json['publicArea']?.toString() ?? 'Nigeria',
-      coverImage: json['coverImage']?.toString() ?? (images.isNotEmpty ? images.first : null),
+      coverImage: (rawCover != null && rawCover.isNotEmpty)
+          ? rawCover
+          : (images.isNotEmpty ? images.first : null),
       imageUrls: images,
       comments: commentList,
       commentsCount: json['commentsCount'] is int

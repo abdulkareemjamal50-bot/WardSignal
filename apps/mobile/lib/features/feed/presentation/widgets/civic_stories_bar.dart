@@ -41,8 +41,10 @@ class CivicStoriesBar extends ConsumerWidget {
     final authState = ref.watch(authNotifierProvider);
     final user = authState.user;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
-      height: 104,
+      height: 112,
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
@@ -100,7 +102,7 @@ class CivicStoriesBar extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimaryLight,
+                          color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

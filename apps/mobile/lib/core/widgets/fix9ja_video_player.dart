@@ -98,6 +98,16 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
   Future<void> _initVideo() async {
     final raw = widget.videoUrl.trim();
     if (raw.isEmpty) {
+      if (widget.isLive) {
+        // Active live broadcast before saved replay MP4 exists — show live room entry card
+        if (mounted) {
+          setState(() {
+            _initialized = false;
+            _hasError = false;
+          });
+        }
+        return;
+      }
       if (mounted) setState(() => _hasError = true);
       return;
     }
@@ -258,6 +268,75 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                     height: ctrl.value.size.height > 0 ? ctrl.value.size.height : 360,
                     child: VideoPlayer(ctrl),
                   ),
+                ),
+              )
+            else if (widget.isLive && widget.videoUrl.trim().isEmpty)
+              GestureDetector(
+                onTap: _openFullscreenPopup,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (widget.coverImageUrl != null &&
+                        widget.coverImageUrl!.trim().isNotEmpty &&
+                        (widget.coverImageUrl!.trim().startsWith('http') ||
+                            widget.coverImageUrl!.trim().startsWith('/media/')))
+                      Image.network(
+                        _normalizeNetworkUrl(widget.coverImageUrl!),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(color: const Color(0xFF090D16)),
+                      )
+                    else
+                      Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF1F0A0A), Color(0xFF090D16)],
+                          ),
+                        ),
+                      ),
+                    Container(color: Colors.black.withValues(alpha: 0.45)),
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 58,
+                            height: 58,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDC2626),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2.5),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFDC2626).withValues(alpha: 0.45),
+                                  blurRadius: 18,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(Icons.sensors_rounded, color: Colors.white, size: 30),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.white24),
+                            ),
+                            child: const Text(
+                              'Tap to Watch Live Broadcast',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               )
             else if (_hasError)

@@ -47,6 +47,70 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   final Set<String> _heartBurstPostIds = {};
   final Set<String> _expandedReactionTrayIds = {};
   final Map<String, String> _selectedPostReaction = {};
+  final Set<String> _expandedCommentPostIds = {};
+  final Map<String, TextEditingController> _inlineCommentControllers = {};
+  final Map<String, FocusNode> _inlineCommentFocusNodes = {};
+  final Map<String, ReportCommentModel?> _inlineReplyingTo = {};
+  final Set<String> _submittingInlineCommentIds = {};
+
+  TextEditingController _commentControllerFor(String reportId) {
+    return _inlineCommentControllers.putIfAbsent(
+      reportId,
+      () => TextEditingController(),
+    );
+  }
+
+  FocusNode _commentFocusFor(String reportId) {
+    return _inlineCommentFocusNodes.putIfAbsent(
+      reportId,
+      () => FocusNode(),
+    );
+  }
+
+  Future<void> _submitInlineComment(
+    ReportModel report,
+    FeedReportsNotifier feedNotifier,
+  ) async {
+    final controller = _commentControllerFor(report.id);
+    final rawText = controller.text.trim();
+    if (rawText.isEmpty || _submittingInlineCommentIds.contains(report.id)) {
+      return;
+    }
+
+    final replyingTo = _inlineReplyingTo[report.id];
+    final text = replyingTo != null
+        ? '@${replyingTo.userName ?? 'Resident'} $rawText'
+        : rawText;
+
+    setState(() {
+      _submittingInlineCommentIds.add(report.id);
+    });
+
+    final ok = await feedNotifier.addCommentInline(report.id, text);
+    if (!mounted) return;
+
+    setState(() {
+      _submittingInlineCommentIds.remove(report.id);
+      if (ok) {
+        controller.clear();
+        _inlineReplyingTo[report.id] = null;
+        _expandedCommentPostIds.add(report.id);
+      }
+    });
+
+    if (ok) {
+      _commentFocusFor(report.id).unfocus();
+      ref.read(audioServiceProvider).playNotificationSound();
+    } else {
+      ref.read(audioServiceProvider).playErrorSound();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not post comment. Please sign in or check connection.'),
+          backgroundColor: AppColors.accentRed,
+        ),
+      );
+    }
+  }
 
   static const List<String> _nigerianStates = [
     'All 36 States + FCT',
@@ -93,6 +157,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   void dispose() {
     _feedVoicePlayer.dispose();
     _searchController.dispose();
+    for (final c in _inlineCommentControllers.values) {
+      c.dispose();
+    }
+    for (final f in _inlineCommentFocusNodes.values) {
+      f.dispose();
+    }
     super.dispose();
   }
 
@@ -266,89 +336,101 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   void _openShareSheet(BuildContext context, ReportModel report) {
+    final shareLink = 'https://fix9ja-web.onrender.com/report/${report.id}';
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.share_rounded, color: AppColors.primary, size: 24),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Share "${report.title}"',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.share_rounded, color: AppColors.primary, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Share "${report.title}"',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFF25D366),
+                  child: Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 20),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFF25D366),
-                child: Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 20),
+                title: const Text('Share to WhatsApp Community', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Alert neighborhood group & community executives'),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: '${report.title} — $shareLink'));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Report message copied for WhatsApp!')),
+                  );
+                },
               ),
-              title: const Text('Share to WhatsApp Community', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Alert neighborhood group & community executives'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Sharing civic report to WhatsApp...')),
-                );
-              },
-            ),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Colors.black,
-                child: Icon(Icons.alternate_email_rounded, color: Colors.white, size: 20),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Colors.black,
+                  child: Icon(Icons.alternate_email_rounded, color: Colors.white, size: 20),
+                ),
+                title: const Text('Share to X (Twitter)', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Tag LGA Chairman, Ministry & Fix9ja Desk'),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: '${report.title} $shareLink #Fix9ja'));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Civic alert copied for X!')),
+                  );
+                },
               ),
-              title: const Text('Share to X (Twitter)', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Tag LGA Chairman, Ministry & Fix9ja Desk'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Composing civic alert for X...')),
-                );
-              },
-            ),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFF1877F2),
-                child: Icon(Icons.facebook_rounded, color: Colors.white, size: 20),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFF1877F2),
+                  child: Icon(Icons.facebook_rounded, color: Colors.white, size: 20),
+                ),
+                title: const Text('Share to Facebook', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Post to LGA Community Voice & Youth Groups'),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: shareLink));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Report link copied for Facebook!')),
+                  );
+                },
               ),
-              title: const Text('Share to Facebook', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Post to LGA Community Voice & Youth Groups'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Sharing to Facebook...')),
-                );
-              },
-            ),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: AppColors.primarySoft,
-                child: Icon(Icons.link_rounded, color: AppColors.primary, size: 20),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.primarySoft,
+                  child: Icon(Icons.link_rounded, color: AppColors.primary, size: 20),
+                ),
+                title: const Text('Copy Fix9ja Report Link', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  shareLink,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: shareLink));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Report link copied to clipboard!')),
+                  );
+                },
               ),
-              title: const Text('Copy Fix9ja Report Link', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('https://fix9ja.ng/report/...'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Report link copied to clipboard!')),
-                );
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -518,11 +600,26 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       ),
       body: Column(
         children: [
-          // Offline Banner
+          // Offline Banner (automatically disappears once synced)
           OfflineBanner(
             isOffline: false,
             pendingCount: offlineQueue.pendingCount,
-            onSyncTap: () => ref.read(reportsRepositoryProvider).syncOfflineReports(),
+            isSyncing: offlineQueue.isSyncing,
+            onSyncTap: () async {
+              await ref.read(reportsRepositoryProvider).syncOfflineReports();
+              if (!mounted) return;
+              await feedNotifier.loadReports(forceRefresh: true);
+              ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
+              if (!context.mounted) return;
+              if (ref.read(offlineReportQueueProvider).pendingCount == 0) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('All queued offline reports synced successfully!'),
+                    backgroundColor: AppColors.primary,
+                  ),
+                );
+              }
+            },
           ),
 
           // Staff Dispatch Quick Banner
@@ -979,53 +1076,68 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.72,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.label_outline_rounded, color: AppColors.primary, size: 20),
-                SizedBox(width: 8),
-                Text('Filter by Ticket Status', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const Row(
+                  children: [
+                    Icon(Icons.label_outline_rounded, color: AppColors.primary, size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Filter by Ticket Status',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ...statusOptions.map((opt) {
+                  final isSel = feedState.filters.statusFilter == opt['key'];
+                  final Color iconColor = opt['color'] as Color;
+                  return ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: iconColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(opt['icon'] as IconData, color: iconColor, size: 17),
+                    ),
+                    title: Text(
+                      opt['label'] as String,
+                      style: TextStyle(
+                        fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                        color: isSel ? AppColors.primary : AppColors.textPrimaryLight,
+                      ),
+                    ),
+                    trailing: isSel ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 18) : null,
+                    onTap: () {
+                      feedNotifier.setStatusFilter(opt['key'] as String);
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }),
               ],
             ),
-            const SizedBox(height: 12),
-            ...statusOptions.map((opt) {
-              final isSel = feedState.filters.statusFilter == opt['key'];
-              final Color iconColor = opt['color'] as Color;
-              return ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                leading: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Icon(opt['icon'] as IconData, color: iconColor, size: 17),
-                ),
-                title: Text(
-                  opt['label'] as String,
-                  style: TextStyle(
-                    fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-                    color: isSel ? AppColors.primary : AppColors.textPrimaryLight,
-                  ),
-                ),
-                trailing: isSel ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 18) : null,
-                onTap: () {
-                  feedNotifier.setStatusFilter(opt['key'] as String);
-                  Navigator.pop(ctx);
-                },
-              );
-            }),
-          ],
+          ),
         ),
       ),
     );
@@ -1042,54 +1154,64 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.sort_rounded, color: AppColors.primary, size: 20),
-                SizedBox(width: 8),
-                Text('Sort Feed By', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ...sortOptions.map((opt) {
-              final isSel = feedState.filters.sortBy == opt['key'];
-              final Color iconColor = opt['color'] as Color;
-              return ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                leading: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.sort_rounded, color: AppColors.primary, size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Sort Feed By',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  child: Icon(opt['icon'] as IconData, color: iconColor, size: 18),
-                ),
-                title: Text(
-                  opt['label'] as String,
-                  style: TextStyle(
-                    fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-                    color: isSel ? AppColors.primary : AppColors.textPrimaryLight,
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...sortOptions.map((opt) {
+                final isSel = feedState.filters.sortBy == opt['key'];
+                final Color iconColor = opt['color'] as Color;
+                return ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: iconColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(opt['icon'] as IconData, color: iconColor, size: 18),
                   ),
-                ),
-                subtitle: Text(opt['desc'] as String, style: TextStyle(fontSize: 11, color: AppColors.textMutedLight)),
-                trailing: isSel ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 18) : null,
-                onTap: () {
-                  feedNotifier.setSortBy(opt['key'] as String);
-                  Navigator.pop(ctx);
-                },
-              );
-            }),
-          ],
+                  title: Text(
+                    opt['label'] as String,
+                    style: TextStyle(
+                      fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                      color: isSel ? AppColors.primary : AppColors.textPrimaryLight,
+                    ),
+                  ),
+                  subtitle: Text(opt['desc'] as String, style: TextStyle(fontSize: 11, color: AppColors.textMutedLight)),
+                  trailing: isSel ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 18) : null,
+                  onTap: () {
+                    feedNotifier.setSortBy(opt['key'] as String);
+                    Navigator.pop(ctx);
+                  },
+                );
+              }),
+            ],
+          ),
         ),
       ),
     );
@@ -1574,11 +1696,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 curUser.name!.toLowerCase() == (report.reporterName ?? '').toLowerCase()));
 
     final rawName = isMe ? (curUser.name ?? report.reporterName) : report.reporterName;
-    final displayReporterName = (rawName != null &&
-            rawName.trim().isNotEmpty &&
-            !{'Verified Resident', 'Community Resident', 'Community Guest', 'Citizen', 'Chidi Okafor'}.contains(rawName.trim()))
-        ? rawName.trim()
-        : (curUser.name != null && isMe ? curUser.name! : (report.reporterEmail?.split('@').first ?? 'Resident'));
+   final displayReporterName =
+    (rawName?.trim().isNotEmpty == true &&
+            !{
+              'Resident',
+              'Community Resident',
+              'Community Guest',
+              'Citizen',
+              'Chidi Okafor',
+            }.contains(rawName?.trim()))
+        ? rawName!.trim()
+      : (isMe
+    ? (curUser.name?.trim() ?? '').isNotEmpty
+        ? curUser.name!.trim()
+        : (report.reporterEmail?.split('@').first ?? 'Resident')
+    : (report.reporterEmail?.split('@').first ?? 'Resident'));
     final displayAvatar = isMe ? (curUser.avatar ?? report.reporterAvatar) : report.reporterAvatar;
 
     final matchingStoryIdx = storiesState.groups.indexWhere(
@@ -1592,7 +1724,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final activeRx = _selectedPostReaction[report.id];
 
     final totalEngagement = report.supportCount + report.reactionsCount;
-    final hasMedia = (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty) ||
+    final hasMedia = report.isLive ||
+        (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty) ||
         (report.coverImage != null && report.coverImage!.isNotEmpty);
 
     // Collect top reaction badges to display in the social summary row
@@ -1770,9 +1903,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  if (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty)
+                  if (report.isLive || (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty))
                     Fix9jaVideoPlayer(
-                      videoUrl: report.videoUrl!,
+                      videoUrl: report.videoUrl ?? '',
                       coverImageUrl: report.coverImage,
                       isLive: report.isLive,
                       height: 265,
@@ -1930,212 +2063,247 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ('BULB', 'Insight'),
                           ('ALERT', 'Critical'),
                         ])
-                          GestureDetector(
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              ref.read(audioServiceProvider).playClickSound();
-                              setState(() {
-                                _selectedPostReaction[report.id] = item.$1;
-                                _expandedReactionTrayIds.remove(report.id);
-                              });
-                              if (item.$1 == 'LOVE') {
-                                feedNotifier.supportReport(report.id);
-                              } else {
-                                feedNotifier.reactToReport(report.id, item.$1);
-                              }
-                            },
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Fix9jaReactionBadge(type: item.$1, size: 28),
-                                const SizedBox(height: 3),
-                                Text(
-                                  item.$2,
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                ref.read(audioServiceProvider).playClickSound();
+                                setState(() {
+                                  _selectedPostReaction[report.id] = item.$1;
+                                  _expandedReactionTrayIds.remove(report.id);
+                                });
+                                if (item.$1 == 'LOVE') {
+                                  feedNotifier.supportReport(report.id);
+                                } else {
+                                  feedNotifier.reactToReport(report.id, item.$1);
+                                }
+                              },
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Fix9jaReactionBadge(type: item.$1, size: 26),
+                                  const SizedBox(height: 3),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      item.$2,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                       ],
                     ),
                   ),
 
+                // Overflow-proof Primary Action Bar (Support, +, Comment, Share + pinned Bookmark)
                 Row(
                   children: [
-                    // Primary Support / Reaction Trigger (Tap to Support, Long-Press or Tap chevron for Tray)
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        ref.read(audioServiceProvider).playSuccessSound();
-                        setState(() {
-                          _selectedPostReaction[report.id] = activeRx ?? 'LOVE';
-                        });
-                        feedNotifier.supportReport(report.id);
-                      },
-                      onLongPress: () {
-                        HapticFeedback.mediumImpact();
-                        setState(() {
-                          if (showReactionTray) {
-                            _expandedReactionTrayIds.remove(report.id);
-                          } else {
-                            _expandedReactionTrayIds.add(report.id);
-                          }
-                        });
-                      },
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
-                        decoration: BoxDecoration(
-                          color: (activeRx != null || report.supportCount > 0)
-                              ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE').withValues(alpha: isDark ? 0.18 : 0.1)
-                              : (isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9)),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: (activeRx != null || report.supportCount > 0)
-                                ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE').withValues(alpha: 0.4)
-                                : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
-                          ),
-                        ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Fix9jaReactionBadge(type: activeRx ?? 'LOVE', size: 19),
-                            const SizedBox(width: 6),
-                            Text(
-                              Fix9jaReactionBadge.labelFor(activeRx ?? 'LOVE'),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: (activeRx != null || report.supportCount > 0)
-                                    ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE')
-                                    : (isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B)),
+                            // Primary Support / Reaction Trigger
+                            InkWell(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                ref.read(audioServiceProvider).playSuccessSound();
+                                setState(() {
+                                  _selectedPostReaction[report.id] = activeRx ?? 'LOVE';
+                                });
+                                feedNotifier.supportReport(report.id);
+                              },
+                              onLongPress: () {
+                                HapticFeedback.mediumImpact();
+                                setState(() {
+                                  if (showReactionTray) {
+                                    _expandedReactionTrayIds.remove(report.id);
+                                  } else {
+                                    _expandedReactionTrayIds.add(report.id);
+                                  }
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: (activeRx != null || report.supportCount > 0)
+                                      ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE').withValues(alpha: isDark ? 0.18 : 0.1)
+                                      : (isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9)),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: (activeRx != null || report.supportCount > 0)
+                                        ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE').withValues(alpha: 0.4)
+                                        : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Fix9jaReactionBadge(type: activeRx ?? 'LOVE', size: 18),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      Fix9jaReactionBadge.labelFor(activeRx ?? 'LOVE'),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: (activeRx != null || report.supportCount > 0)
+                                            ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE')
+                                            : (isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B)),
+                                      ),
+                                    ),
+                                    if (totalEngagement > 0) ...[
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '$totalEngagement',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: (activeRx != null || report.supportCount > 0)
+                                              ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE')
+                                              : (isDark ? AppColors.textSecondaryDark : const Color(0xFF475569)),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
                             ),
-                            if (totalEngagement > 0) ...[
-                              const SizedBox(width: 5),
-                              Text(
-                                '$totalEngagement',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w900,
-                                  color: (activeRx != null || report.supportCount > 0)
-                                      ? Fix9jaReactionBadge.colorFor(activeRx ?? 'LOVE')
+                            const SizedBox(width: 6),
+
+                            // Quick Reaction Tray Toggle Button (+)
+                            InkWell(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  if (showReactionTray) {
+                                    _expandedReactionTrayIds.remove(report.id);
+                                  } else {
+                                    _expandedReactionTrayIds.add(report.id);
+                                  }
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(18),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: showReactionTray
+                                      ? AppColors.primary.withValues(alpha: 0.15)
+                                      : (isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9)),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: showReactionTray
+                                        ? AppColors.primary
+                                        : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
+                                  ),
+                                ),
+                                child: Icon(
+                                  showReactionTray ? Icons.keyboard_arrow_up_rounded : Icons.add_reaction_outlined,
+                                  size: 16.5,
+                                  color: showReactionTray
+                                      ? AppColors.primary
                                       : (isDark ? AppColors.textSecondaryDark : const Color(0xFF475569)),
                                 ),
                               ),
-                            ],
+                            ),
+                            const SizedBox(width: 6),
+
+                            // Comment Action Pill (Opens inline comments directly under post!)
+                            InkWell(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  if (_expandedCommentPostIds.contains(report.id)) {
+                                    _expandedCommentPostIds.remove(report.id);
+                                  } else {
+                                    _expandedCommentPostIds.add(report.id);
+                                  }
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _expandedCommentPostIds.contains(report.id)
+                                      ? AppColors.primary.withValues(alpha: isDark ? 0.22 : 0.1)
+                                      : (isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9)),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: _expandedCommentPostIds.contains(report.id)
+                                      ? Border.all(color: AppColors.primary.withValues(alpha: 0.45))
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.mode_comment_outlined,
+                                      size: 15.5,
+                                      color: _expandedCommentPostIds.contains(report.id)
+                                          ? AppColors.primary
+                                          : (isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B)),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      report.commentsCount > 0 ? '${report.commentsCount}' : 'Comment',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: _expandedCommentPostIds.contains(report.id)
+                                            ? AppColors.primary
+                                            : (isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+
+                            // Share Action Pill
+                            InkWell(
+                              onTap: () => _openShareSheet(context, report),
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Icon(
+                                  Icons.send_rounded,
+                                  size: 15.5,
+                                  color: isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
 
-                    // Quick Reaction Tray Toggle Button (+)
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          if (showReactionTray) {
-                            _expandedReactionTrayIds.remove(report.id);
-                          } else {
-                            _expandedReactionTrayIds.add(report.id);
-                          }
-                        });
-                      },
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6.5),
-                        decoration: BoxDecoration(
-                          color: showReactionTray
-                              ? AppColors.primary.withValues(alpha: 0.15)
-                              : (isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9)),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: showReactionTray
-                                ? AppColors.primary
-                                : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
-                          ),
-                        ),
-                        child: Icon(
-                          showReactionTray ? Icons.keyboard_arrow_up_rounded : Icons.add_reaction_outlined,
-                          size: 17,
-                          color: showReactionTray
-                              ? AppColors.primary
-                              : (isDark ? AppColors.textSecondaryDark : const Color(0xFF475569)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Comment Action Pill
-                    InkWell(
-                      onTap: () => context.push('/app/report/${report.id}'),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.mode_comment_outlined,
-                              size: 16,
-                              color: isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              report.commentsCount > 0 ? '${report.commentsCount}' : 'Comment',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Share Action Pill
-                    InkWell(
-                      onTap: () => _openShareSheet(context, report),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.surfaceMutedDark : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Icon(
-                          Icons.send_rounded,
-                          size: 16,
-                          color: isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B),
-                        ),
-                      ),
-                    ),
-
-                    const Spacer(),
-
-                    // Bookmark Button
+                    // Bookmark Button (Always pinned cleanly on right)
                     IconButton(
                       icon: Icon(
                         isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                        size: 22,
+                        size: 21,
                         color: isBookmarked
                             ? AppColors.primary
                             : (isDark ? AppColors.textSecondaryDark : const Color(0xFF475569)),
                       ),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                       onPressed: () {
                         HapticFeedback.selectionClick();
                         setState(() {
@@ -2395,92 +2563,285 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                 ),
 
-                // Latest Comment Preview + Inline "Add a comment..." Prompt (Instagram Style)
-                if (report.comments.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  GestureDetector(
-                    onTap: () => context.push('/app/report/${report.id}'),
-                    child: Column(
+                // Inline Comments Section Directly Under Post (View, Reply, Delete & Comment without leaving Feed!)
+                Builder(
+                  builder: (ctx) {
+                    final isExpanded = _expandedCommentPostIds.contains(report.id);
+                    final allComments = report.comments;
+                    final visibleComments = isExpanded
+                        ? allComments
+                        : (allComments.length > 2
+                            ? allComments.sublist(allComments.length - 2)
+                            : allComments);
+                    final replyingTo = _inlineReplyingTo[report.id];
+                    final isSending = _submittingInlineCommentIds.contains(report.id);
+                    final commentCtrl = _commentControllerFor(report.id);
+                    final commentFocus = _commentFocusFor(report.id);
+
+                    return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (report.commentsCount > 1)
+                        if (allComments.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          if (allComments.length > 2 || isExpanded)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    if (isExpanded) {
+                                      _expandedCommentPostIds.remove(report.id);
+                                    } else {
+                                      _expandedCommentPostIds.add(report.id);
+                                    }
+                                  });
+                                },
+                                child: Text(
+                                  isExpanded
+                                      ? 'Hide comments'
+                                      : 'View all ${report.commentsCount > allComments.length ? report.commentsCount : allComments.length} comments',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? const Color(0xFF6EE7B7) : AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ...visibleComments.map((c) {
+                            final canDeleteComment = curUser != null &&
+                                (curUser.id == c.userId ||
+                                    auth.isStaff ||
+                                    curUser.isAdminRole ||
+                                    curUser.isStaffRole);
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.surfaceMutedDark.withValues(alpha: 0.65)
+                                    : const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Fix9jaAvatar(
+                                    avatar: c.userAvatar,
+                                    name: c.userName ?? 'Resident',
+                                    radius: 13,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                c.userName ?? 'Resident',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              _formatSocialTimeAgo(c.createdAt),
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                color: isDark ? AppColors.textMutedDark : const Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          c.content,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            height: 1.35,
+                                            color: isDark ? AppColors.textSecondaryDark : const Color(0xFF334155),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          spacing: 12,
+                                          runSpacing: 2,
+                                          children: [
+                                            InkWell(
+                                              onTap: () {
+                                                ref.read(audioServiceProvider).playClickSound();
+                                                setState(() {
+                                                  _expandedCommentPostIds.add(report.id);
+                                                  _inlineReplyingTo[report.id] = c;
+                                                });
+                                                commentFocus.requestFocus();
+                                              },
+                                              child: Text(
+                                                'Reply',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: isDark ? const Color(0xFF6EE7B7) : AppColors.primary,
+                                                ),
+                                              ),
+                                            ),
+                                            if (canDeleteComment)
+                                              InkWell(
+                                                onTap: () async {
+                                                  ref.read(audioServiceProvider).playClickSound();
+                                                  await feedNotifier.deleteCommentInline(report.id, c.id);
+                                                },
+                                                child: const Text(
+                                                  'Delete',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.accentRed,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ] else if (isExpanded) ...[
+                          const SizedBox(height: 8),
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
                             child: Text(
-                              'View all ${report.commentsCount} comments',
+                              'No comments yet. Be the first to comment below.',
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 11.5,
                                 color: isDark ? AppColors.textMutedDark : const Color(0xFF64748B),
                               ),
                             ),
                           ),
-                        RichText(
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          text: TextSpan(
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: isDark ? AppColors.textPrimaryDark : const Color(0xFF1E293B),
+                        ],
+
+                        if (replyingTo != null) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF064E3B).withValues(alpha: 0.45)
+                                  : AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(10),
                             ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.reply_rounded, size: 13, color: AppColors.primary),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    'Replying to @${replyingTo.userName ?? 'Resident'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? const Color(0xFF6EE7B7) : AppColors.primaryDark,
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => setState(() => _inlineReplyingTo[report.id] = null),
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: isDark ? AppColors.surfaceMutedDark.withValues(alpha: 0.7) : const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
+                            ),
+                          ),
+                          child: Row(
                             children: [
-                              TextSpan(
-                                text: '${report.comments.last.userName ?? 'Resident'}  ',
-                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              Fix9jaAvatar(
+                                avatar: curUser?.avatar,
+                                name: curUser?.name ?? 'Me',
+                                radius: 12,
                               ),
-                              TextSpan(
-                                text: report.comments.last.content,
-                                style: TextStyle(
-                                  color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: commentCtrl,
+                                  focusNode: commentFocus,
+                                  textInputAction: TextInputAction.send,
+                                  onSubmitted: (_) => _submitInlineComment(report, feedNotifier),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: replyingTo != null
+                                        ? 'Reply to @${replyingTo.userName ?? 'Resident'}...'
+                                        : 'Write a comment...',
+                                    hintStyle: TextStyle(
+                                      fontSize: 12,
+                                      color: isDark ? AppColors.textMutedDark : const Color(0xFF94A3B8),
+                                    ),
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              InkWell(
+                                onTap: isSending ? null : () => _submitInlineComment(report, feedNotifier),
+                                borderRadius: BorderRadius.circular(16),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(5),
+                                  child: isSending
+                                      ? const SizedBox(
+                                          width: 15,
+                                          height: 15,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: AppColors.primary,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.send_rounded,
+                                          size: 16,
+                                          color: AppColors.primary,
+                                        ),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 10),
-                InkWell(
-                  onTap: () => context.push('/app/report/${report.id}'),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: isDark ? AppColors.surfaceMutedDark.withValues(alpha: 0.7) : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Fix9jaAvatar(
-                          avatar: curUser?.avatar,
-                          name: curUser?.name ?? 'Me',
-                          radius: 11,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Add a comment...',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: isDark ? AppColors.textMutedDark : const Color(0xFF94A3B8),
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          Icons.send_rounded,
-                          size: 14,
-                          color: AppColors.primary.withValues(alpha: 0.8),
-                        ),
-                      ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -2564,7 +2925,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         width: double.infinity,
         fit: BoxFit.cover,
         placeholder: (_, __) => Container(height: height, color: AppColors.shimmerBase),
-        errorWidget: (_, __, ___) => Image.asset('assets/images/awolowo-crater.jpg', height: height, width: double.infinity, fit: BoxFit.cover),
+        errorWidget: (_, __, ___) => Container(
+          height: height,
+          width: double.infinity,
+          color: AppColors.surfaceMutedLight,
+          child: Center(
+            child: Icon(Icons.broken_image_outlined, size: 32, color: AppColors.textMutedLight),
+          ),
+        ),
       );
     } else if (trimmed.startsWith('/media/')) {
       final fullUrl = '${AppConfig.apiBaseUrl}$trimmed';
@@ -2574,11 +2942,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         width: double.infinity,
         fit: BoxFit.cover,
         placeholder: (_, __) => Container(height: height, color: AppColors.shimmerBase),
-        errorWidget: (_, __, ___) => Image.asset('assets/images/awolowo-crater.jpg', height: height, width: double.infinity, fit: BoxFit.cover),
+        errorWidget: (_, __, ___) => Container(
+          height: height,
+          width: double.infinity,
+          color: AppColors.surfaceMutedLight,
+          child: Center(
+            child: Icon(Icons.broken_image_outlined, size: 32, color: AppColors.textMutedLight),
+          ),
+        ),
       );
     } else if (trimmed.startsWith('assets/')) {
       return Image.asset(trimmed, height: height, width: double.infinity, fit: BoxFit.cover);
     }
-    return Image.asset('assets/images/awolowo-crater.jpg', height: height, width: double.infinity, fit: BoxFit.cover);
+    return Container(
+      height: height,
+      width: double.infinity,
+      color: AppColors.surfaceMutedLight,
+      child: Center(
+        child: Icon(Icons.image_not_supported_outlined, size: 32, color: AppColors.textMutedLight),
+      ),
+    );
   }
 }

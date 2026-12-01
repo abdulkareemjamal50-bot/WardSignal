@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_radius.dart';
 import '../../../../core/services/audio_service_provider.dart';
@@ -174,104 +176,116 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
   }
 
   void _openShareSheet(BuildContext context, ReportModel report) {
+    final shareLink = 'https://fix9ja-web.onrender.com/report/${report.id}';
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.share_rounded,
-                    color: AppColors.primary, size: 24),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Share "${report.title}"',
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w700),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.share_rounded,
+                      color: AppColors.primary, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Share "${report.title}"',
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFF25D366),
+                  child: Icon(Icons.chat_bubble_outline_rounded,
+                      color: Colors.white, size: 20),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFF25D366),
-                child: Icon(Icons.chat_bubble_outline_rounded,
-                    color: Colors.white, size: 20),
+                title: const Text('Share to WhatsApp Community',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle:
+                    const Text('Alert neighborhood group & community executives'),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: '${report.title} — $shareLink'));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('Report message copied for WhatsApp!')),
+                  );
+                },
               ),
-              title: const Text('Share to WhatsApp Community',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle:
-                  const Text('Alert neighborhood group & community executives'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Sharing civic report to WhatsApp...')),
-                );
-              },
-            ),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Colors.black,
-                child: Icon(Icons.alternate_email_rounded,
-                    color: Colors.white, size: 20),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Colors.black,
+                  child: Icon(Icons.alternate_email_rounded,
+                      color: Colors.white, size: 20),
+                ),
+                title: const Text('Share to X (Twitter)',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Tag LGA Chairman, Ministry & Fix9ja Desk'),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: '${report.title} $shareLink #Fix9ja'));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('Civic alert copied for X!')),
+                  );
+                },
               ),
-              title: const Text('Share to X (Twitter)',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Tag LGA Chairman, Ministry & Fix9ja Desk'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Composing civic alert for X...')),
-                );
-              },
-            ),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFF1877F2),
-                child:
-                    Icon(Icons.facebook_rounded, color: Colors.white, size: 20),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFF1877F2),
+                  child:
+                      Icon(Icons.facebook_rounded, color: Colors.white, size: 20),
+                ),
+                title: const Text('Share to Facebook',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle:
+                    const Text('Post to LGA Community Voice & Youth Groups'),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: shareLink));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Report link copied for Facebook!')),
+                  );
+                },
               ),
-              title: const Text('Share to Facebook',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle:
-                  const Text('Post to LGA Community Voice & Youth Groups'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Sharing to Facebook...')),
-                );
-              },
-            ),
-            ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: AppColors.primarySoft,
-                child: Icon(Icons.link_rounded,
-                    color: AppColors.primary, size: 20),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.primarySoft,
+                  child: Icon(Icons.link_rounded,
+                      color: AppColors.primary, size: 20),
+                ),
+                title: const Text('Copy Fix9ja Report Link',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  shareLink,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: shareLink));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('Report link copied to clipboard!')),
+                  );
+                },
               ),
-              title: const Text('Copy Fix9ja Report Link',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('https://fix9ja.ng/report/...'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Report link copied to clipboard!')),
-                );
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -580,13 +594,14 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       const SizedBox(height: 14),
 
                       // Live Broadcast / Video Evidence Player
-                      if (report.videoUrl != null &&
-                          report.videoUrl!.trim().isNotEmpty) ...[
+                      if (report.isLive ||
+                          (report.videoUrl != null &&
+                              report.videoUrl!.trim().isNotEmpty)) ...[
                         Fix9jaVideoPlayer(
-                          videoUrl: report.videoUrl!,
+                          videoUrl: report.videoUrl ?? '',
                           coverImageUrl: report.coverImage,
                           isLive: report.isLive,
-                          height: 235,
+                          height: 245,
                           reportId: report.id,
                           title: report.title,
                           reporterName: report.reporterName,
@@ -650,26 +665,63 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         const SizedBox(height: 14),
                       ],
 
-                      // Media Images Gallery
-                      if (report.imageUrls.isNotEmpty)
-                        SizedBox(
-                          height: 210,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: report.imageUrls.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(width: 8),
-                            itemBuilder: (context, index) {
-                              final imgUrl = report.imageUrls[index];
-                              return ClipRRect(
+                      // Media Images Gallery (Real uploaded images — zero dummy fallback)
+                      Builder(
+                        builder: (ctx) {
+                          final hasVideo = report.isLive ||
+                              (report.videoUrl != null &&
+                                  report.videoUrl!.trim().isNotEmpty);
+                          final galleryUrls = report.imageUrls
+                              .map((u) => u.trim())
+                              .where((u) => u.isNotEmpty)
+                              .toList();
+                          if (galleryUrls.isEmpty &&
+                              !hasVideo &&
+                              report.coverImage != null &&
+                              report.coverImage!.trim().isNotEmpty) {
+                            galleryUrls.add(report.coverImage!.trim());
+                          }
+                          if (galleryUrls.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          if (galleryUrls.length == 1) {
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: ClipRRect(
                                 borderRadius: AppRadius.radiusMd,
-                                child: _buildImage(imgUrl),
-                              );
-                            },
-                          ),
-                        ),
-                      if (report.imageUrls.isNotEmpty)
-                        const SizedBox(height: 14),
+                                child: _buildImage(
+                                  galleryUrls.first,
+                                  width: double.infinity,
+                                  height: 235,
+                                ),
+                              ),
+                            );
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: SizedBox(
+                              height: 220,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: galleryUrls.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 8),
+                                itemBuilder: (context, index) {
+                                  final imgUrl = galleryUrls[index];
+                                  return ClipRRect(
+                                    borderRadius: AppRadius.radiusMd,
+                                    child: _buildImage(
+                                      imgUrl,
+                                      width: 270,
+                                      height: 220,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
 
                       // Citizen Report Narrative Card (with English Accessibility Read-Aloud)
                       Fix9jaCard(
@@ -1335,8 +1387,11 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                       .textPrimaryLight),
                                             ),
                                             const SizedBox(height: 8),
-                                            // Instagram-style action row
-                                            Row(
+                                            // Instagram-style action row (Overflow-safe Wrap)
+                                            Wrap(
+                                              spacing: 12,
+                                              runSpacing: 4,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
                                               children: [
                                                 InkWell(
                                                   onTap: () {
@@ -1355,6 +1410,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                             vertical: 2,
                                                             horizontal: 4),
                                                     child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
                                                       children: [
                                                         Icon(
                                                             Icons.reply_rounded,
@@ -1376,21 +1432,21 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                     ),
                                                   ),
                                                 ),
-                                                const SizedBox(width: 12),
                                                 InkWell(
                                                   onTap: () => _shareComment(c),
                                                   child: Padding(
                                                     padding:
-                                                        EdgeInsets.symmetric(
+                                                        const EdgeInsets.symmetric(
                                                             vertical: 2,
                                                             horizontal: 4),
                                                     child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
                                                       children: [
                                                         Icon(Icons.copy_rounded,
                                                             size: 13,
                                                             color: AppColors
                                                                 .textSecondaryLight),
-                                                        SizedBox(width: 4),
+                                                        const SizedBox(width: 4),
                                                         Text(
                                                           'Share',
                                                           style: TextStyle(
@@ -1405,8 +1461,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                     ),
                                                   ),
                                                 ),
-                                                if (isMyComment) ...[
-                                                  const SizedBox(width: 12),
+                                                if (isMyComment)
                                                   InkWell(
                                                     onTap: () =>
                                                         _deleteComment(c.id),
@@ -1416,6 +1471,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                               vertical: 2,
                                                               horizontal: 4),
                                                       child: Row(
+                                                        mainAxisSize: MainAxisSize.min,
                                                         children: [
                                                           Icon(
                                                               Icons
@@ -1439,7 +1495,6 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                       ),
                                                     ),
                                                   ),
-                                                ],
                                               ],
                                             ),
                                           ],
@@ -1939,33 +1994,77 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     );
   }
 
-  Widget _buildImage(String url) {
-    if (url.startsWith('data:image/')) {
+  Widget _buildImage(String url, {double width = 260, double height = 210}) {
+    final trimmed = url.trim();
+    if (trimmed.startsWith('data:image/')) {
       try {
-        final commaIdx = url.indexOf(',');
-        final base64Str = commaIdx != -1 ? url.substring(commaIdx + 1) : url;
+        final commaIdx = trimmed.indexOf(',');
+        final base64Str = commaIdx != -1 ? trimmed.substring(commaIdx + 1) : trimmed;
         final bytes = base64Decode(base64Str);
-        return Image.memory(bytes, width: 260, height: 210, fit: BoxFit.cover);
+        return Image.memory(bytes, width: width, height: height, fit: BoxFit.cover);
       } catch (_) {}
-    } else if (url.startsWith('assets/')) {
-      return Image.asset(url, width: 260, height: 210, fit: BoxFit.cover);
-    } else if (url.startsWith('http://') || url.startsWith('https://')) {
+    } else if (trimmed.startsWith('file://') || File(trimmed).existsSync()) {
+      try {
+        final cleanPath = trimmed.startsWith('file://')
+            ? trimmed.replaceFirst('file://', '')
+            : trimmed;
+        final file = File(cleanPath);
+        if (file.existsSync()) {
+          return Image.file(file, width: width, height: height, fit: BoxFit.cover);
+        }
+      } catch (_) {}
+    } else if (trimmed.startsWith('/media/')) {
+      final fullUrl = '${AppConfig.apiBaseUrl}$trimmed';
       return CachedNetworkImage(
-        imageUrl: url,
-        width: 260,
-        height: 210,
+        imageUrl: fullUrl,
+        width: width,
+        height: height,
         fit: BoxFit.cover,
-        placeholder: (_, __) => Container(color: AppColors.shimmerBase),
+        placeholder: (_, __) => Container(
+          width: width,
+          height: height,
+          color: AppColors.shimmerBase,
+        ),
         errorWidget: (_, __, ___) => Container(
-          width: 260,
-          height: 210,
+          width: width,
+          height: height,
           color: AppColors.surfaceMutedLight,
-          child:
-              Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
+          child: Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
         ),
       );
+    } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      final resolvedUrl = (trimmed.startsWith('http://localhost:8000/') ||
+              trimmed.startsWith('http://127.0.0.1:8000/'))
+          ? '${AppConfig.apiBaseUrl}${Uri.parse(trimmed).path}'
+          : trimmed;
+      return CachedNetworkImage(
+        imageUrl: resolvedUrl,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        placeholder: (_, __) => Container(
+          width: width,
+          height: height,
+          color: AppColors.shimmerBase,
+        ),
+        errorWidget: (_, __, ___) => Container(
+          width: width,
+          height: height,
+          color: AppColors.surfaceMutedLight,
+          child: Icon(Icons.broken_image_rounded, color: AppColors.textMutedLight),
+        ),
+      );
+    } else if (trimmed.startsWith('assets/')) {
+      return Image.asset(trimmed, width: width, height: height, fit: BoxFit.cover);
     }
-    return Image.asset('assets/images/awolowo-crater.jpg',
-        width: 260, height: 210, fit: BoxFit.cover);
+    return Container(
+      width: width,
+      height: height,
+      color: AppColors.surfaceMutedLight,
+      child: Center(
+        child: Icon(Icons.image_not_supported_outlined,
+            size: 32, color: AppColors.textMutedLight),
+      ),
+    );
   }
 }

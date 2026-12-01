@@ -455,7 +455,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               errorBuilder: (_, __, ___) => const Icon(Icons.campaign_rounded, color: AppColors.primary),
             ),
             const SizedBox(width: 8),
-            const Text('Fix9ja Platform', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            const Flexible(
+              child: Text(
+                'Fix9ja Platform',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         content: SingleChildScrollView(
@@ -693,14 +700,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                   ),
 
-                  // Action buttons row to the right of the overlapping avatar
+                  // Action buttons row to the right of the overlapping avatar (overflow-safe Wrap)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(104, 10, 16, 0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Flexible(
-                          child: OutlinedButton.icon(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
                             onPressed: () => _pickAndUploadAvatar(context),
                             icon: const Icon(Icons.photo_camera_outlined, size: 15),
                             label: const Text(
@@ -709,19 +719,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.textPrimaryLight,
-                              side: BorderSide(color: AppColors.borderLight),
-                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                              foregroundColor: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                              side: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               minimumSize: const Size(0, 34),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: OutlinedButton.icon(
+                          OutlinedButton.icon(
                             onPressed: () => _openEditProfileSheet(context),
                             icon: const Icon(Icons.edit_outlined, size: 15),
                             label: const Text(
@@ -735,15 +742,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ? const Color(0xFF064E3B).withValues(alpha: 0.45)
                                   : const Color(0xFFF0FDF4),
                               side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
-                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               minimumSize: const Size(0, 34),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
 
@@ -1014,18 +1021,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     '${offlineQueue.pendingCount} report${offlineQueue.pendingCount == 1 ? '' : 's'} waiting to synchronize',
                     style: const TextStyle(fontSize: 12),
                   ),
-                  trailing: offlineQueue.pendingCount > 0
-                      ? TextButton(
-                          onPressed: () {
-                            ref.read(audioServiceProvider).playClickSound();
-                            ref.read(reportsRepositoryProvider).syncOfflineReports();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Synchronizing pending reports with Fix9ja servers...')),
-                            );
-                          },
-                          child: const Text('SYNC NOW', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                  trailing: offlineQueue.isSyncing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
                         )
-                      : const Icon(Icons.check_circle_outline_rounded, color: AppColors.statusResolved),
+                      : offlineQueue.pendingCount > 0
+                          ? TextButton(
+                              onPressed: () async {
+                                ref.read(audioServiceProvider).playClickSound();
+                                await ref.read(reportsRepositoryProvider).syncOfflineReports();
+                                if (!context.mounted) return;
+                                await ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+                                ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Offline reports synced with Fix9ja servers!'),
+                                    backgroundColor: AppColors.primary,
+                                  ),
+                                );
+                              },
+                              child: const Text('SYNC NOW', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                            )
+                          : const Icon(Icons.check_circle_outline_rounded, color: AppColors.statusResolved),
                 ),
                 const Divider(height: 1),
                 ListTile(

@@ -29,7 +29,7 @@ final reportsRemoteDataSourceProvider = Provider<IReportsRemoteDataSource>((ref)
 final reportsRepositoryProvider = Provider<IReportsRepository>((ref) {
   final remote = ref.watch(reportsRemoteDataSourceProvider);
   final cache = ref.watch(cacheStorageServiceProvider);
-  final queue = ref.watch(offlineReportQueueProvider);
+  final queue = ref.read(offlineReportQueueProvider);
   return ReportsRepositoryImpl(
     remoteDataSource: remote,
     cacheService: cache,
@@ -275,8 +275,9 @@ class FeedReportsState {
 
 class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
   final IReportsRepository _repository;
+  final Ref _ref;
 
-  FeedReportsNotifier(this._repository, {String initialUserArea = ''})
+  FeedReportsNotifier(this._repository, this._ref, {String initialUserArea = ''})
       : super(FeedReportsState(filters: FeedFilterState(userArea: initialUserArea))) {
     loadReports();
     _detectBackgroundGps();
@@ -318,6 +319,11 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
   Future<void> loadReports({bool forceRefresh = false}) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
+      // Auto-sync any queued offline reports seamlessly now that server is reachable
+      final offlineQueue = _ref.read(offlineReportQueueProvider);
+      if (offlineQueue.pendingCount > 0 && !offlineQueue.isSyncing) {
+        await _repository.syncOfflineReports();
+      }
       final reports = await _repository.getFeedReports(forceRefresh: forceRefresh);
       state = state.copyWith(reports: reports, isLoading: false);
     } catch (e) {
@@ -325,6 +331,56 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
         isLoading: false,
         errorMessage: e.toString().replaceFirst('Exception: ', ''),
       );
+    }
+  }
+
+  Future<bool> addCommentInline(String reportId, String content) async {
+    final trimmed = content.trim();
+    if (trimmed.isEmpty) return false;
+    try {
+      final user = _ref.read(authNotifierProvider).user;
+      final updatedComments = await _repository.addComment(
+        reportId,
+        trimmed,
+        userName: user?.name,
+        userEmail: user?.email,
+        userId: user?.id,
+      );
+      final updated = state.reports.map((r) {
+        if (r.id == reportId) {
+          return r.copyWith(
+            comments: updatedComments,
+            commentsCount: updatedComments.length,
+          );
+        }
+        return r;
+      }).toList();
+      state = state.copyWith(reports: updated);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> deleteCommentInline(String reportId, String commentId) async {
+    try {
+      final updatedComments = await _repository.deleteComment(reportId, commentId);
+      final updated = state.reports.map((r) {
+        if (r.id == reportId) {
+          return r.copyWith(
+            comments: updatedComments,
+            commentsCount: updatedComments.length,
+          );
+        }
+        return r;
+      }).toList();
+      state = state.copyWith(reports: updated);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -444,7 +500,7 @@ final feedReportsProvider = StateNotifierProvider<FeedReportsNotifier, FeedRepor
   final repo = ref.watch(reportsRepositoryProvider);
   final authState = ref.watch(authNotifierProvider);
   final userCommunity = authState.user?.community ?? '';
-  return FeedReportsNotifier(repo, initialUserArea: userCommunity);
+  return FeedReportsNotifier(repo, ref, initialUserArea: userCommunity);
 });
 
 // My Reports Provider

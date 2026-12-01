@@ -75,17 +75,55 @@ class OfflineReportQueue extends ChangeNotifier {
   List<QueuedReportItem> _items = [];
   List<QueuedReportItem> get items => List.unmodifiable(_items);
 
-  int get pendingCount => _items.where((i) => i.status == QueueSyncStatus.pendingSync || i.status == QueueSyncStatus.failed).length;
+  bool _isSyncing = false;
+  bool get isSyncing => _isSyncing;
+
+  int get pendingCount => _items
+      .where((i) =>
+          i.status == QueueSyncStatus.pendingSync ||
+          i.status == QueueSyncStatus.failed)
+      .length;
+
+  void setSyncing(bool value) {
+    if (_isSyncing != value) {
+      _isSyncing = value;
+      notifyListeners();
+    }
+  }
 
   Future<void> loadQueue() async {
     final box = Hive.isBoxOpen(boxName) ? Hive.box(boxName) : await Hive.openBox(boxName);
-    final rawList = box.values.toList();
-    _items = rawList.map((item) {
-      if (item is String) {
-        return QueuedReportItem.fromMap(jsonDecode(item) as Map<String, dynamic>);
+    final loaded = <QueuedReportItem>[];
+    final keysToDelete = <dynamic>[];
+
+    for (final key in box.keys) {
+      final raw = box.get(key);
+      try {
+        final map = raw is String
+            ? jsonDecode(raw) as Map<String, dynamic>
+            : Map<String, dynamic>.from(raw as Map);
+        var item = QueuedReportItem.fromMap(map);
+        if (item.status == QueueSyncStatus.synced) {
+          // Always purge already-synced entries so they never show a banner again
+          keysToDelete.add(key);
+          continue;
+        }
+        if (item.status == QueueSyncStatus.syncing && !_isSyncing) {
+          // Recover items left mid-sync from an interrupted app session
+          item = item.copyWith(status: QueueSyncStatus.pendingSync);
+          await box.put(key, jsonEncode(item.toMap()));
+        }
+        loaded.add(item);
+      } catch (_) {
+        keysToDelete.add(key);
       }
-      return QueuedReportItem.fromMap(Map<String, dynamic>.from(item as Map));
-    }).toList();
+    }
+
+    for (final k in keysToDelete) {
+      await box.delete(k);
+    }
+
+    _items = loaded;
     notifyListeners();
   }
 

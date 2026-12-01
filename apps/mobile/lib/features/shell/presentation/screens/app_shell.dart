@@ -54,19 +54,23 @@ class AppShell extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _NavBarItem(
-                  icon: Icons.home_rounded,
-                  unselectedIcon: Icons.home_outlined,
-                  label: 'Feed',
-                  isSelected: currentIndex == 0,
-                  onTap: () => _onTap(context, ref, 0),
+                Expanded(
+                  child: _NavBarItem(
+                    icon: Icons.home_rounded,
+                    unselectedIcon: Icons.home_outlined,
+                    label: 'Feed',
+                    isSelected: currentIndex == 0,
+                    onTap: () => _onTap(context, ref, 0),
+                  ),
                 ),
-                _NavBarItem(
-                  icon: Icons.map_rounded,
-                  unselectedIcon: Icons.map_outlined,
-                  label: 'Explore',
-                  isSelected: currentIndex == 1,
-                  onTap: () => _onTap(context, ref, 1),
+                Expanded(
+                  child: _NavBarItem(
+                    icon: Icons.map_rounded,
+                    unselectedIcon: Icons.map_outlined,
+                    label: 'Explore',
+                    isSelected: currentIndex == 1,
+                    onTap: () => _onTap(context, ref, 1),
+                  ),
                 ),
                 // Center Create Report Primary CTA (+)
                 GestureDetector(
@@ -75,8 +79,8 @@ class AppShell extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     child: Container(
-                      width: 52,
-                      height: 52,
+                      width: 50,
+                      height: 50,
                       decoration: BoxDecoration(
                         color: AppColors.primary,
                         shape: BoxShape.circle,
@@ -91,27 +95,31 @@ class AppShell extends ConsumerWidget {
                       child: const Icon(
                         Icons.add_rounded,
                         color: Colors.white,
-                        size: 32,
+                        size: 30,
                       ),
                     ),
                   ),
                 ),
-                _NavBarItem(
-                  icon: Icons.assignment_rounded,
-                  unselectedIcon: Icons.assignment_outlined,
-                  label: 'My Reports',
-                  isSelected: currentIndex == 3,
-                  onTap: () => _onTap(context, ref, 3),
+                Expanded(
+                  child: _NavBarItem(
+                    icon: Icons.assignment_rounded,
+                    unselectedIcon: Icons.assignment_outlined,
+                    label: 'My Reports',
+                    isSelected: currentIndex == 3,
+                    onTap: () => _onTap(context, ref, 3),
+                  ),
                 ),
-                _NavBarItem(
-                  icon: Icons.person_rounded,
-                  unselectedIcon: Icons.person_outline_rounded,
-                  label: 'Profile',
-                  isSelected: currentIndex == 4,
-                  customAvatar: user?.avatar != null && user!.avatar!.isNotEmpty
-                      ? Fix9jaAvatar(avatar: user.avatar, name: user.name, radius: 11)
-                      : null,
-                  onTap: () => _onTap(context, ref, 4),
+                Expanded(
+                  child: _NavBarItem(
+                    icon: Icons.person_rounded,
+                    unselectedIcon: Icons.person_outline_rounded,
+                    label: 'Profile',
+                    isSelected: currentIndex == 4,
+                    customAvatar: user?.avatar != null && user!.avatar!.isNotEmpty
+                        ? Fix9jaAvatar(avatar: user.avatar, name: user.name, radius: 11)
+                        : null,
+                    onTap: () => _onTap(context, ref, 4),
+                  ),
                 ),
               ],
             ),
@@ -170,17 +178,20 @@ class _NavBarItem extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             iconWidget,
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
