@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_radius.dart';
 import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/services/phone_notification_service.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../controllers/notifications_controller.dart';
@@ -16,6 +17,8 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(notificationsProvider);
     final notifier = ref.read(notificationsProvider.notifier);
+    final phoneNotif = ref.watch(phoneNotificationProvider);
+    final phoneNotifCtrl = ref.read(phoneNotificationProvider.notifier);
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
@@ -87,7 +90,82 @@ class NotificationsScreen extends ConsumerWidget {
             ),
         ],
       ),
-      body: RefreshIndicator(
+      body: Column(
+        children: [
+          if (phoneNotif.isInitialized && !phoneNotif.isActive)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.notifications_active_rounded, color: AppColors.primary, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Enable Phone Notifications',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimaryLight,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Receive instant alerts on your phone screen & Gmail for staff responses, live broadcasts, and updates.',
+                          style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryLight),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () async {
+                      final enabled = await phoneNotifCtrl.setEnabled(true);
+                      if (!context.mounted) return;
+                      if (enabled) {
+                        await phoneNotifCtrl.showPhoneNotification(
+                          notificationId: 'fix9ja_enabled_confirm',
+                          title: 'Fix9ja Phone Alerts Enabled',
+                          body: 'You will now receive real-time Fix9ja civic updates on your phone and Gmail.',
+                          forceDeliver: true,
+                        );
+                      }
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            enabled
+                                ? 'Phone notifications enabled!'
+                                : 'Notification permission was denied in system settings.',
+                          ),
+                          backgroundColor: enabled ? AppColors.primary : AppColors.accentRed,
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Enable', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: RefreshIndicator(
         onRefresh: () => notifier.loadNotifications(),
         color: AppColors.primary,
         child: state.isLoading && state.notifications.isEmpty
@@ -216,6 +294,9 @@ class NotificationsScreen extends ConsumerWidget {
                       );
                     },
                   ),
+            ),
+          ),
+        ],
       ),
     );
   }

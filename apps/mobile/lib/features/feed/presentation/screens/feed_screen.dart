@@ -1,7 +1,6 @@
 import 'dart:io';
 import '../../../../core/config/app_config.dart';
 import 'dart:convert';
-import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +18,7 @@ import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
 import '../../../../core/widgets/fix9ja_reaction_badge.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
+import '../../../../core/widgets/fix9ja_voice_note_card.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/offline_banner.dart';
@@ -40,8 +40,6 @@ class FeedScreen extends ConsumerStatefulWidget {
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   final TextEditingController _searchController = TextEditingController();
-  final AudioPlayer _feedVoicePlayer = AudioPlayer();
-  String? _playingFeedAudioReportId;
   bool _showHowItWorks = false;
   final Set<String> _bookmarkedPostIds = {};
   final Set<String> _heartBurstPostIds = {};
@@ -155,7 +153,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   void dispose() {
-    _feedVoicePlayer.dispose();
     _searchController.dispose();
     for (final c in _inlineCommentControllers.values) {
       c.dispose();
@@ -166,87 +163,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     super.dispose();
   }
 
-  Future<void> _toggleFeedAudio(String reportId, String audioUrl) async {
-    try {
-      if (_playingFeedAudioReportId == reportId) {
-        await _feedVoicePlayer.stop();
-        if (mounted) setState(() => _playingFeedAudioReportId = null);
-        return;
-      }
-      await _feedVoicePlayer.stop();
-      _feedVoicePlayer.onPlayerComplete.listen((_) {
-        if (mounted) setState(() => _playingFeedAudioReportId = null);
-      });
-      final trimmed = audioUrl.trim();
-      if (trimmed.startsWith('data:') && trimmed.contains(',')) {
-        final b64 = trimmed.split(',').last;
-        final bytes = base64Decode(b64);
-        await _feedVoicePlayer.play(BytesSource(bytes));
-      } else {
-        final effectiveUrl = trimmed.startsWith('/')
-            ? '${AppConfig.apiBaseUrl}$trimmed'
-            : trimmed;
-        await _feedVoicePlayer.play(UrlSource(effectiveUrl));
-      }
-      if (mounted) setState(() => _playingFeedAudioReportId = reportId);
-    } catch (_) {
-      if (mounted) setState(() => _playingFeedAudioReportId = null);
-    }
-  }
-
-  Widget _buildFeedVoicePlayer(ReportModel report, bool isDark) {
-    final isPlaying = _playingFeedAudioReportId == report.id;
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF064E3B).withValues(alpha: 0.25) : const Color(0xFFECFDF5),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? const Color(0xFF10B981).withValues(alpha: 0.3) : const Color(0xFFA7F3D0),
-        ),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            icon: Icon(
-              isPlaying ? Icons.stop_circle_rounded : Icons.play_circle_fill_rounded,
-              color: AppColors.primary,
-              size: 28,
-            ),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            onPressed: () => _toggleFeedAudio(report.id, report.audioUrl!),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Resident Voice Note',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF065F46),
-                  ),
-                ),
-                Text(
-                  isPlaying ? 'Playing civic audio transmission...' : 'Tap play to listen to audio report',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: isDark ? AppColors.textSecondaryDark : const Color(0xFF047857),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(Icons.graphic_eq_rounded, color: AppColors.primary, size: 20),
-        ],
-      ),
-    );
+  bool _hasPlayableAudio(ReportModel report) {
+    final url = report.audioUrl?.trim() ?? '';
+    return url.isNotEmpty &&
+        !url.contains('dummy-data-null') &&
+        (url.startsWith('http') || url.startsWith('/') || url.startsWith('data:'));
   }
 
   void _openStatePicker(BuildContext context, String currentState) {
@@ -273,9 +194,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Select Nigerian State / FCT',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      const Expanded(
+                        child: Text(
+                          'Select Nigerian State / FCT',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close_rounded),
@@ -856,15 +781,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               children: [
                 const Icon(Icons.analytics_outlined, size: 18, color: AppColors.primary),
                 const SizedBox(width: 6),
-                Text(
-                  'Community Pulse',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimaryLight,
+                Expanded(
+                  child: Text(
+                    'Community Pulse',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryLight,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
@@ -995,11 +924,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               children: [
                 const Icon(Icons.lightbulb_outline_rounded, size: 18, color: AppColors.accentAmber),
                 const SizedBox(width: 6),
-                const Text(
-                  'How Fix9ja Works',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                const Expanded(
+                  child: Text(
+                    'How Fix9ja Works',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
                 ),
-                const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close_rounded, size: 18),
                   padding: EdgeInsets.zero,
@@ -1879,7 +1811,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Fix9jaStatusBadge(status: report.status),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: Fix9jaStatusBadge(status: report.status),
+                ),
                 IconButton(
                   icon: Icon(
                     Icons.more_horiz_rounded,
@@ -1895,7 +1830,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
           ),
 
-          // 2. Edge-to-Edge Social Media Stage (Instagram Double-Tap to Support + Floating Overlays)
+          // 2. Edge-to-Edge Social Media Stage (Photo, Video, Live, OR Standalone Voice Report Stage)
+          if (!hasMedia && _hasPlayableAudio(report))
+            Fix9jaVoiceNoteCard(
+              audioSource: report.audioUrl!,
+              isStandalone: true,
+              reporterName: displayReporterName,
+              subtitle: report.publicArea,
+            ),
           if (hasMedia)
             GestureDetector(
               onDoubleTap: () => _triggerDoubleTapSupport(report, feedNotifier),
@@ -2404,14 +2346,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                 ),
 
-                // 3.5 Citizen Voice Note Player (if report has audio)
-                if (report.audioUrl != null &&
-                    report.audioUrl!.trim().isNotEmpty &&
-                    !report.audioUrl!.contains('dummy-data-null') &&
-                    (report.audioUrl!.startsWith('http') ||
-                        report.audioUrl!.startsWith('/') ||
-                        report.audioUrl!.startsWith('data:'))) ...[
-                  _buildFeedVoicePlayer(report, isDark),
+                // 3.5 Attached Resident Voice Note Strip (shown when posted alongside photo or video)
+                if (hasMedia && _hasPlayableAudio(report)) ...[
+                  Fix9jaVoiceNoteCard(
+                    audioSource: report.audioUrl!,
+                    isStandalone: false,
+                    reporterName: displayReporterName,
+                  ),
                 ],
 
                 // Official Agency Update Banner (Dark-Mode Adaptive)

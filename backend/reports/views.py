@@ -656,8 +656,13 @@ class ReportListCreateView(APIView):
 
         if not title or not isinstance(title, str) or not title.strip():
             return Response({'error': 'Title is required'}, status=status.HTTP_400_BAD_REQUEST)
+        has_audio_note = bool(audio_url and isinstance(audio_url, str) and audio_url.strip())
         if not description or not isinstance(description, str) or not description.strip():
-            return Response({'error': 'Description is required'}, status=status.HTTP_400_BAD_REQUEST)
+            if has_audio_note:
+                area_text = public_area.strip() if isinstance(public_area, str) and public_area.strip() else 'Nigeria'
+                description = f"Resident voice note report submitted from {area_text}. Tap play to listen."
+            else:
+                return Response({'error': 'Description is required'}, status=status.HTTP_400_BAD_REQUEST)
         if not category_id:
             return Response({'error': 'Category is required'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1592,6 +1597,12 @@ class ReportStatusUpdateView(APIView):
             'message': 'Report updated successfully',
             'report': serialize_report(report, is_detail=True, request=request)
         })
+
+    def post(self, request, id):
+        return self.patch(request, id)
+
+    def put(self, request, id):
+        return self.patch(request, id)
 
 
 class ReportVerifyFixView(APIView):

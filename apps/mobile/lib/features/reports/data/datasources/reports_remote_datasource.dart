@@ -159,7 +159,14 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
         payload['userId'] = userId.trim();
       }
 
-      final response = await _dioClient.dio.post('/api/reports/', data: payload);
+      final response = await _dioClient.dio.post(
+        '/api/reports/',
+        data: payload,
+        options: Options(
+          sendTimeout: const Duration(seconds: 90),
+          receiveTimeout: const Duration(seconds: 90),
+        ),
+      );
       final data = response.data as Map<String, dynamic>;
       final reportJson = (data['report'] ?? data) as Map<String, dynamic>;
       return ReportModel.fromJson(reportJson);
@@ -249,11 +256,11 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
   @override
   Future<ReportModel> updateStatus(String reportId, String status, {String? note}) async {
     try {
-      final response = await _dioClient.dio.post(
+      final response = await _dioClient.dio.patch(
         '/api/reports/$reportId/status/',
         data: {
           'status': status,
-          'note': note?.trim(),
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
         },
       );
       final data = response.data as Map<String, dynamic>;
@@ -267,11 +274,11 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
   @override
   Future<ReportModel> assignReport(String reportId, {String? assignedStaffId, String? departmentId}) async {
     try {
-      final response = await _dioClient.dio.post(
+      final response = await _dioClient.dio.patch(
         '/api/reports/$reportId/assign/',
         data: {
-          'assignedStaffId': assignedStaffId,
-          'departmentId': departmentId,
+          if (assignedStaffId != null) 'assignedStaffId': assignedStaffId,
+          if (departmentId != null) 'departmentId': departmentId,
         },
       );
       final data = response.data as Map<String, dynamic>;

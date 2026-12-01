@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/services/phone_notification_service.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/datasources/notifications_remote_datasource.dart';
 import '../../data/models/notification_model.dart';
@@ -50,6 +51,7 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   final INotificationsRepository _repository;
   final Ref _ref;
   Timer? _pollTimer;
+  bool _hasLoadedInitialBatch = false;
 
   NotificationsNotifier(this._repository, this._ref) : super(const NotificationsState()) {
     loadNotifications();
@@ -79,11 +81,35 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
       final list = result['notifications'] as List<NotificationModel>;
       final unread = result['unreadCount'] as int;
 
-      // If new unread arrived, play subtle notification chime
-      if (unread > state.unreadCount && state.notifications.isNotEmpty) {
-        _ref.read(audioServiceProvider).playNotificationSound();
+      final phoneNotifCtrl = _ref.read(phoneNotificationProvider.notifier);
+      final phoneNotifState = _ref.read(phoneNotificationProvider);
+
+      if (!_hasLoadedInitialBatch) {
+        _hasLoadedInitialBatch = true;
+        // Seed already-existing notifications so only new incoming events alert the phone
+        await phoneNotifCtrl.seedDeliveredIds(list.map((n) => n.id));
+      } else {
+        final previousIds = state.notifications.map((n) => n.id).toSet();
+        final newlyArrivedUnread = list
+            .where((n) => !n.isRead && !previousIds.contains(n.id))
+            .toList();
+
+        if (newlyArrivedUnread.isNotEmpty) {
+          _ref.read(audioServiceProvider).playNotificationSound();
+          if (phoneNotifState.isActive) {
+            for (final n in newlyArrivedUnread.take(3)) {
+              await phoneNotifCtrl.showPhoneNotification(
+                notificationId: n.id,
+                title: n.title,
+                body: n.message,
+                reportId: n.reportId,
+              );
+            }
+          }
+        }
       }
 
+      if (!mounted) return;
       state = state.copyWith(
         notifications: list,
         unreadCount: unread,

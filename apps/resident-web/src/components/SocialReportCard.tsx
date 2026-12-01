@@ -789,15 +789,73 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
         )
       )}
 
-      {/* 3. Recorded Resident Voice Note Waveform Player (if attached) */}
+      {/* 3. Recorded Resident Voice Note Waveform Player (Standalone Civic Audio Stage OR Attached Strip) */}
       {report.audioUrl && (
         (() => {
           const resolvedAudioUrl =
             typeof report.audioUrl === 'string' && report.audioUrl.startsWith('/')
               ? `${API_BASE_URL}${report.audioUrl}`
               : report.audioUrl;
+          const isStandaloneVoice = !report.videoUrl && !report.isLive && imageUrls.length === 0;
+          if (isStandaloneVoice) {
+            return (
+              <div className="px-5 py-5 bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#047857] text-white border-y border-emerald-900/40">
+                <div className="flex items-center justify-between gap-2 mb-3.5">
+                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-emerald-400/40 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200">
+                    <Icon name="mic" className="w-3 h-3 text-emerald-300" />
+                    <span>Civic Voice Report</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-emerald-200/80 truncate">
+                    {report.reporterName || 'Resident'} • {areaName}
+                  </span>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
+                  <div className="flex items-center space-x-3 flex-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={handleToggleVoiceNote}
+                      className="w-12 h-12 rounded-full bg-[#10B981] hover:bg-[#059669] text-white flex items-center justify-center shrink-0 transition-all shadow-lg shadow-emerald-950/40"
+                      aria-label={playingVoiceNote ? 'Pause voice note' : 'Play voice note'}
+                    >
+                      <Icon
+                        name={playingVoiceNote ? 'pause' : 'play'}
+                        fill="currentColor"
+                        className="w-5 h-5"
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-end space-x-1 h-7">
+                        {[36, 72, 52, 94, 60, 86, 44, 92, 68, 48, 82, 64, 96, 54, 76, 42, 84, 58, 70, 46].map((h, i) => (
+                          <span
+                            key={i}
+                            style={{ height: `${playingVoiceNote ? Math.max(22, (h + i * 13) % 100) : h}%` }}
+                            className={`flex-1 rounded-full transition-all duration-200 ${
+                              playingVoiceNote ? 'bg-emerald-300 animate-pulse' : 'bg-white/35'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <p className="text-[11px] font-medium text-emerald-100/80 mt-1.5">
+                        {playingVoiceNote ? 'Playing resident voice report...' : 'Tap play to listen to full voice report'}
+                      </p>
+                    </div>
+                  </div>
+                  <audio
+                    ref={voiceNoteAudioRef}
+                    src={resolvedAudioUrl}
+                    onEnded={() => setPlayingVoiceNote(false)}
+                    onPause={() => setPlayingVoiceNote(false)}
+                    onPlay={() => setPlayingVoiceNote(true)}
+                    controls
+                    preload="metadata"
+                    className="h-9 w-full sm:w-[210px] rounded-lg"
+                  />
+                </div>
+              </div>
+            );
+          }
           return (
-            <div className="px-5 py-3 bg-emerald-50/60 border-b border-emerald-100 flex items-center justify-between gap-3">
+            <div className="px-5 py-3 bg-emerald-50/70 dark:bg-emerald-950/35 border-b border-emerald-100 dark:border-emerald-900/40 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
               <div className="flex items-center space-x-3 min-w-0 flex-1">
                 <button
                   type="button"
@@ -812,9 +870,9 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                   />
                 </button>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-[#008751] flex items-center space-x-1.5">
+                  <div className="text-xs font-semibold text-[#008751] dark:text-emerald-300 flex items-center space-x-1.5">
                     <Icon name="mic" className="w-3.5 h-3.5" />
-                    <span>Resident Voice Note</span>
+                    <span>Attached Voice Note</span>
                   </div>
                   <div className="flex items-center space-x-1 mt-1 h-3">
                     {[40, 75, 55, 95, 60, 85, 45, 90, 70, 50, 80, 65, 95, 55, 75, 45].map((h, i) => (
@@ -836,7 +894,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                 onPause={() => setPlayingVoiceNote(false)}
                 onPlay={() => setPlayingVoiceNote(true)}
                 controls
-                className="h-8 max-w-[150px] sm:max-w-[220px]"
+                preload="metadata"
+                className="h-8 w-full sm:w-auto sm:max-w-[220px]"
               />
             </div>
           );

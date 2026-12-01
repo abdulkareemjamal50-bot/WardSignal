@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,11 +15,13 @@ import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
 import '../../../../core/widgets/fix9ja_reaction_badge.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
+import '../../../../core/widgets/fix9ja_voice_note_card.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/staff_composer_sheet.dart';
 import '../../../staff/presentation/controllers/staff_controller.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../controllers/report_detail_controller.dart';
+import '../controllers/reports_controller.dart';
 import '../../data/models/report_model.dart';
 
 class ReportDetailScreen extends ConsumerStatefulWidget {
@@ -36,44 +37,14 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
   final _commentController = TextEditingController();
   final FocusNode _commentFocusNode = FocusNode();
   bool _isSpeaking = false;
-  bool _isPlayingVoiceNote = false;
-  final AudioPlayer _voicePlayer = AudioPlayer();
   ReportCommentModel? _replyingTo;
   final Set<String> _likedComments = {};
 
   @override
   void dispose() {
-    _voicePlayer.dispose();
     _commentController.dispose();
     _commentFocusNode.dispose();
     super.dispose();
-  }
-
-  Future<void> _toggleVoiceNote(String audioUrl) async {
-    try {
-      if (_isPlayingVoiceNote) {
-        await _voicePlayer.stop();
-        if (mounted) setState(() => _isPlayingVoiceNote = false);
-        return;
-      }
-      _voicePlayer.onPlayerComplete.listen((_) {
-        if (mounted) setState(() => _isPlayingVoiceNote = false);
-      });
-      final trimmed = audioUrl.trim();
-      if (trimmed.startsWith('data:') && trimmed.contains(',')) {
-        final b64 = trimmed.split(',').last;
-        final bytes = base64Decode(b64);
-        await _voicePlayer.play(BytesSource(bytes));
-      } else {
-        final effectiveUrl = trimmed.startsWith('/')
-            ? '${AppConfig.apiBaseUrl}$trimmed'
-            : trimmed;
-        await _voicePlayer.play(UrlSource(effectiveUrl));
-      }
-      if (mounted) setState(() => _isPlayingVoiceNote = true);
-    } catch (_) {
-      if (mounted) setState(() => _isPlayingVoiceNote = false);
-    }
   }
 
   Future<void> _submitComment() async {
@@ -311,18 +282,23 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         final ok = await ref
             .read(reportDetailProvider(widget.reportId).notifier)
             .updateStatus(selectedStatus, note: note);
-        ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ok
-                  ? 'Ticket status updated to ${selectedStatus.replaceAll("_", " ")}'
-                  : 'Unable to update ticket status',
-            ),
-            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
-          ),
-        );
+        if (ok) {
+          ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+          ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Ticket status updated to ${selectedStatus.replaceAll("_", " ")}',
+                ),
+                backgroundColor: AppColors.primary,
+              ),
+            );
+          }
+          return null;
+        }
+        return ref.read(reportDetailProvider(widget.reportId)).errorMessage ??
+            'Unable to update ticket status. Please verify your staff session and connection.';
       },
     );
   }
@@ -360,16 +336,20 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         final ok = await ref
             .read(reportDetailProvider(widget.reportId).notifier)
             .addInternalNote(text);
-        ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ok
-                ? 'Internal staff note saved'
-                : 'Could not save internal note'),
-            backgroundColor: ok ? const Color(0xFFD97706) : AppColors.accentRed,
-          ),
-        );
+        if (ok) {
+          ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Internal staff note saved'),
+                backgroundColor: Color(0xFFD97706),
+              ),
+            );
+          }
+          return null;
+        }
+        return ref.read(reportDetailProvider(widget.reportId)).errorMessage ??
+            'Could not save internal note. Please check your connection.';
       },
     );
   }
@@ -406,18 +386,63 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         final ok = await ref
             .read(reportDetailProvider(widget.reportId).notifier)
             .addPublicResponse(text);
-        ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ok
-                ? 'Official public response published'
-                : 'Could not publish response'),
-            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
-          ),
-        );
+        if (ok) {
+          ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+          ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Official public response published'),
+                backgroundColor: AppColors.primary,
+              ),
+            );
+          }
+          return null;
+        }
+        return ref.read(reportDetailProvider(widget.reportId)).errorMessage ??
+            'Could not publish official response. Please check your connection.';
       },
     );
+  }
+
+  Future<void> _openAssignModal(BuildContext context, ReportModel report) async {
+    try {
+      final depts = await ref.read(reportsRepositoryProvider).getDepartments();
+      if (!context.mounted) return;
+      showStaffAssignSheet(
+        context: context,
+        departments: depts.map((d) => (id: d.id, name: d.name)).toList(),
+        currentDepartmentId: report.departmentId,
+        onSubmit: (departmentId) async {
+          final ok = await ref
+              .read(reportDetailProvider(widget.reportId).notifier)
+              .assignReport(departmentId: departmentId);
+          if (ok) {
+            ref.read(staffQueueProvider.notifier).loadQueue(forceRefresh: true);
+            ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Ticket routed to selected municipal department'),
+                  backgroundColor: Color(0xFF4F46E5),
+                ),
+              );
+            }
+            return null;
+          }
+          return ref.read(reportDetailProvider(widget.reportId)).errorMessage ??
+              'Could not assign department. Please try again.';
+        },
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to load municipal departments right now.'),
+          backgroundColor: AppColors.accentRed,
+        ),
+      );
+    }
   }
 
   @override
@@ -612,55 +637,31 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         const SizedBox(height: 14),
                       ],
 
-                      // Resident Voice Note Player (if real audio attached)
+                      // Resident Voice Note Player (Standalone Stage OR Attached Waveform Strip)
                       if (report.audioUrl != null &&
                           report.audioUrl!.trim().isNotEmpty &&
                           !report.audioUrl!.contains('dummy-data-null') &&
                           (report.audioUrl!.startsWith('http') ||
                               report.audioUrl!.startsWith('/') ||
                               report.audioUrl!.startsWith('data:'))) ...[
-                        Fix9jaCard(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                onPressed: () =>
-                                    _toggleVoiceNote(report.audioUrl!),
-                                icon: Icon(
-                                  _isPlayingVoiceNote
-                                      ? Icons.stop_circle_rounded
-                                      : Icons.play_circle_fill_rounded,
-                                  color: AppColors.primary,
-                                  size: 36,
-                                ),
+                        Builder(
+                          builder: (_) {
+                            final hasVisual = report.isLive ||
+                                (report.videoUrl != null &&
+                                    report.videoUrl!.trim().isNotEmpty) ||
+                                report.imageUrls.isNotEmpty ||
+                                (report.coverImage != null &&
+                                    report.coverImage!.trim().isNotEmpty);
+                            return ClipRRect(
+                              borderRadius: AppRadius.radiusMd,
+                              child: Fix9jaVoiceNoteCard(
+                                audioSource: report.audioUrl!,
+                                isStandalone: !hasVisual,
+                                reporterName: report.reporterName,
+                                subtitle: report.publicArea,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Resident Voice Note',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    Text(
-                                      _isPlayingVoiceNote
-                                          ? 'Playing audio...'
-                                          : 'Tap play to listen to recorded audio',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.textMutedLight,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 14),
                       ],
@@ -969,29 +970,37 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                 children: [
                                   StaffActionTile(
                                     icon: Icons.tune_rounded,
-                                    label: 'Update Status',
+                                    label: 'Status',
                                     color: AppColors.primary,
                                     filled: true,
                                     onTap: () =>
                                         _openStatusModal(context, report),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 6),
                                   StaffActionTile(
                                     icon: Icons.campaign_rounded,
-                                    label: 'Public Response',
+                                    label: 'Respond',
                                     color: AppColors.primary,
                                     badgeCount: report.publicResponses.length,
                                     onTap: () =>
                                         _openResponseModal(context, report),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 6),
                                   StaffActionTile(
                                     icon: Icons.lock_outline_rounded,
-                                    label: 'Staff Note',
+                                    label: 'Note',
                                     color: const Color(0xFFD97706),
                                     badgeCount: report.internalNotes.length,
                                     onTap: () =>
                                         _openNoteModal(context, report),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  StaffActionTile(
+                                    icon: Icons.apartment_rounded,
+                                    label: 'Assign',
+                                    color: const Color(0xFF4F46E5),
+                                    onTap: () =>
+                                        _openAssignModal(context, report),
                                   ),
                                 ],
                               ),
@@ -1233,10 +1242,14 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           const Icon(Icons.forum_outlined,
                               size: 18, color: AppColors.primary),
                           const SizedBox(width: 6),
-                          const Text(
-                            'Community Discussion',
-                            style: TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.w800),
+                          const Flexible(
+                            child: Text(
+                              'Community Discussion',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w800),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           Container(

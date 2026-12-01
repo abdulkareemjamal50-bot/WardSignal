@@ -46,20 +46,20 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
           )
           .toList(),
       onSubmit: (newStatus, note) async {
-        final ok = await ref
+        final err = await ref
             .read(staffQueueProvider.notifier)
             .updateStatus(report.id, newStatus, note: note);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ok
-                  ? 'Ticket #${_shortId(report.id)} updated to ${newStatus.replaceAll("_", " ")}'
-                  : 'Unable to update ticket status',
+        if (err == null && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Ticket #${_shortId(report.id)} updated to ${newStatus.replaceAll("_", " ")}',
+              ),
+              backgroundColor: AppColors.primary,
             ),
-            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
-          ),
-        );
+          );
+        }
+        return err;
       },
     );
   }
@@ -92,16 +92,18 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
           )
           .toList(),
       onSubmit: (text) async {
-        final ok = await ref
+        final err = await ref
             .read(staffQueueProvider.notifier)
             .addPublicResponse(report.id, text);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ok ? 'Official public response published' : 'Could not publish response'),
-            backgroundColor: ok ? AppColors.primary : AppColors.accentRed,
-          ),
-        );
+        if (err == null && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Official public response published'),
+              backgroundColor: AppColors.primary,
+            ),
+          );
+        }
+        return err;
       },
     );
   }
@@ -134,16 +136,18 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
           )
           .toList(),
       onSubmit: (text) async {
-        final ok = await ref
+        final err = await ref
             .read(staffQueueProvider.notifier)
             .addInternalNote(report.id, text);
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ok ? 'Internal staff note saved' : 'Could not save internal note'),
-            backgroundColor: ok ? const Color(0xFFD97706) : AppColors.accentRed,
-          ),
-        );
+        if (err == null && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Internal staff note saved'),
+              backgroundColor: Color(0xFFD97706),
+            ),
+          );
+        }
+        return err;
       },
     );
   }
@@ -449,7 +453,10 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Fix9jaStatusBadge(status: rep.status),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Fix9jaStatusBadge(status: rep.status),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),

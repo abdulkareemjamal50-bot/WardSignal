@@ -226,3 +226,98 @@ class LiveBroadcastSystemTests(TestCase):
         del_res = client_admin.delete(f"/api/reports/{report_id}/")
         self.assertIn(del_res.status_code, (200, 204))
         self.assertFalse(Report.objects.filter(id=report_id).exists())
+
+    def test_staff_actions_and_voice_note_reports_standalone_and_attached(self):
+        client_a = self._client_for(self.resident_a)
+        client_admin = self._client_for(self.staff_admin)
+
+        sample_m4a = (
+            b"\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00M4A mp42isom"
+            + b"\x00\x00\x00\x08free"
+            + (b"\x55" * 1024)
+        )
+        audio_uri = "data:audio/mp4;base64," + base64.b64encode(sample_m4a).decode("ascii")
+
+        # 1. Standalone voice note report (no description, no photo/video)
+        res_voice_only = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Voice Only Drainage Alert",
+                "description": "",
+                "categoryId": str(self.category.id),
+                "publicArea": "Ikeja, Lagos",
+                "audioUrl": audio_uri,
+            },
+            format="json",
+        )
+        self.assertEqual(res_voice_only.status_code, 201, res_voice_only.data)
+        voice_rep = res_voice_only.data["report"]
+        voice_id = voice_rep["id"]
+        self.assertTrue(voice_rep["audioUrl"].endswith(f"/api/reports/{voice_id}/audio/"))
+
+        # Verify HTTP 200 and HTTP 206 Range audio streaming
+        aud_full = client_a.get(f"/api/reports/{voice_id}/audio/")
+        self.assertEqual(aud_full.status_code, 200)
+        self.assertEqual(aud_full["Accept-Ranges"], "bytes")
+        aud_range = client_a.get(f"/api/reports/{voice_id}/audio/", HTTP_RANGE="bytes=0-127")
+        self.assertEqual(aud_range.status_code, 206)
+        self.assertTrue(aud_range["Content-Range"].startswith("bytes 0-127/"))
+
+        # 2. Voice note attached alongside a photo
+        res_voice_photo = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Photo + Voice Road Alert",
+                "description": "Attached photo with resident voice recording",
+                "categoryId": str(self.category.id),
+                "publicArea": "Surulere, Lagos",
+                "images": [_make_sample_jpeg_data_uri()],
+                "audioUrl": audio_uri,
+            },
+            format="json",
+        )
+        self.assertEqual(res_voice_photo.status_code, 201, res_voice_photo.data)
+        vp_rep = res_voice_photo.data["report"]
+        self.assertTrue(vp_rep["audioUrl"].endswith(f"/api/reports/{vp_rep['id']}/audio/"))
+        self.assertGreaterEqual(len(vp_rep["imageUrls"]), 1)
+
+        # 3. Staff status updates work via BOTH PATCH and POST (fixing mobile 405!)
+        st_post = client_admin.post(
+            f"/api/reports/{voice_id}/status/",
+            {"status": "ACKNOWLEDGED", "note": "Logged via mobile staff POST"},
+            format="json",
+        )
+        self.assertEqual(st_post.status_code, 200, st_post.data)
+        self.assertEqual(st_post.data["report"]["status"], "ACKNOWLEDGED")
+
+        st_patch = client_admin.patch(
+            f"/api/reports/{voice_id}/status/",
+            {"status": "IN_PROGRESS", "note": "Crew dispatched via PATCH"},
+            format="json",
+        )
+        self.assertEqual(st_patch.status_code, 200, st_patch.data)
+        self.assertEqual(st_patch.data["report"]["status"], "IN_PROGRESS")
+
+        # 4. Staff public response + internal note both persist and notify resident
+        resp_pub = client_admin.post(
+            f"/api/reports/{voice_id}/response/",
+            {"content": "Field engineering crew has arrived on site."},
+            format="json",
+        )
+        self.assertEqual(resp_pub.status_code, 201, resp_pub.data)
+        self.assertEqual(len(resp_pub.data["publicResponses"]), 1)
+
+        resp_note = client_admin.post(
+            f"/api/reports/{voice_id}/notes/",
+            {"content": "Need 2 concrete slabs from Ikeja depot."},
+            format="json",
+        )
+        self.assertEqual(resp_note.status_code, 201, resp_note.data)
+        self.assertEqual(len(resp_note.data["notes"]), 1)
+
+        self.assertGreaterEqual(
+            Notification.objects.filter(
+                recipient=self.resident_a, report_id=voice_id, type="PUBLIC_RESPONSE"
+            ).count(),
+            1,
+        )

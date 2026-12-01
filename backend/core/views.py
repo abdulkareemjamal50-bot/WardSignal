@@ -481,6 +481,11 @@ def notify_users(recipients, notification_type, title, message, report=None, act
             )
         if notifs:
             Notification.objects.bulk_create(notifs)
+            try:
+                from .email_service import send_notification_emails_async
+                send_notification_emails_async(notifs)
+            except Exception as email_err:
+                print(f"Email notification dispatch warning: {email_err}")
     except Exception as e:
         print(f"Error creating notifications: {e}")
 

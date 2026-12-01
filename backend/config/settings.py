@@ -234,4 +234,26 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DATA_UPLOAD_MAX_MEMORY_SIZE = 104857600
 FILE_UPLOAD_MAX_MEMORY_SIZE = 104857600
 
+# Email / Gmail SMTP Notification Configuration
+# Set EMAIL_HOST_USER (your Gmail address) and EMAIL_HOST_PASSWORD (16-char Gmail App Password)
+# in Render environment variables to enable live Gmail delivery for all Fix9ja alerts.
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com').strip()
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'true').lower() == 'true'
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'false').lower() == 'true'
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').strip()
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '15'))
+DEFAULT_FROM_EMAIL = (
+    os.environ.get('DEFAULT_FROM_EMAIL', '').strip()
+    or (f"Fix9ja Civic Alerts <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else 'Fix9ja Civic Alerts <no-reply@fix9ja.org>')
+)
+EMAIL_BACKEND = os.environ.get(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend'
+    if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
+    else 'django.core.mail.backends.console.EmailBackend',
+)
+FRONTEND_WEB_URL = os.environ.get('FRONTEND_WEB_URL', 'https://fix9ja-web.onrender.com').rstrip('/')
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

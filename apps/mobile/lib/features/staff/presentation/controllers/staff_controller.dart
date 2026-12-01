@@ -86,8 +86,9 @@ class StaffQueueState {
 
 class StaffQueueNotifier extends StateNotifier<StaffQueueState> {
   final IReportsRepository _repository;
+  final Ref _ref;
 
-  StaffQueueNotifier(this._repository) : super(const StaffQueueState()) {
+  StaffQueueNotifier(this._repository, this._ref) : super(const StaffQueueState()) {
     loadQueue();
   }
 
@@ -120,7 +121,7 @@ class StaffQueueNotifier extends StateNotifier<StaffQueueState> {
     loadQueue(forceRefresh: true);
   }
 
-  Future<bool> updateStatus(String reportId, String newStatus, {String? note}) async {
+  Future<String?> updateStatus(String reportId, String newStatus, {String? note}) async {
     try {
       final updated = await _repository.updateStatus(reportId, newStatus, note: note);
       final updatedList = state.reports.map((r) {
@@ -132,14 +133,15 @@ class StaffQueueNotifier extends StateNotifier<StaffQueueState> {
         }
         return r;
       }).toList();
-      state = state.copyWith(reports: updatedList);
-      return true;
-    } catch (_) {
-      return false;
+      if (mounted) state = state.copyWith(reports: updatedList);
+      _ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+      return null;
+    } catch (e) {
+      return e.toString().replaceFirst('Exception: ', '');
     }
   }
 
-  Future<bool> addPublicResponse(String reportId, String content) async {
+  Future<String?> addPublicResponse(String reportId, String content) async {
     try {
       final responses = await _repository.addPublicResponse(reportId, content);
       final updatedList = state.reports.map((r) {
@@ -148,14 +150,15 @@ class StaffQueueNotifier extends StateNotifier<StaffQueueState> {
         }
         return r;
       }).toList();
-      state = state.copyWith(reports: updatedList);
-      return true;
-    } catch (_) {
-      return false;
+      if (mounted) state = state.copyWith(reports: updatedList);
+      _ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+      return null;
+    } catch (e) {
+      return e.toString().replaceFirst('Exception: ', '');
     }
   }
 
-  Future<bool> addInternalNote(String reportId, String content) async {
+  Future<String?> addInternalNote(String reportId, String content) async {
     try {
       final notes = await _repository.addInternalNote(reportId, content);
       final updatedList = state.reports.map((r) {
@@ -164,15 +167,35 @@ class StaffQueueNotifier extends StateNotifier<StaffQueueState> {
         }
         return r;
       }).toList();
-      state = state.copyWith(reports: updatedList);
-      return true;
-    } catch (_) {
-      return false;
+      if (mounted) state = state.copyWith(reports: updatedList);
+      return null;
+    } catch (e) {
+      return e.toString().replaceFirst('Exception: ', '');
+    }
+  }
+
+  Future<String?> assignDepartment(String reportId, String departmentId) async {
+    try {
+      final updated = await _repository.assignReport(reportId, departmentId: departmentId);
+      final updatedList = state.reports.map((r) {
+        if (r.id == reportId) {
+          return updated.copyWith(
+            internalNotes: updated.internalNotes.isNotEmpty ? updated.internalNotes : r.internalNotes,
+            publicResponses: updated.publicResponses.isNotEmpty ? updated.publicResponses : r.publicResponses,
+          );
+        }
+        return r;
+      }).toList();
+      if (mounted) state = state.copyWith(reports: updatedList);
+      _ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+      return null;
+    } catch (e) {
+      return e.toString().replaceFirst('Exception: ', '');
     }
   }
 }
 
 final staffQueueProvider = StateNotifierProvider<StaffQueueNotifier, StaffQueueState>((ref) {
   final repo = ref.watch(reportsRepositoryProvider);
-  return StaffQueueNotifier(repo);
+  return StaffQueueNotifier(repo, ref);
 });

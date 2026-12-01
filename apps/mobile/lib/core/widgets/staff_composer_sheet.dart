@@ -261,12 +261,14 @@ Future<void> showStaffComposerSheet({
   required String buttonLabel,
   required String historyLabel,
   required List<StaffSheetEntry> history,
-  required void Function(String text) onSubmit,
+  required Future<String?> Function(String text) onSubmit,
   String? badgeLabel,
   List<String> quickTemplates = const [],
 }) {
   final controller = TextEditingController();
   const maxChars = 1000;
+  bool isSubmitting = false;
+  String? errorMessage;
 
   return showStaffSheet<void>(
     context: context,
@@ -277,6 +279,34 @@ Future<void> showStaffComposerSheet({
     bodyBuilder: (ctx, setSheetState) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (errorMessage != null) ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFCA5A5)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    errorMessage!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF991B1B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (badgeLabel != null) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -413,21 +443,42 @@ Future<void> showStaffComposerSheet({
       ],
     ),
     actionBuilder: (ctx, setSheetState) {
-      final canSend = controller.text.trim().isNotEmpty;
+      final canSend = controller.text.trim().isNotEmpty && !isSubmitting;
       return SizedBox(
         width: double.infinity,
         height: 48,
         child: ElevatedButton.icon(
           onPressed: canSend
-              ? () {
+              ? () async {
                   final text = controller.text.trim();
-                  Navigator.of(ctx).pop();
-                  onSubmit(text);
+                  setSheetState(() {
+                    isSubmitting = true;
+                    errorMessage = null;
+                  });
+                  final err = await onSubmit(text);
+                  if (!ctx.mounted) return;
+                  if (err == null) {
+                    Navigator.of(ctx).pop();
+                  } else {
+                    setSheetState(() {
+                      isSubmitting = false;
+                      errorMessage = err;
+                    });
+                  }
                 }
               : null,
-          icon: const Icon(Icons.send_rounded, size: 18),
+          icon: isSubmitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.send_rounded, size: 18),
           label: Text(
-            buttonLabel,
+            isSubmitting ? 'Saving...' : buttonLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
@@ -452,11 +503,12 @@ Future<void> showStaffStatusSheet({
   required BuildContext context,
   required String currentStatus,
   required List<StaffSheetEntry> history,
-  required void Function(String status, String? note) onSubmit,
+  required Future<String?> Function(String status, String? note) onSubmit,
 }) {
   const statusOptions = [
     ('ACKNOWLEDGED', 'Acknowledged', 'Logged for municipal engineering review', Icons.fact_check_rounded, Color(0xFF2563EB)),
     ('INFO_REQUESTED', 'Info Needed', 'Request additional details from resident', Icons.help_outline_rounded, Color(0xFFD97706)),
+    ('ASSIGNED', 'Assigned', 'Assigned to municipal field operations team', Icons.assignment_ind_rounded, Color(0xFF4F46E5)),
     ('IN_PROGRESS', 'In Progress', 'Field crew actively working on site', Icons.engineering_rounded, Color(0xFF0D9488)),
     ('RESOLVED', 'Resolved', 'Repair completed & verified by staff', Icons.verified_rounded, Color(0xFF059669)),
     ('CLOSED', 'Closed', 'Ticket archived & closed', Icons.lock_clock_rounded, Color(0xFF475569)),
@@ -467,6 +519,8 @@ Future<void> showStaffStatusSheet({
       ? currentStatus
       : 'IN_PROGRESS';
   final noteController = TextEditingController();
+  bool isSubmitting = false;
+  String? errorMessage;
 
   return showStaffSheet<void>(
     context: context,
@@ -477,6 +531,34 @@ Future<void> showStaffStatusSheet({
     bodyBuilder: (ctx, setSheetState) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (errorMessage != null) ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFCA5A5)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    errorMessage!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF991B1B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         Text(
           'SELECT OPERATIONAL STAGE',
           style: TextStyle(
@@ -612,18 +694,173 @@ Future<void> showStaffStatusSheet({
       width: double.infinity,
       height: 48,
       child: ElevatedButton.icon(
-        onPressed: () {
-          final note = noteController.text.trim();
-          Navigator.of(ctx).pop();
-          onSubmit(selectedStatus, note.isNotEmpty ? note : null);
-        },
-        icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-        label: const Text(
-          'Save Status Update',
-          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+        onPressed: isSubmitting
+            ? null
+            : () async {
+                final note = noteController.text.trim();
+                setSheetState(() {
+                  isSubmitting = true;
+                  errorMessage = null;
+                });
+                final err = await onSubmit(selectedStatus, note.isNotEmpty ? note : null);
+                if (!ctx.mounted) return;
+                if (err == null) {
+                  Navigator.of(ctx).pop();
+                } else {
+                  setSheetState(() {
+                    isSubmitting = false;
+                    errorMessage = err;
+                  });
+                }
+              },
+        icon: isSubmitting
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.check_circle_outline_rounded, size: 18),
+        label: Text(
+          isSubmitting ? 'Updating Status...' : 'Save Status Update',
+          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
         ),
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.45),
+          disabledForegroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Interactive department dispatch assignment sheet for staff & admins.
+Future<void> showStaffAssignSheet({
+  required BuildContext context,
+  required List<({String id, String name})> departments,
+  String? currentDepartmentId,
+  required Future<String?> Function(String departmentId) onSubmit,
+}) {
+  String? selectedDeptId = currentDepartmentId ?? (departments.isNotEmpty ? departments.first.id : null);
+  bool isSubmitting = false;
+  String? errorMessage;
+
+  return showStaffSheet<void>(
+    context: context,
+    icon: Icons.apartment_rounded,
+    accent: const Color(0xFF4F46E5),
+    title: 'Assign Department',
+    subtitle: 'Route this civic ticket to the responsible municipal engineering unit.',
+    bodyBuilder: (ctx, setSheetState) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (errorMessage != null) ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFCA5A5)),
+            ),
+            child: Text(
+              errorMessage!,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF991B1B)),
+            ),
+          ),
+        ],
+        if (departments.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Text('No departments available from server yet.'),
+          )
+        else
+          ...departments.map((dept) {
+            final isSelected = selectedDeptId == dept.id;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                onTap: () => setSheetState(() => selectedDeptId = dept.id),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: isSelected ? const Color(0xFF4F46E5).withValues(alpha: 0.08) : AppColors.backgroundLight,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isSelected ? const Color(0xFF4F46E5) : AppColors.borderLight,
+                      width: isSelected ? 1.6 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.business_rounded, size: 18, color: Color(0xFF4F46E5)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          dept.name,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected ? const Color(0xFF4F46E5) : AppColors.textPrimaryLight,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                        color: isSelected ? const Color(0xFF4F46E5) : AppColors.textMutedLight,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
+    ),
+    actionBuilder: (ctx, setSheetState) => SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: ElevatedButton.icon(
+        onPressed: (isSubmitting || selectedDeptId == null)
+            ? null
+            : () async {
+                setSheetState(() {
+                  isSubmitting = true;
+                  errorMessage = null;
+                });
+                final err = await onSubmit(selectedDeptId!);
+                if (!ctx.mounted) return;
+                if (err == null) {
+                  Navigator.of(ctx).pop();
+                } else {
+                  setSheetState(() {
+                    isSubmitting = false;
+                    errorMessage = err;
+                  });
+                }
+              },
+        icon: isSubmitting
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+              )
+            : const Icon(Icons.assignment_turned_in_rounded, size: 18),
+        label: Text(
+          isSubmitting ? 'Assigning...' : 'Assign Department',
+          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF4F46E5),
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),

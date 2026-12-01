@@ -9,12 +9,13 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/constants/app_radius.dart';
-import '../../../../core/constants/civic_audio_constants.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/services/voice_recorder_service.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/fix9ja_text_field.dart';
+import '../../../../core/widgets/fix9ja_voice_note_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
 import '../widgets/live_broadcast_studio_modal.dart';
@@ -42,7 +43,14 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   bool _isDetectingLocation = false;
   bool _isSubmitting = false;
   bool _isLive = false;
-  bool _hasVoiceNote = false;
+  bool _showVoiceStudio = false;
+  bool _isRecordingVoice = false;
+  RecordedVoiceClip? _recordedVoiceClip;
+  int _voiceSecondsElapsed = 0;
+  final List<double> _liveAmplitudes = List<double>.filled(20, 0.15, growable: true);
+  Timer? _voiceTimer;
+  Timer? _ampTimer;
+  final VoiceRecorderService _voiceRecorder = VoiceRecorderService();
   String? _recordedVideoPath;
 
   final List<String> _base64Images = [];
@@ -57,19 +65,127 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         _openGoLiveStudio(context);
       });
     }
-    if (widget.initialMode == 'voice') _hasVoiceNote = true;
-    if (widget.initialMode == 'video') {
-      _videoUrlController.text = 'https://youtu.be/fix9ja-lagos-defect';
+    if (widget.initialMode == 'voice') {
+      _showVoiceStudio = true;
     }
   }
 
   @override
   void dispose() {
+    _voiceTimer?.cancel();
+    _ampTimer?.cancel();
+    if (_isRecordingVoice) {
+      _voiceRecorder.cancelRecording();
+    }
     _titleController.dispose();
     _descriptionController.dispose();
     _publicAreaController.dispose();
     _videoUrlController.dispose();
     super.dispose();
+  }
+
+  Future<void> _startVoiceRecording() async {
+    try {
+      ref.read(audioServiceProvider).playClickSound();
+      await _voiceRecorder.startRecording();
+      if (!mounted) return;
+      setState(() {
+        _showVoiceStudio = true;
+        _isRecordingVoice = true;
+        _recordedVoiceClip = null;
+        _voiceSecondsElapsed = 0;
+        _liveAmplitudes
+          ..clear()
+          ..addAll(List<double>.filled(20, 0.15));
+      });
+      _voiceTimer?.cancel();
+      _voiceTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || !_isRecordingVoice) return;
+        setState(() => _voiceSecondsElapsed++);
+        if (_voiceSecondsElapsed >= 180) {
+          _stopVoiceRecording();
+        }
+      });
+      _ampTimer?.cancel();
+      _ampTimer = Timer.periodic(const Duration(milliseconds: 140), (_) async {
+        if (!mounted || !_isRecordingVoice) return;
+        final amp = await _voiceRecorder.getAmplitude();
+        if (!mounted || !_isRecordingVoice) return;
+        setState(() {
+          if (_liveAmplitudes.length >= 20) _liveAmplitudes.removeAt(0);
+          _liveAmplitudes.add(amp.clamp(0.12, 1.0));
+        });
+      });
+    } catch (e) {
+      ref.read(audioServiceProvider).playErrorSound();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.accentRed,
+        ),
+      );
+    }
+  }
+
+  Future<void> _stopVoiceRecording() async {
+    _voiceTimer?.cancel();
+    _ampTimer?.cancel();
+    try {
+      final clip = await _voiceRecorder.stopRecording();
+      if (!mounted) return;
+      setState(() {
+        _isRecordingVoice = false;
+        _recordedVoiceClip = clip;
+      });
+      if (clip != null) {
+        ref.read(audioServiceProvider).playSuccessSound();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Voice note recorded (${_formatVoiceSecs(clip.duration.inSeconds)} • ${clip.formattedSize}). Listen or attach to post!',
+            ),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isRecordingVoice = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not finalize voice recording: $e')),
+      );
+    }
+  }
+
+  Future<void> _cancelVoiceRecording() async {
+    _voiceTimer?.cancel();
+    _ampTimer?.cancel();
+    await _voiceRecorder.cancelRecording();
+    if (!mounted) return;
+    setState(() {
+      _isRecordingVoice = false;
+      _voiceSecondsElapsed = 0;
+    });
+  }
+
+  void _removeRecordedVoice() {
+    final prev = _recordedVoiceClip;
+    setState(() {
+      _recordedVoiceClip = null;
+      _voiceSecondsElapsed = 0;
+    });
+    if (prev != null) {
+      try {
+        File(prev.path).delete();
+      } catch (_) {}
+    }
+  }
+
+  String _formatVoiceSecs(int totalSecs) {
+    final m = (totalSecs ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSecs % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   Future<void> _detectLocation() async {
@@ -257,6 +373,10 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
     final audio = ref.read(audioServiceProvider);
 
     try {
+      if (_isRecordingVoice) {
+        await _stopVoiceRecording();
+      }
+
       String? finalVideoPayload = _videoUrlController.text.trim().isNotEmpty ? _videoUrlController.text.trim() : null;
       if (_recordedVideoPath != null) {
         final vFile = File(_recordedVideoPath!);
@@ -266,19 +386,40 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         }
       }
 
+      String? finalAudioPayload;
+      if (_recordedVoiceClip != null) {
+        final aFile = File(_recordedVoiceClip!.path);
+        if (aFile.existsSync()) {
+          final aBytes = await aFile.readAsBytes();
+          if (aBytes.isNotEmpty) {
+            finalAudioPayload = 'data:audio/mp4;base64,${base64Encode(aBytes)}';
+          }
+        }
+      }
+
+      final areaText = _publicAreaController.text.trim().isNotEmpty
+          ? _publicAreaController.text.trim()
+          : 'Nigeria';
+      final rawDesc = _descriptionController.text.trim();
+      final effectiveDescription = rawDesc.isNotEmpty
+          ? rawDesc
+          : (finalAudioPayload != null
+              ? 'Voice note civic report recorded in $areaText. Tap play to listen to the audio transmission.'
+              : _titleController.text.trim());
+
       final currentUser = authState.user;
       final repo = ref.read(reportsRepositoryProvider);
       final created = await repo.createReport(
         title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
+        description: effectiveDescription,
         categoryId: _selectedCategoryId!,
         severity: _severity,
-        publicArea: _publicAreaController.text.trim().isNotEmpty ? _publicAreaController.text.trim() : 'Nigeria',
+        publicArea: areaText,
         latitude: _latitude ?? 9.0765,
         longitude: _longitude ?? 7.3986,
         images: _base64Images,
         videoUrl: finalVideoPayload,
-        audioUrl: _hasVoiceNote ? kCivicVoiceTransmissionDataUri : null,
+        audioUrl: finalAudioPayload,
         isLive: _isLive,
         reporterName: currentUser?.name,
         userEmail: currentUser?.email,
@@ -574,19 +715,34 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      icon: Icon(
-                        _hasVoiceNote ? Icons.mic_rounded : Icons.mic_none_rounded,
-                        size: 18,
-                        color: _hasVoiceNote ? AppColors.primary : null,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: (_isRecordingVoice || _recordedVoiceClip != null || _showVoiceStudio)
+                            ? AppColors.primary.withValues(alpha: 0.1)
+                            : null,
+                        side: (_isRecordingVoice || _recordedVoiceClip != null || _showVoiceStudio)
+                            ? const BorderSide(color: AppColors.primary)
+                            : null,
                       ),
-                      label: Text(_hasVoiceNote ? 'Voice Tagged' : 'Voice Note'),
+                      icon: Icon(
+                        _isRecordingVoice
+                            ? Icons.stop_circle_rounded
+                            : (_recordedVoiceClip != null ? Icons.mic_rounded : Icons.mic_none_rounded),
+                        size: 18,
+                        color: _isRecordingVoice
+                            ? const Color(0xFFDC2626)
+                            : (_recordedVoiceClip != null ? AppColors.primary : null),
+                      ),
+                      label: Text(
+                        _isRecordingVoice
+                            ? 'Recording ${_formatVoiceSecs(_voiceSecondsElapsed)}'
+                            : (_recordedVoiceClip != null ? 'Voice Ready' : 'Voice Note'),
+                      ),
                       onPressed: () {
-                        setState(() => _hasVoiceNote = !_hasVoiceNote);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(_hasVoiceNote ? 'Voice note recorded and attached.' : 'Voice note removed.'),
-                          ),
-                        );
+                        if (_isRecordingVoice) {
+                          _stopVoiceRecording();
+                        } else {
+                          setState(() => _showVoiceStudio = true);
+                        }
                       },
                     ),
                     const SizedBox(width: 8),
@@ -605,6 +761,11 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                   ],
                 ),
               ),
+              // Interactive Hardware Voice Note Recorder Studio (Works standalone OR attached to photo/video)
+              if (_showVoiceStudio || _isRecordingVoice || _recordedVoiceClip != null) ...[
+                const SizedBox(height: 12),
+                _buildVoiceRecorderStudio(),
+              ],
               if (_recordedVideoPath != null || _videoUrlController.text.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -751,6 +912,239 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildVoiceRecorderStudio() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0B2219) : const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _isRecordingVoice
+              ? const Color(0xFFEF4444)
+              : AppColors.primary.withValues(alpha: 0.35),
+          width: _isRecordingVoice ? 1.5 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: (_isRecordingVoice ? const Color(0xFFDC2626) : AppColors.primary)
+                      .withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _isRecordingVoice ? Icons.graphic_eq_rounded : Icons.mic_rounded,
+                  size: 18,
+                  color: _isRecordingVoice ? const Color(0xFFDC2626) : AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _isRecordingVoice
+                          ? 'Recording Voice Note...'
+                          : (_recordedVoiceClip != null
+                              ? 'Voice Note Recorded (${_recordedVoiceClip!.formattedSize})'
+                              : 'Civic Voice Note Studio'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.white : const Color(0xFF064E3B),
+                      ),
+                    ),
+                    Text(
+                      _isRecordingVoice
+                          ? 'Speak clearly — up to 3 minutes. Can be posted alone or with photo/video.'
+                          : 'Post alone as a voice report or combine with photos & video.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF047857),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!_isRecordingVoice)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: isDark ? Colors.white70 : const Color(0xFF065F46),
+                  ),
+                  onPressed: () {
+                    _removeRecordedVoice();
+                    setState(() => _showVoiceStudio = false);
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_isRecordingVoice) ...[
+            // Live Waveform Visualizer + Timer
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEF4444),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _formatVoiceSecs(_voiceSecondsElapsed),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 28,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: _liveAmplitudes.map((amp) {
+                          return Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 120),
+                                height: 6 + (amp * 22),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF34D399),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _cancelVoiceRecording,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 17, color: Color(0xFFDC2626)),
+                    label: const Text(
+                      'Cancel',
+                      style: TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFFCA5A5)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
+                    onPressed: _stopVoiceRecording,
+                    icon: const Icon(Icons.stop_circle_rounded, size: 18),
+                    label: const Text(
+                      'Stop & Attach Voice',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDC2626),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (_recordedVoiceClip != null) ...[
+            Fix9jaVoiceNoteCard(
+              audioSource: _recordedVoiceClip!.path,
+              isStandalone: false,
+              initialDuration: _recordedVoiceClip!.duration,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _startVoiceRecording,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Re-record'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side: BorderSide(color: AppColors.primary.withValues(alpha: 0.4)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _removeRecordedVoice,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFDC2626)),
+                    label: const Text('Remove', style: TextStyle(color: Color(0xFFDC2626))),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFFCA5A5)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _startVoiceRecording,
+                icon: const Icon(Icons.mic_rounded, size: 20),
+                label: const Text(
+                  'Tap to Start Recording Voice Note',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

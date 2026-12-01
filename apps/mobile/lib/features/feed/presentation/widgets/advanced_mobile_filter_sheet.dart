@@ -124,15 +124,21 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.tune_rounded, color: AppColors.primary, size: 22),
-                  SizedBox(width: 8),
-                  Text(
-                    'Civic Feed Filters',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                  ),
-                ],
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.tune_rounded, color: AppColors.primary, size: 22),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Civic Feed Filters',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               TextButton(
                 onPressed: _resetAll,

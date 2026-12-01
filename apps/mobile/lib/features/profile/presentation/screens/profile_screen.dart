@@ -9,6 +9,7 @@ import '../../../../core/constants/app_radius.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/services/phone_notification_service.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
@@ -217,12 +218,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Edit Citizen Profile',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimaryLight,
+                        Expanded(
+                          child: Text(
+                            'Edit Citizen Profile',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimaryLight,
+                            ),
                           ),
                         ),
                         IconButton(
@@ -543,6 +548,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final authState = ref.watch(authNotifierProvider);
     final user = authState.user;
     final audio = ref.watch(audioServiceProvider);
+    final phoneNotif = ref.watch(phoneNotificationProvider);
+    final phoneNotifCtrl = ref.read(phoneNotificationProvider.notifier);
     final offlineQueue = ref.watch(offlineReportQueueProvider);
     final myReportsState = ref.watch(myReportsProvider);
 
@@ -976,6 +983,70 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
+                  secondary: const Icon(Icons.notifications_active_rounded, color: AppColors.primary),
+                  title: const Text('Phone Push Notifications', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  subtitle: Text(
+                    phoneNotif.isActive
+                        ? 'Active — alerts appear on your phone notification bar & lock screen'
+                        : 'Enable real-time phone notifications for updates & live broadcasts',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: phoneNotif.isActive,
+                  activeThumbColor: AppColors.primary,
+                  onChanged: (val) async {
+                    final granted = await phoneNotifCtrl.setEnabled(val);
+                    if (!context.mounted) return;
+                    if (val && granted) {
+                      await phoneNotifCtrl.showPhoneNotification(
+                        notificationId: 'fix9ja_profile_enabled_${DateTime.now().millisecondsSinceEpoch}',
+                        title: 'Fix9ja Phone Alerts Active',
+                        body: 'You will receive instant phone alerts & Gmail updates for your civic reports.',
+                        forceDeliver: true,
+                      );
+                    }
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          val
+                              ? (granted
+                                  ? 'Phone notifications enabled! Test alert sent to your phone.'
+                                  : 'Please allow notifications for Fix9ja in your phone settings.')
+                              : 'Phone notifications turned off.',
+                        ),
+                        backgroundColor: (val && !granted) ? AppColors.accentRed : AppColors.primary,
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.mark_email_read_outlined, color: Color(0xFF0284C7)),
+                  title: const Text('Gmail / Email Alerts', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  subtitle: Text(
+                    user != null
+                        ? 'Active for ${user.email} — receives status updates, staff responses & live alerts'
+                        : 'Sign in with your Gmail to receive email notifications automatically',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      'ON',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
                   secondary: const Icon(Icons.notifications_active_outlined, color: AppColors.primary),
                   title: const Text('Notification Sound Chimes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
                   subtitle: const Text('Subtle sound feedback when new reports or responses arrive', style: TextStyle(fontSize: 12)),
@@ -1174,14 +1245,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           Icon(icon, size: 20, color: color),
           const SizedBox(height: 6),
-          Text(
-            value,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+            ),
           ),
           const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(fontSize: 11, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight, fontWeight: FontWeight.w500),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight, fontWeight: FontWeight.w500),
+            ),
           ),
         ],
       ),
