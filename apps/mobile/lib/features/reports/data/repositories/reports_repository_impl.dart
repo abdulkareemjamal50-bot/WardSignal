@@ -252,9 +252,15 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }
 
   @override
+  Future<List<int>?> fetchLiveFrameBytes(String reportId, {int? seq}) async {
+    return await _remoteDataSource.fetchLiveFrameBytes(reportId, seq: seq);
+  }
+
+  @override
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,
+    List<String>? videoSegments,
     List<String>? images,
     bool? isLive,
     String? title,
@@ -263,6 +269,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
     return await _remoteDataSource.updateLiveMedia(
       reportId,
       videoUrl: videoUrl,
+      videoSegments: videoSegments,
       images: images,
       isLive: isLive,
       title: title,

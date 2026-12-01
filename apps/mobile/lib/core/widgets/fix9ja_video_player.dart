@@ -10,8 +10,10 @@ import 'package:video_player/video_player.dart';
 import '../config/app_config.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_radius.dart';
+import '../services/audio_service.dart';
 import '../services/audio_service_provider.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
+import '../../features/reports/domain/repositories/reports_repository.dart';
 import '../../features/reports/presentation/controllers/report_detail_controller.dart';
 import '../../features/reports/presentation/controllers/reports_controller.dart';
 import '../../features/reports/data/models/report_model.dart';
@@ -43,6 +45,31 @@ class Fix9jaVideoPlayer extends StatefulWidget {
     this.createdAt,
     this.updatedAt,
   });
+
+  /// Opens the fullscreen Facebook-style Live / Saved Replay room directly
+  /// (e.g. from a resident's pulsing LIVE circle in the Stories bar).
+  static void openLiveRoom(BuildContext context, ReportModel report) {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close Fullscreen Video',
+      barrierColor: Colors.black.withValues(alpha: 0.92),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, anim1, anim2) {
+        return _FullscreenLiveVideoDialog(
+          controller: null,
+          initialized: false,
+          isLive: report.isLive,
+          initialVideoUrl: report.videoUrl,
+          reportId: report.id,
+          title: report.title,
+          reporterName: report.reporterName ?? 'Resident',
+          publicArea: report.publicArea ?? 'Nigeria Civic Network',
+          timeSubtitle: report.isLive ? 'Live Broadcast • Active now' : 'Saved Replay',
+        );
+      },
+    );
+  }
 
   @override
   State<Fix9jaVideoPlayer> createState() => _Fix9jaVideoPlayerState();
@@ -85,7 +112,7 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
 
   String _normalizeNetworkUrl(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.startsWith('/media/')) {
+    if (trimmed.startsWith('/')) {
       return '${AppConfig.apiBaseUrl}$trimmed';
     }
     if (trimmed.startsWith('http://localhost:8000/') || trimmed.startsWith('http://127.0.0.1:8000/')) {
@@ -601,6 +628,7 @@ class _FullscreenLiveVideoDialog extends ConsumerStatefulWidget {
   final VideoPlayerController? controller;
   final bool initialized;
   final bool isLive;
+  final String? initialVideoUrl;
   final String? reportId;
   final String title;
   final String reporterName;
@@ -611,6 +639,7 @@ class _FullscreenLiveVideoDialog extends ConsumerStatefulWidget {
     required this.controller,
     required this.initialized,
     required this.isLive,
+    this.initialVideoUrl,
     this.reportId,
     required this.title,
     required this.reporterName,
@@ -624,12 +653,23 @@ class _FullscreenLiveVideoDialog extends ConsumerStatefulWidget {
 
 class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideoDialog> {
   final TextEditingController _commentController = TextEditingController();
+  late final IReportsRepository _repo;
+  late final AudioService _audioService;
+  bool _isDisposed = false;
   bool _isMuted = false;
   Timer? _livePollTimer;
+  Timer? _framePollTimer;
   Uint8List? _liveFrameBytes;
-  int _viewersCount = 1;
+  int _lastLiveSeq = -1;
+  bool _isPollingState = false;
+  bool _isFetchingFrame = false;
+  bool _streamReconnecting = false;
+  int _viewersCount = 0;
   int _reactionsCount = 0;
   bool _isLive = true;
+  VideoPlayerController? _ownedReplayController;
+  bool _ownedReplayInitialized = false;
+  String? _loadedReplayUrl;
   late final String _viewerGuestId;
   List<ReportCommentModel> _liveComments = [];
   final List<_FloatingHeartItem> _floatingHearts = [];
@@ -637,20 +677,31 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
   @override
   void initState() {
     super.initState();
+    _repo = ref.read(reportsRepositoryProvider);
+    _audioService = ref.read(audioServiceProvider);
     _isLive = widget.isLive;
     _viewerGuestId = 'm-guest-${DateTime.now().millisecondsSinceEpoch}-${math.Random().nextInt(9999)}';
     widget.controller?.addListener(_onTick);
+
+    // If opened directly for a saved replay without an external controller, load replay immediately
+    if (widget.controller == null &&
+        !widget.isLive &&
+        widget.initialVideoUrl != null &&
+        widget.initialVideoUrl!.trim().isNotEmpty) {
+      _loadSavedReplayUrl(widget.initialVideoUrl!.trim());
+    }
+
     if (widget.reportId != null) {
       final authState = ref.read(authNotifierProvider);
       final viewerName = authState.user?.name ?? authState.user?.email.split('@').first ?? 'Resident';
       final viewerAvatar = authState.user?.avatar;
-      ref.read(reportsRepositoryProvider).joinLive(
+      _repo.joinLive(
         widget.reportId!,
         viewerName: viewerName,
         viewerAvatar: viewerAvatar,
         guestId: _viewerGuestId,
       ).then((state) {
-        if (!mounted || state.isEmpty) return;
+        if (_isDisposed || !mounted || state.isEmpty) return;
         _applyLiveState(state);
       }).catchError((_) {});
 
@@ -662,34 +713,132 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
 
   void _startLivePolling() {
     _pollLiveState();
-    _livePollTimer = Timer.periodic(const Duration(milliseconds: 850), (_) => _pollLiveState());
+    _livePollTimer = Timer.periodic(const Duration(milliseconds: 950), (_) => _pollLiveState());
+    _framePollTimer = Timer.periodic(const Duration(milliseconds: 360), (_) => _pollLiveFrameBinary());
+  }
+
+  Future<void> _pollLiveFrameBinary() async {
+    if (_isDisposed || !mounted || !_isLive || widget.reportId == null || _isFetchingFrame) return;
+    _isFetchingFrame = true;
+    try {
+      final bytes = await _repo.fetchLiveFrameBytes(widget.reportId!, seq: _lastLiveSeq);
+      if (!_isDisposed && mounted && bytes != null && bytes.isNotEmpty) {
+        setState(() {
+          _liveFrameBytes = Uint8List.fromList(bytes);
+          _streamReconnecting = false;
+        });
+      }
+    } catch (_) {
+    } finally {
+      _isFetchingFrame = false;
+    }
   }
 
   Future<void> _pollLiveState() async {
-    if (!mounted || widget.reportId == null) return;
+    if (_isDisposed || !mounted || widget.reportId == null || _isPollingState) return;
+    _isPollingState = true;
     try {
-      final repo = ref.read(reportsRepositoryProvider);
-      final state = await repo.getLiveState(widget.reportId!, guestId: _viewerGuestId);
-      if (!mounted) return;
-      _applyLiveState(state);
-    } catch (_) {}
+      final state = await _repo.getLiveState(widget.reportId!, guestId: _viewerGuestId);
+      if (!_isDisposed && mounted) {
+        _applyLiveState(state);
+      }
+    } catch (_) {
+      if (!_isDisposed && mounted && _isLive) {
+        setState(() => _streamReconnecting = true);
+      }
+    } finally {
+      _isPollingState = false;
+    }
+  }
+
+  String _normalizeReplayUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('/')) {
+      return '${AppConfig.apiBaseUrl}$trimmed';
+    }
+    if (trimmed.startsWith('http://localhost:8000/') ||
+        trimmed.startsWith('http://127.0.0.1:8000/')) {
+      return '${AppConfig.apiBaseUrl}${Uri.parse(trimmed).path}';
+    }
+    return trimmed;
+  }
+
+  Future<void> _loadSavedReplayUrl(String rawUrl) async {
+    final normalized = _normalizeReplayUrl(rawUrl);
+    if (normalized.isEmpty || _loadedReplayUrl == normalized || _isDisposed) return;
+    _loadedReplayUrl = normalized;
+
+    try {
+      VideoPlayerController ctrl;
+      if (normalized.startsWith('data:video/')) {
+        final commaIdx = normalized.indexOf(',');
+        final b64 = commaIdx != -1 ? normalized.substring(commaIdx + 1) : normalized;
+        final bytes = base64Decode(b64);
+        final tempFile = File(
+          '${Directory.systemTemp.path}/fix9ja_replay_${normalized.hashCode.abs()}.mp4',
+        );
+        if (!tempFile.existsSync()) {
+          await tempFile.writeAsBytes(bytes, flush: true);
+        }
+        ctrl = VideoPlayerController.file(tempFile);
+      } else {
+        ctrl = VideoPlayerController.networkUrl(Uri.parse(normalized));
+      }
+
+      await ctrl.initialize();
+      if (_isDisposed || !mounted) {
+        await ctrl.dispose();
+        return;
+      }
+      await ctrl.setLooping(true);
+      ctrl.addListener(_onTick);
+      await ctrl.play();
+
+      final old = _ownedReplayController;
+      setState(() {
+        _ownedReplayController = ctrl;
+        _ownedReplayInitialized = true;
+      });
+      old?.removeListener(_onTick);
+      old?.dispose();
+    } catch (e) {
+      debugPrint('Saved replay playback init error: $e');
+    }
   }
 
   void _applyLiveState(Map<String, dynamic> state) {
+    if (_isDisposed || !mounted) return;
+
+    if (state['liveSeq'] is num) {
+      _lastLiveSeq = (state['liveSeq'] as num).toInt();
+    }
+
+    if (state['streamHealthy'] is bool && _isLive) {
+      final healthy = state['streamHealthy'] as bool;
+      if (_streamReconnecting == healthy) {
+        setState(() => _streamReconnecting = !healthy);
+      }
+    }
+
     if (state['liveFrame'] != null && state['liveFrame'] is String) {
       final frameStr = state['liveFrame'] as String;
       if (frameStr.contains(',')) {
-        final b64 = frameStr.split(',').last;
-        setState(() {
-          _liveFrameBytes = base64Decode(b64);
-        });
+        try {
+          final b64 = frameStr.split(',').last;
+          setState(() {
+            _liveFrameBytes = base64Decode(b64);
+            _streamReconnecting = false;
+          });
+        } catch (_) {}
       }
     }
+
     if (state['viewersCount'] != null) {
       setState(() {
         _viewersCount = (state['viewersCount'] as num).toInt();
       });
     }
+
     if (state['reactionsCount'] != null) {
       final newCount = (state['reactionsCount'] as num).toInt();
       if (newCount > _reactionsCount) {
@@ -699,11 +848,29 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
         _reactionsCount = newCount;
       });
     }
+
     if (state['isLive'] != null) {
-      setState(() {
-        _isLive = state['isLive'] == true;
-      });
+      final nextIsLive = state['isLive'] == true;
+      if (_isLive && !nextIsLive) {
+        // Broadcast just ended! Stop frame polling & transition smoothly to saved replay MP4!
+        _framePollTimer?.cancel();
+        _livePollTimer?.cancel();
+        setState(() {
+          _isLive = false;
+          _streamReconnecting = false;
+          _viewersCount = 0;
+        });
+        final savedUrl = state['report'] is Map
+            ? state['report']['videoUrl']?.toString()
+            : null;
+        if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+          _loadSavedReplayUrl(savedUrl);
+        }
+      } else {
+        setState(() => _isLive = nextIsLive);
+      }
     }
+
     if (state['comments'] != null && state['comments'] is List) {
       final rawList = state['comments'] as List;
       final parsedComments = rawList
@@ -716,13 +883,14 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
   }
 
   void _spawnHeart(String emoji) {
+    if (_isDisposed || !mounted) return;
     final id = DateTime.now().millisecondsSinceEpoch + math.Random().nextInt(9999);
     final right = 20.0 + math.Random().nextInt(60);
     setState(() {
       _floatingHearts.add(_FloatingHeartItem(id: id, right: right, emoji: emoji));
     });
     Future.delayed(const Duration(milliseconds: 1800), () {
-      if (mounted) {
+      if (!_isDisposed && mounted) {
         setState(() {
           _floatingHearts.removeWhere((h) => h.id == id);
         });
@@ -731,16 +899,21 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
   }
 
   void _onTick() {
-    if (mounted) setState(() {});
+    if (!_isDisposed && mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
     _livePollTimer?.cancel();
+    _framePollTimer?.cancel();
     widget.controller?.removeListener(_onTick);
+    _ownedReplayController?.removeListener(_onTick);
+    _ownedReplayController?.dispose();
     _commentController.dispose();
+    // Safe: uses `_repo` captured in initState(), NEVER `ref.read(...)`!
     if (widget.reportId != null) {
-      ref.read(reportsRepositoryProvider).leaveLive(
+      _repo.leaveLive(
         widget.reportId!,
         guestId: _viewerGuestId,
       );
@@ -755,39 +928,38 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
   }
 
   Future<void> _submitLiveComment() async {
+    if (_isDisposed) return;
     final text = _commentController.text.trim();
     if (text.isEmpty || widget.reportId == null) return;
     _commentController.clear();
-    ref.read(audioServiceProvider).playClickSound();
+    _audioService.playClickSound();
 
     try {
-      final repo = ref.read(reportsRepositoryProvider);
       final authState = ref.read(authNotifierProvider);
       final user = authState.user;
-      final updatedComments = await repo.addComment(
+      final updatedComments = await _repo.addComment(
         widget.reportId!,
         text,
         userName: user?.name,
         userEmail: user?.email,
         userId: user?.id,
       );
-      if (mounted) {
+      if (!_isDisposed && mounted) {
         setState(() {
           _liveComments = updatedComments;
         });
+        ref.read(reportDetailProvider(widget.reportId!).notifier).loadReportDetails(widget.reportId!);
       }
-      ref.read(reportDetailProvider(widget.reportId!).notifier).loadReportDetails(widget.reportId!);
     } catch (_) {}
   }
 
   Future<void> _sendReaction(String reactionType, String emoji) async {
-    if (widget.reportId == null) return;
-    ref.read(audioServiceProvider).playClickSound();
+    if (_isDisposed || widget.reportId == null) return;
+    _audioService.playClickSound();
     _spawnHeart(emoji);
     try {
-      final repo = ref.read(reportsRepositoryProvider);
-      final res = await repo.reactToReport(widget.reportId!, reactionType);
-      if (mounted && res['reactionsCount'] != null) {
+      final res = await _repo.reactToReport(widget.reportId!, reactionType);
+      if (!_isDisposed && mounted && res['reactionsCount'] != null) {
         setState(() {
           _reactionsCount = (res['reactionsCount'] as num).toInt();
         });
@@ -797,10 +969,12 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
 
   @override
   Widget build(BuildContext context) {
-    final ctrl = widget.controller;
-    final isPlaying = ctrl != null && widget.initialized && ctrl.value.isPlaying;
-    final pos = ctrl != null && widget.initialized ? ctrl.value.position : Duration.zero;
-    final dur = ctrl != null && widget.initialized ? ctrl.value.duration : Duration.zero;
+    final ctrl = _ownedReplayController ?? widget.controller;
+    final isCtrlReady =
+        _ownedReplayController != null ? _ownedReplayInitialized : widget.initialized;
+    final isPlaying = ctrl != null && isCtrlReady && ctrl.value.isPlaying;
+    final pos = ctrl != null && isCtrlReady ? ctrl.value.position : Duration.zero;
+    final dur = ctrl != null && isCtrlReady ? ctrl.value.duration : Duration.zero;
 
     final detailState = widget.reportId != null ? ref.watch(reportDetailProvider(widget.reportId!)) : null;
     final List<ReportCommentModel> fallbackComments = detailState?.report?.comments ?? const [];
@@ -813,7 +987,7 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
           fit: StackFit.expand,
           children: [
             // Fullscreen Video Surface
-            if (ctrl != null && widget.initialized)
+            if (ctrl != null && isCtrlReady)
               Center(
                 child: AspectRatio(
                   aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : (16 / 9),
@@ -831,11 +1005,36 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                 ),
               )
             else if (_liveFrameBytes != null)
-              Center(
-                child: Image.memory(
-                  _liveFrameBytes!,
-                  fit: BoxFit.contain,
-                ),
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: Image.memory(
+                      _liveFrameBytes!,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                    ),
+                  ),
+                  if (_streamReconnecting && _isLive)
+                    Positioned(
+                      top: 84,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.shade800.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: const Text(
+                            'Reconnecting to live stream...',
+                            style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               )
             else
               Center(
@@ -845,7 +1044,9 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                     const CircularProgressIndicator(color: AppColors.primary),
                     const SizedBox(height: 12),
                     Text(
-                      widget.isLive ? 'Connecting to live broadcast stream...' : 'Loading video evidence...',
+                      _isLive
+                          ? 'Connecting to live broadcast stream...'
+                          : 'Loading saved replay video...',
                       style: const TextStyle(color: Colors.white70, fontSize: 13),
                     ),
                   ],
@@ -1082,7 +1283,7 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                   const SizedBox(height: 8),
 
                   // Scrubbing Progress Bar & Play/Pause Row
-                  if (ctrl != null && widget.initialized)
+                  if (ctrl != null && isCtrlReady)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(

@@ -75,15 +75,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> checkSession() async {
+    if (!mounted) return;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await _repository.checkSession();
+      if (!mounted) return;
       state = state.copyWith(
         user: user,
         isLoading: false,
         isInitialCheckDone: true,
       );
     } catch (_) {
+      if (!mounted) return;
       state = state.copyWith(
         isLoading: false,
         isInitialCheckDone: true,

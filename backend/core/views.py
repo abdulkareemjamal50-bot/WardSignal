@@ -439,23 +439,46 @@ class UserDeleteView(APIView):
 def notify_users(recipients, notification_type, title, message, report=None, actor=None):
     try:
         notifs = []
+        upper_title = (title or '').upper()
+        is_live_end_event = bool(report and ('ENDED' in upper_title or 'REPLAY' in upper_title))
+        is_live_start_event = bool(report and 'LIVE' in upper_title and not is_live_end_event)
+
+        seen_recipient_ids = set()
         for r in recipients:
-            if r:
-                # Deduplication check for live start/end and similar announcements:
-                # ensure a user only receives one notification per event
-                if report and ('LIVE' in title.upper() or 'REPLAY' in title.upper()):
-                    if Notification.objects.filter(recipient=r, report=report, title=title).exists():
-                        continue
-                notifs.append(
-                    Notification(
-                        recipient=r,
-                        actor=actor,
-                        report=report,
-                        type=notification_type,
-                        title=title,
-                        message=message,
-                    )
+            if not r or str(r.id) in seen_recipient_ids:
+                continue
+            seen_recipient_ids.add(str(r.id))
+
+            # Strict event-level idempotency per (recipient, report, event_type):
+            # guarantees EXACTLY ONE live-start and EXACTLY ONE live-end notification.
+            if is_live_end_event:
+                if Notification.objects.filter(
+                    recipient=r,
+                    report=report,
+                ).filter(
+                    Q(title__icontains='ENDED') | Q(title__icontains='REPLAY')
+                ).exists():
+                    continue
+            elif is_live_start_event:
+                if Notification.objects.filter(
+                    recipient=r,
+                    report=report,
+                    title__icontains='LIVE',
+                ).exclude(
+                    Q(title__icontains='ENDED') | Q(title__icontains='REPLAY')
+                ).exists():
+                    continue
+
+            notifs.append(
+                Notification(
+                    recipient=r,
+                    actor=actor,
+                    report=report,
+                    type=notification_type,
+                    title=title,
+                    message=message,
                 )
+            )
         if notifs:
             Notification.objects.bulk_create(notifs)
     except Exception as e:

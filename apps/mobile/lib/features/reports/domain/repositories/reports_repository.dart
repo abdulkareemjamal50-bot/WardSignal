@@ -52,9 +52,11 @@ abstract class IReportsRepository {
   Future<List<DepartmentModel>> getDepartments({bool forceRefresh = false});
   Future<Map<String, dynamic>> getStats();
   Future<void> pushLiveFrame(String reportId, String frameDataUrl);
+  Future<List<int>?> fetchLiveFrameBytes(String reportId, {int? seq});
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,
+    List<String>? videoSegments,
     List<String>? images,
     bool? isLive,
     String? title,

@@ -48,6 +48,8 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
   const [muted, setMuted] = useState<boolean>(false);
   const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(true);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
+  const [streamReconnectKey, setStreamReconnectKey] = useState<number>(0);
+  const [useMjpegFallback, setUseMjpegFallback] = useState<boolean>(false);
 
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
   const videoPlayerRef = useRef<HTMLVideoElement | null>(null);
@@ -89,19 +91,22 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
       .then((state) => {
         if (!active || !state) return;
         setLiveState(state);
-        if (typeof state.viewersCount === 'number') setViewersCount(Math.max(1, state.viewersCount));
+        if (typeof state.viewersCount === 'number') setViewersCount(Math.max(0, state.viewersCount));
         if (Array.isArray(state.comments)) setComments(state.comments);
         if (typeof state.reactionsCount === 'number') setReactionsCount(state.reactionsCount);
       })
       .catch(() => {});
 
+    let pollingInFlight = false;
     const pollInterval = setInterval(() => {
+      if (pollingInFlight) return;
+      pollingInFlight = true;
       api.reports
-        .getLiveState(report.id, guestId)
+        .getLiveState(report.id, guestId, !useMjpegFallback)
         .then((state) => {
           if (!active || !state) return;
           setLiveState(state);
-          if (typeof state.viewersCount === 'number') setViewersCount(Math.max(1, state.viewersCount));
+          if (typeof state.viewersCount === 'number') setViewersCount(Math.max(0, state.viewersCount));
           if (Array.isArray(state.comments)) setComments(state.comments);
           if (typeof state.reactionsCount === 'number') {
             setReactionsCount((prev) => {
@@ -112,8 +117,11 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
             });
           }
         })
-        .catch(() => {});
-    }, 850);
+        .catch(() => {})
+        .finally(() => {
+          pollingInFlight = false;
+        });
+    }, 1000);
 
     const timerInterval = setInterval(() => {
       setElapsedSec((s) => s + 1);
@@ -133,7 +141,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
 
   const rawVideoUrl = liveState?.report?.videoUrl || report.videoUrl || '';
   const resolvedVideoUrl =
-    typeof rawVideoUrl === 'string' && rawVideoUrl.startsWith('/media/')
+    typeof rawVideoUrl === 'string' && rawVideoUrl.startsWith('/')
       ? `${API_BASE_URL}${rawVideoUrl}`
       : rawVideoUrl;
 
@@ -143,13 +151,19 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     (Array.isArray(report.imageUrls) && report.imageUrls[0]) ||
     undefined;
   const resolvedCover =
-    typeof rawCover === 'string' && rawCover.startsWith('/media/')
+    typeof rawCover === 'string' && rawCover.startsWith('/')
       ? `${API_BASE_URL}${rawCover}`
       : rawCover;
 
   const isCurrentlyLive = Boolean(
     liveState?.isLive !== undefined ? liveState.isLive : report.isLive
-  ) && Boolean(liveState?.liveFrame || !resolvedVideoUrl);
+  );
+
+  const mjpegStreamUrl = `${API_BASE_URL}/api/reports/${report.id}/live-stream/?r=${streamReconnectKey}`;
+  const binaryFrameUrl =
+    liveState?.liveSeq && liveState.liveSeq > 0
+      ? `${API_BASE_URL}/api/reports/${report.id}/live-frame/?seq=${liveState.liveSeq}`
+      : null;
 
   useEffect(() => {
     const vid = videoPlayerRef.current;
@@ -295,9 +309,30 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
           {/* Video / Live Frame Surface */}
           <div className="absolute inset-0 flex items-center justify-center bg-black">
             {isCurrentlyLive ? (
-              liveState?.liveFrame ? (
+              !useMjpegFallback && (liveState?.liveStreamUrl || liveState?.liveSeq > 0) ? (
+                <>
+                  <img
+                    key={streamReconnectKey}
+                    src={mjpegStreamUrl}
+                    alt={report.title}
+                    onError={() => {
+                      if (streamReconnectKey < 3) {
+                        setTimeout(() => setStreamReconnectKey((k) => k + 1), 1200);
+                      } else {
+                        setUseMjpegFallback(true);
+                      }
+                    }}
+                    className="w-full h-full object-contain"
+                  />
+                  {liveState?.streamHealthy === false && (
+                    <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-amber-600/90 text-white text-[11px] font-bold shadow">
+                      Reconnecting to live stream...
+                    </div>
+                  )}
+                </>
+              ) : (binaryFrameUrl || liveState?.liveFrame) ? (
                 <img
-                  src={liveState.liveFrame}
+                  src={binaryFrameUrl || liveState.liveFrame}
                   alt={report.title}
                   className="w-full h-full object-contain"
                 />

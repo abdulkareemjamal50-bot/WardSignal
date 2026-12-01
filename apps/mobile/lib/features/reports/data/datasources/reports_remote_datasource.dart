@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import '../../../../core/network/dio_client.dart';
 import '../models/category_model.dart';
 import '../models/department_model.dart';
@@ -51,9 +52,11 @@ abstract class IReportsRemoteDataSource {
   Future<List<DepartmentModel>> getDepartments();
   Future<Map<String, dynamic>> getStats();
   Future<void> pushLiveFrame(String reportId, String frameDataUrl);
+  Future<List<int>?> fetchLiveFrameBytes(String reportId, {int? seq});
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,
+    List<String>? videoSegments,
     List<String>? images,
     bool? isLive,
     String? title,
@@ -366,9 +369,30 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
   }
 
   @override
+  Future<List<int>?> fetchLiveFrameBytes(String reportId, {int? seq}) async {
+    try {
+      final response = await _dioClient.dio.get<List<int>>(
+        '/api/reports/$reportId/live-frame/',
+        queryParameters: {
+          if (seq != null) 'seq': seq,
+          '_t': DateTime.now().millisecondsSinceEpoch,
+        },
+        options: Options(responseType: ResponseType.bytes),
+      );
+      if (response.statusCode == 200 && response.data != null && response.data!.isNotEmpty) {
+        return response.data;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,
+    List<String>? videoSegments,
     List<String>? images,
     bool? isLive,
     String? title,
@@ -379,11 +403,16 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
         '/api/reports/$reportId/live-media/',
         data: {
           if (videoUrl != null) 'videoUrl': videoUrl,
+          if (videoSegments != null && videoSegments.isNotEmpty) 'videoSegments': videoSegments,
           if (images != null) 'images': images,
           if (isLive != null) 'isLive': isLive,
           if (title != null) 'title': title,
           if (description != null) 'description': description,
         },
+        options: Options(
+          sendTimeout: const Duration(seconds: 90),
+          receiveTimeout: const Duration(seconds: 90),
+        ),
       );
       final data = response.data as Map<String, dynamic>;
       final reportJson = (data['report'] ?? data) as Map<String, dynamic>;

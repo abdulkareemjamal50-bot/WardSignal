@@ -513,31 +513,44 @@ export default function NewReportPage() {
           api.reports.pushLiveFrame(createdId, initialPoster).catch(() => {});
         }
         if (liveSyncRef.current) clearInterval(liveSyncRef.current);
+        let frameInFlight = false;
+        let stateTickCounter = 0;
         liveSyncRef.current = setInterval(() => {
           const activeId = liveReportIdRef.current;
           if (!activeId) return;
-          const frame = captureVideoPosterFrame() || lastRealCameraFrameRef.current;
-          if (frame && frame.startsWith('data:image/')) {
-            api.reports.pushLiveFrame(activeId, frame).catch(() => {});
+          if (!frameInFlight) {
+            const frame = captureVideoPosterFrame() || lastRealCameraFrameRef.current;
+            if (frame && frame.startsWith('data:image/')) {
+              frameInFlight = true;
+              api.reports
+                .pushLiveFrame(activeId, frame)
+                .catch(() => {})
+                .finally(() => {
+                  frameInFlight = false;
+                });
+            }
           }
-          api.reports
-            .getLiveState(activeId)
-            .then((st) => {
-              if (typeof st?.viewersCount === 'number') {
-                setLiveViewerCount(st.viewersCount);
-              }
-              if (Array.isArray(st?.comments) && st.comments.length > 0) {
-                setLiveComments(
-                  st.comments.slice(-8).map((c: any) => ({
-                    id: c.id || Date.now(),
-                    author: c.userName || 'Resident',
-                    text: c.content
-                  }))
-                );
-              }
-            })
-            .catch(() => {});
-        }, 800);
+          stateTickCounter += 1;
+          if (stateTickCounter % 3 === 0) {
+            api.reports
+              .getLiveState(activeId, undefined, true)
+              .then((st) => {
+                if (typeof st?.viewersCount === 'number') {
+                  setLiveViewerCount(st.viewersCount);
+                }
+                if (Array.isArray(st?.comments) && st.comments.length > 0) {
+                  setLiveComments(
+                    st.comments.slice(-8).map((c: any) => ({
+                      id: c.id || Date.now(),
+                      author: c.userName || 'Resident',
+                      text: c.content
+                    }))
+                  );
+                }
+              })
+              .catch(() => {});
+          }
+        }, 350);
       }
     } catch {}
   };

@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -9,11 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/widgets/fix9ja_video_player.dart';
-import '../../../../core/widgets/fix9ja_feedback_popup.dart';
+import '../../../../core/services/audio_service.dart';
 import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/widgets/fix9ja_feedback_popup.dart';
+import '../../../../core/widgets/fix9ja_video_player.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
-import '../../../reports/presentation/controllers/reports_controller.dart';
+import '../controllers/live_broadcast_controller.dart';
 
 class LiveBroadcastStudioModal extends ConsumerStatefulWidget {
   final String locationTag;
@@ -26,278 +25,336 @@ class LiveBroadcastStudioModal extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<LiveBroadcastStudioModal> createState() => _LiveBroadcastStudioModalState();
+  ConsumerState<LiveBroadcastStudioModal> createState() =>
+      _LiveBroadcastStudioModalState();
 }
 
-class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioModal> with WidgetsBindingObserver {
+class _LiveBroadcastStudioModalState
+    extends ConsumerState<LiveBroadcastStudioModal>
+    with WidgetsBindingObserver {
+  // Captured once in initState so async callbacks and dispose() NEVER touch `ref`!
+  late final LiveBroadcastController _liveController;
+  late final AudioService _audioService;
+
   List<CameraDescription> _cameras = [];
   CameraController? _cameraController;
   int _selectedCameraIndex = 0;
   bool _isCameraInitialized = false;
-  bool _isBroadcasting = false;
   bool _isFlashOn = false;
-  int _secondsElapsed = 0;
-  Timer? _timer;
-  String? _errorMessage;
-
-  // Post-broadcast Facebook Live state
-  bool _showPostSummary = false;
-  String? _recordedVideoPath;
-  String _recordedDurationStr = '00:00';
-  String _recordedSizeStr = '0 MB';
-  bool _isPosting = false;
-  String? _activeLiveReportId;
-  Timer? _liveHeartbeatTimer;
-  Timer? _liveFramePushTimer;
-  final GlobalKey _previewKey = GlobalKey();
   bool _isFlipping = false;
-  int _activeViewers = 1;
+  bool _isDisposed = false;
+  bool _isStoppingCamera = false;
+  bool _isSavingMetadata = false;
+  String? _cameraError;
 
+  Timer? _frameCaptureTimer;
+  final GlobalKey _previewKey = GlobalKey();
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descController = TextEditingController();
-  String _selectedCategoryName = 'Roads & Craters';
-  String _selectedSeverity = 'HIGH';
+
+  final String _selectedCategoryName = 'Roads & Craters';
+  final String _selectedSeverity = 'HIGH';
+  bool _summaryInitialized = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _liveController = ref.read(liveBroadcastProvider.notifier);
+    _audioService = ref.read(audioServiceProvider);
+
+    // Reset any previously completed session so studio opens fresh
+    final currentPhase = ref.read(liveBroadcastProvider).phase;
+    if (currentPhase == LiveBroadcastPhase.saved ||
+        currentPhase == LiveBroadcastPhase.saveFailed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_isDisposed && mounted) {
+          _liveController.resetSession();
+        }
+      });
+    }
+
     _initCamera();
   }
 
   Future<void> _initCamera() async {
     try {
       _cameras = await availableCameras();
+      if (_isDisposed || !mounted) return;
+
       if (_cameras.isNotEmpty) {
-        final backCameraIndex = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.back);
-        _selectedCameraIndex = backCameraIndex != -1 ? backCameraIndex : 0;
+        final backIdx = _cameras.indexWhere(
+          (c) => c.lensDirection == CameraLensDirection.back,
+        );
+        _selectedCameraIndex = backIdx != -1 ? backIdx : 0;
         await _setupController(_cameras[_selectedCameraIndex]);
       } else {
         setState(() {
-          _errorMessage = 'No hardware cameras detected on this device.';
+          _cameraError = 'No hardware cameras detected on this device.';
         });
       }
     } catch (e) {
       debugPrint('Camera init error: $e');
-      setState(() {
-        _errorMessage = 'Camera hardware access error: $e';
-      });
+      if (!_isDisposed && mounted) {
+        setState(() {
+          _cameraError =
+              'Camera permission denied or unavailable. Please grant camera & microphone access in Settings.';
+        });
+      }
     }
   }
 
-  Future<void> _setupController(CameraDescription cameraDescription) async {
-    final prevController = _cameraController;
-    if (prevController != null) {
-      await prevController.dispose();
+  Future<void> _setupController(
+    CameraDescription cameraDescription, {
+    bool enableAudio = true,
+  }) async {
+    final prev = _cameraController;
+    _cameraController = null;
+    if (prev != null) {
+      try {
+        await prev.dispose();
+      } catch (_) {}
     }
+    if (_isDisposed) return;
 
     final controller = CameraController(
       cameraDescription,
       ResolutionPreset.medium,
-      enableAudio: true,
+      enableAudio: enableAudio,
     );
 
     try {
       await controller.initialize();
-      if (!mounted) return;
+      if (_isDisposed || !mounted) {
+        await controller.dispose();
+        return;
+      }
       setState(() {
         _cameraController = controller;
         _isCameraInitialized = true;
-        _errorMessage = null;
+        _cameraError = null;
         _isFlashOn = false;
       });
     } catch (e) {
       debugPrint('Error initializing camera controller: $e');
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = 'Could not access camera preview. You can still record video via native camera.';
-        _isCameraInitialized = false;
-      });
+      try {
+        await controller.dispose();
+      } catch (_) {}
+      if (!_isDisposed && mounted) {
+        setState(() {
+          _cameraError =
+              'Could not access camera preview. Please check camera & microphone permissions.';
+          _isCameraInitialized = false;
+        });
+      }
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final CameraController? controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized) return;
+    if (_isDisposed) return;
+    final ctrl = _cameraController;
 
-    if (state == AppLifecycleState.inactive) {
-      controller.dispose();
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      final liveState = _liveController.currentState;
+      if (liveState.isBroadcasting && !_isStoppingCamera) {
+        // Safely finalize broadcast so backgrounding never leaves a stale LIVE session
+        _stopBroadcast();
+      } else if (ctrl != null && ctrl.value.isInitialized) {
+        _cameraController = null;
+        if (mounted) setState(() => _isCameraInitialized = false);
+        ctrl.dispose();
+      }
     } else if (state == AppLifecycleState.resumed) {
-      _setupController(controller.description);
+      if (_cameras.isNotEmpty &&
+          _cameraController == null &&
+          !_liveController.currentState.isFinalizing &&
+          _liveController.currentState.phase != LiveBroadcastPhase.saved) {
+        _setupController(
+          _cameras[_selectedCameraIndex],
+          enableAudio: !_liveController.currentState.isMicMuted,
+        );
+      }
     }
   }
 
   Future<void> _toggleFlashlight() async {
     final controller = _cameraController;
     if (controller == null || !controller.value.isInitialized) return;
-
-    ref.read(audioServiceProvider).playClickSound();
-
+    _audioService.playClickSound();
     try {
       if (_isFlashOn) {
         await controller.setFlashMode(FlashMode.off);
-        setState(() => _isFlashOn = false);
+        if (!_isDisposed && mounted) setState(() => _isFlashOn = false);
       } else {
         await controller.setFlashMode(FlashMode.torch);
-        setState(() => _isFlashOn = true);
+        if (!_isDisposed && mounted) setState(() => _isFlashOn = true);
       }
-    } catch (e) {
-      debugPrint('Error toggling flashlight: $e');
-      if (mounted) {
+    } catch (_) {
+      if (!_isDisposed && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Flashlight is not supported on this camera lens.')),
+          const SnackBar(
+            content: Text('Flashlight is not supported on this camera lens.'),
+          ),
         );
       }
     }
   }
 
+  Future<void> _toggleMicrophone() async {
+    _audioService.playClickSound();
+    _liveController.toggleMicMute();
+    final isMuted = _liveController.currentState.isMicMuted;
+
+    // Re-initialize camera with new audio flag cleanly while preserving the live session ID
+    if (_cameras.isNotEmpty && !_isFlipping) {
+      await _rebindCameraPreservingSession(
+        _cameras[_selectedCameraIndex],
+        enableAudio: !isMuted,
+      );
+    }
+  }
+
   Future<void> _flipCamera() async {
-    if (_cameras.length < 2 || _isFlipping) return;
+    if (_cameras.length < 2 || _isFlipping || _isStoppingCamera) return;
+    _audioService.playClickSound();
+    _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
+    await _rebindCameraPreservingSession(
+      _cameras[_selectedCameraIndex],
+      enableAudio: !_liveController.currentState.isMicMuted,
+    );
+  }
+
+  /// Switches front/rear camera or mic state WITHOUT terminating the live session,
+  /// WITHOUT creating a second post, and WITHOUT losing previously recorded footage.
+  Future<void> _rebindCameraPreservingSession(
+    CameraDescription targetDesc, {
+    required bool enableAudio,
+  }) async {
+    if (_isFlipping || _isDisposed) return;
     _isFlipping = true;
-    ref.read(audioServiceProvider).playClickSound();
 
     final prev = _cameraController;
-    final wasRecording = _isBroadcasting && (prev?.value.isRecordingVideo ?? false);
+    final wasBroadcasting = _liveController.currentState.isBroadcasting;
+    final wasRecording = wasBroadcasting && (prev?.value.isRecordingVideo ?? false);
 
-    _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
-    final nextDesc = _cameras[_selectedCameraIndex];
-
-    setState(() {
-      _isCameraInitialized = false;
-    });
+    if (!_isDisposed && mounted) {
+      setState(() => _isCameraInitialized = false);
+    }
 
     try {
       if (wasRecording && prev != null) {
         try {
-          await prev.stopVideoRecording();
-        } catch (_) {}
+          final XFile segFile = await prev.stopVideoRecording();
+          // Preserve this segment so multi-lens broadcasts merge cleanly on save!
+          _liveController.addRecordedSegment(segFile.path);
+        } catch (e) {
+          debugPrint('Segment save before lens switch warning: $e');
+        }
       }
 
+      _cameraController = null;
       await prev?.dispose();
+      if (_isDisposed) return;
 
-      final controller = CameraController(
-        nextDesc,
+      final nextCtrl = CameraController(
+        targetDesc,
         ResolutionPreset.medium,
-        enableAudio: true,
+        enableAudio: enableAudio,
       );
+      await nextCtrl.initialize();
 
-      await controller.initialize();
-      if (!mounted) return;
-
-      if (wasRecording) {
-        try {
-          await controller.startVideoRecording();
-        } catch (_) {}
+      if (_isDisposed || !mounted) {
+        await nextCtrl.dispose();
+        return;
       }
 
-      setState(() {
-        _cameraController = controller;
-        _isCameraInitialized = true;
-        _errorMessage = null;
-        _isFlashOn = false;
-      });
+      if (wasBroadcasting && _liveController.currentState.isBroadcasting) {
+        try {
+          await nextCtrl.startVideoRecording();
+        } catch (e) {
+          debugPrint('Resume recording after camera switch warning: $e');
+        }
+      }
+
+      if (!_isDisposed && mounted) {
+        setState(() {
+          _cameraController = nextCtrl;
+          _isCameraInitialized = true;
+          _cameraError = null;
+          _isFlashOn = false;
+        });
+      }
     } catch (e) {
-      debugPrint('Error flipping camera: $e');
-      if (mounted) {
-        _setupController(_cameras[_selectedCameraIndex]);
+      debugPrint('Error switching camera/mic: $e');
+      if (!_isDisposed && mounted) {
+        await _setupController(targetDesc, enableAudio: enableAudio);
       }
     } finally {
       _isFlipping = false;
     }
   }
 
-  Future<void> _captureAndPushLiveFrame() async {
-    if (!mounted || !_isBroadcasting || _activeLiveReportId == null) return;
+  void _startFrameCaptureLoop() {
+    _frameCaptureTimer?.cancel();
+    // 350ms continuous capture loop with backpressure handled inside LiveBroadcastController
+    _frameCaptureTimer = Timer.periodic(
+      const Duration(milliseconds: 350),
+      (_) => _captureCurrentFrame(),
+    );
+  }
+
+  Future<void> _captureCurrentFrame() async {
+    if (_isDisposed || !mounted || !_isCameraInitialized || _isFlipping) return;
+    if (!_liveController.currentState.isBroadcasting) return;
+    if (_liveController.currentState.activeReportId == null) return;
+
     try {
-      final boundary = _previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null || boundary.debugNeedsPaint) return;
-      final image = await boundary.toImage(pixelRatio: 0.35);
+      final renderObj = _previewKey.currentContext?.findRenderObject();
+      if (renderObj is! RenderRepaintBoundary || renderObj.debugNeedsPaint) {
+        return;
+      }
+      final image = await renderObj.toImage(pixelRatio: 0.28);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) return;
-      final bytes = byteData.buffer.asUint8List();
-      final b64 = base64Encode(bytes);
-      final dataUrl = 'data:image/png;base64,$b64';
-      final repo = ref.read(reportsRepositoryProvider);
-      await repo.pushLiveFrame(_activeLiveReportId!, dataUrl);
+      image.dispose();
+      if (byteData == null || _isDisposed) return;
+
+      // Delegate upload to lifecycle-independent controller (never uses widget ref!)
+      _liveController.pushFrameBytes(byteData.buffer.asUint8List());
     } catch (_) {}
   }
 
   Future<void> _startBroadcast() async {
     final controller = _cameraController;
     if (controller == null || !controller.value.isInitialized) {
-      _fallbackNativeVideoRecord();
+      await _fallbackNativeVideoRecord();
       return;
     }
 
-    ref.read(audioServiceProvider).playSuccessSound();
+    _audioService.playSuccessSound();
 
     try {
       await controller.startVideoRecording();
-      setState(() {
-        _isBroadcasting = true;
-        _secondsElapsed = 0;
-      });
-
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (!mounted) {
-          timer.cancel();
-          return;
-        }
-        setState(() => _secondsElapsed++);
-      });
-
-      // Synchronize live incident creation with backend so other residents/staff are notified immediately
-      final authState = ref.read(authNotifierProvider);
-      final repo = ref.read(reportsRepositoryProvider);
-      final loc = widget.locationTag.isNotEmpty ? widget.locationTag : 'Nigeria Community';
-
-      if (authState.isAuthenticated) {
+      if (_isDisposed) {
         try {
-          final categoriesAsync = await ref.read(categoriesProvider.future);
-          String categoryId = '1';
-          if (categoriesAsync.isNotEmpty) {
-            final match = categoriesAsync.firstWhere(
-              (c) => c.name.toLowerCase().contains(_selectedCategoryName.toLowerCase().split(' ').first),
-              orElse: () => categoriesAsync.first,
-            );
-            categoryId = match.id;
-          }
+          await controller.stopVideoRecording();
+        } catch (_) {}
+        return;
+      }
 
-          final created = await repo.createReport(
-            title: 'Live Camera Report: Defect in $loc',
-            description: 'Live continuous broadcast stream on Fix9ja civic network.',
-            categoryId: categoryId,
-            severity: 'CRITICAL',
-            publicArea: loc,
-            isLive: true,
-          );
-          _activeLiveReportId = created.id;
+      await _liveController.startSession(
+        locationTag: widget.locationTag,
+        categoryName: _selectedCategoryName,
+      );
 
-          // Start continuous live frame streaming (800ms) for real-device viewers
-          _liveFramePushTimer = Timer.periodic(const Duration(milliseconds: 800), (_) => _captureAndPushLiveFrame());
-
-          _liveHeartbeatTimer = Timer.periodic(const Duration(milliseconds: 1500), (t) async {
-            if (!mounted || !_isBroadcasting || _activeLiveReportId == null) {
-              t.cancel();
-              return;
-            }
-            try {
-              final state = await repo.getLiveState(_activeLiveReportId!);
-              if (mounted && state['viewersCount'] != null) {
-                setState(() {
-                  _activeViewers = (state['viewersCount'] as num).toInt();
-                });
-              }
-            } catch (_) {}
-          });
-        } catch (err) {
-          debugPrint('Error initializing live broadcast report: $err');
-        }
+      if (!_isDisposed && mounted && _liveController.currentState.isBroadcasting) {
+        _startFrameCaptureLoop();
       }
     } catch (e) {
       debugPrint('Failed to start video recording: $e');
-      _fallbackNativeVideoRecord();
+      if (!_isDisposed && mounted) {
+        await _fallbackNativeVideoRecord();
+      }
     }
   }
 
@@ -308,165 +365,151 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
         source: ImageSource.camera,
         maxDuration: const Duration(minutes: 5),
       );
-      if (video != null && mounted) {
-        final file = File(video.path);
-        final sizeBytes = await file.length();
-        final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
-        const durationStr = '01:30';
-
-        _preparePostSummary(video.path, durationStr, '$sizeMb MB');
+      if (video == null) return;
+      await _liveController.finalizeAndSaveBroadcast(lastSegmentPath: video.path);
+      if (!_isDisposed && mounted) {
+        _populateSummaryFieldsIfNeeded(_liveController.currentState);
       }
     } catch (e) {
       debugPrint('Native recording fallback failed: $e');
     }
   }
 
-  Future<void> _stopBroadcast() async {
-    final controller = _cameraController;
-    if (controller == null || !controller.value.isRecordingVideo) return;
+  Future<void> _stopBroadcast({bool discard = false}) async {
+    if (_isStoppingCamera) return;
+    _isStoppingCamera = true;
+    _frameCaptureTimer?.cancel();
+    _frameCaptureTimer = null;
 
-    _timer?.cancel();
-    _liveHeartbeatTimer?.cancel();
-    _liveFramePushTimer?.cancel();
-    ref.read(audioServiceProvider).playSuccessSound();
+    if (!discard) {
+      _audioService.playSuccessSound();
+    }
 
-    try {
-      final XFile recordedFile = await controller.stopVideoRecording();
-      final file = File(recordedFile.path);
-      final sizeBytes = await file.length();
-      final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
-
-      final minutes = (_secondsElapsed ~/ 60).toString().padLeft(2, '0');
-      final seconds = (_secondsElapsed % 60).toString().padLeft(2, '0');
-      final durationStr = '$minutes:$seconds';
-
-      if (_activeLiveReportId != null) {
-        // Automatically save recorded replay to existing live report on backend (Facebook-style auto-save)
-        try {
-          String? encodedVideoDataUrl;
-          if (file.existsSync()) {
-            final bytes = await file.readAsBytes();
-            encodedVideoDataUrl = 'data:video/mp4;base64,${base64Encode(bytes)}';
-          }
-          final repo = ref.read(reportsRepositoryProvider);
-          await repo.updateLiveMedia(
-            _activeLiveReportId!,
-            videoUrl: encodedVideoDataUrl,
-            isLive: false,
-          );
-          ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
-          ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
-        } catch (saveErr) {
-          debugPrint('Error auto-saving live replay: $saveErr');
-        }
+    String? lastSegmentPath;
+    final ctrl = _cameraController;
+    if (ctrl != null && ctrl.value.isRecordingVideo) {
+      try {
+        final XFile recorded = await ctrl.stopVideoRecording();
+        lastSegmentPath = recorded.path;
+      } catch (e) {
+        debugPrint('Camera stopVideoRecording warning: $e');
       }
+    }
 
-      _preparePostSummary(recordedFile.path, durationStr, '$sizeMb MB');
-    } catch (e) {
-      debugPrint('Error stopping broadcast video: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save recorded broadcast: $e')),
-        );
+    // Hand off finalization & replay persistence to lifecycle-independent controller!
+    // Even if this modal is popped or disposed mid-upload, this completes safely.
+    await _liveController.finalizeAndSaveBroadcast(
+      lastSegmentPath: lastSegmentPath,
+      discard: discard,
+    );
+
+    _isStoppingCamera = false;
+
+    if (!_isDisposed && mounted) {
+      final s = _liveController.currentState;
+      if (discard) {
+        Navigator.of(context).maybePop();
+      } else {
+        _populateSummaryFieldsIfNeeded(s);
+        if (s.finalVideoPath != null) {
+          widget.onVideoSaved(s.finalVideoPath!, s.durationStr, s.fileSizeStr);
+        }
       }
     }
   }
 
-  void _preparePostSummary(String path, String duration, String size) {
-    final loc = widget.locationTag.isNotEmpty ? widget.locationTag : 'Nigeria Civic Network';
-    _recordedVideoPath = path;
-    _recordedDurationStr = duration;
-    _recordedSizeStr = size;
-    _titleController.text = 'Live Civic Broadcast: Infrastructure Defect at $loc';
-    _descController.text = 'Live on-the-scene civic transmission recorded by verified citizen on Fix9ja network.';
-
-    setState(() {
-      _isBroadcasting = false;
-      _showPostSummary = true;
-    });
-
-    // Also call onVideoSaved so CreateReportScreen keeps the video file ready
-    widget.onVideoSaved(path, duration, size);
+  void _populateSummaryFieldsIfNeeded(LiveBroadcastState s) {
+    if (_isDisposed || !mounted || _summaryInitialized) return;
+    _summaryInitialized = true;
+    final loc = widget.locationTag.isNotEmpty
+        ? widget.locationTag
+        : 'Nigeria Civic Network';
+    _titleController.text =
+        s.savedReport?.title ?? 'Live Civic Broadcast: Defect at $loc';
+    _descController.text = s.savedReport?.description ??
+        'Live on-the-scene civic transmission recorded on Fix9ja network.';
   }
 
-  Future<void> _postLiveVideoToFeed() async {
+  Future<void> _finishAndSaveDetails() async {
+    if (_isSavingMetadata || _isDisposed) return;
+
     final authState = ref.read(authNotifierProvider);
     if (!authState.isAuthenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in to publish live broadcasts.')),
+        const SnackBar(
+          content: Text('Please sign in to publish live broadcasts.'),
+        ),
       );
       return;
     }
 
-    setState(() => _isPosting = true);
-    final audio = ref.read(audioServiceProvider);
+    final titleText = _titleController.text.trim();
+    final descText = _descController.text.trim();
+    setState(() => _isSavingMetadata = true);
 
-    try {
-      final repo = ref.read(reportsRepositoryProvider);
-      final categoriesAsync = await ref.read(categoriesProvider.future);
-      String categoryId = '1';
-      if (categoriesAsync.isNotEmpty) {
-        final match = categoriesAsync.firstWhere(
-          (c) => c.name.toLowerCase().contains(_selectedCategoryName.toLowerCase().split(' ').first),
-          orElse: () => categoriesAsync.first,
-        );
-        categoryId = match.id;
-      }
+    final updated = await _liveController.saveReplayMetadata(
+      title: titleText,
+      description: descText,
+      categoryName: _selectedCategoryName,
+      severity: _selectedSeverity,
+    );
 
-      String? encodedVideoDataUrl;
-      if (_recordedVideoPath != null) {
-        final vFile = File(_recordedVideoPath!);
-        if (vFile.existsSync()) {
-          final bytes = await vFile.readAsBytes();
-          encodedVideoDataUrl = 'data:video/mp4;base64,${base64Encode(bytes)}';
-        }
-      }
+    if (_isDisposed || !mounted) return;
+    setState(() => _isSavingMetadata = false);
 
-      final created = await repo.createReport(
-        title: _titleController.text.trim().isNotEmpty
-            ? _titleController.text.trim()
-            : 'Live Civic Broadcast',
-        description: _descController.text.trim(),
-        categoryId: categoryId,
-        severity: _selectedSeverity,
-        publicArea: widget.locationTag.isNotEmpty ? widget.locationTag : 'Nigeria Civic Network',
-        videoUrl: encodedVideoDataUrl ?? (_recordedVideoPath != null ? 'file://$_recordedVideoPath' : null),
-        isLive: false,
+    if (updated != null) {
+      _audioService.playSuccessSound();
+      final shortId =
+          updated.id.length > 8 ? updated.id.substring(0, 8) : updated.id;
+      showPhoneTopNotificationBanner(
+        context,
+        title: 'Live Replay Saved to Feed',
+        message:
+            'Your live replay (#$shortId) is permanently saved and playable on the community feed.',
       );
-
-      audio.playSuccessSound();
-
-      // Refresh public feed & user reports
-      ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
-      ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
-
-      if (mounted) {
-        showPhoneTopNotificationBanner(
-          context,
-          title: 'Live Broadcast Saved to Feed',
-          message: 'Your live video (#${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)}) is now live on the community feed.',
-        );
-        Navigator.pop(context);
-        context.go('/app/feed');
-      }
-    } catch (e) {
-      audio.playErrorSound();
-      if (mounted) {
-        setState(() => _isPosting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error posting broadcast: $e')),
-        );
-      }
+      _liveController.resetSession();
+      Navigator.of(context).pop();
+      context.go('/app/feed');
+    } else {
+      _audioService.playErrorSound();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _liveController.currentState.errorMessage ??
+                'Could not save replay details. Tap Retry to try again.',
+          ),
+        ),
+      );
     }
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
-    _timer?.cancel();
-    _liveHeartbeatTimer?.cancel();
-    _liveFramePushTimer?.cancel();
-    _cameraController?.dispose();
+    _frameCaptureTimer?.cancel();
+    _frameCaptureTimer = null;
+
+    // If modal is torn down while still broadcasting, safely stop camera & finalize on app controller
+    final ctrl = _cameraController;
+    _cameraController = null;
+    if (_liveController.currentState.isBroadcasting && !_isStoppingCamera) {
+      if (ctrl != null && ctrl.value.isRecordingVideo) {
+        ctrl.stopVideoRecording().then((file) {
+          ctrl.dispose();
+          _liveController.finalizeAndSaveBroadcast(lastSegmentPath: file.path);
+        }).catchError((_) {
+          ctrl.dispose();
+          _liveController.finalizeAndSaveBroadcast();
+        });
+      } else {
+        ctrl?.dispose();
+        _liveController.finalizeAndSaveBroadcast();
+      }
+    } else {
+      ctrl?.dispose();
+    }
+
     _titleController.dispose();
     _descController.dispose();
     super.dispose();
@@ -474,16 +517,26 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
 
   @override
   Widget build(BuildContext context) {
-    if (_showPostSummary) {
-      return _buildFacebookLiveSummaryScreen();
+    final liveState = ref.watch(liveBroadcastProvider);
+
+    if (liveState.phase == LiveBroadcastPhase.savingReplay ||
+        liveState.phase == LiveBroadcastPhase.ending) {
+      return _buildFinalizingOverlay(liveState);
     }
 
+    if (liveState.phase == LiveBroadcastPhase.saved ||
+        liveState.phase == LiveBroadcastPhase.saveFailed) {
+      _populateSummaryFieldsIfNeeded(liveState);
+      return _buildReplaySummaryScreen(liveState);
+    }
+
+    final isBroadcasting = liveState.isBroadcasting;
+
     return PopScope(
-      canPop: !_isBroadcasting,
+      canPop: !isBroadcasting,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) {
-          _timer?.cancel();
-          _cameraController?.dispose();
+        if (!didPop && isBroadcasting) {
+          _showEndOrDiscardDialog();
         }
       },
       child: Container(
@@ -516,11 +569,13 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                         const CircularProgressIndicator(color: AppColors.primary),
                         const SizedBox(height: 18),
                         Text(
-                          _errorMessage ?? 'Initializing Camera Hardware...',
+                          _isFlipping
+                              ? 'Switching camera lens...'
+                              : (_cameraError ?? 'Initializing Camera Hardware...'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white70, fontSize: 13),
                         ),
-                        if (_errorMessage != null) ...[
+                        if (_cameraError != null) ...[
                           const SizedBox(height: 16),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
@@ -538,88 +593,102 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                 ),
               ),
 
-            // Top Bar Overlay
+            // Top Bar Overlay (Overflow-safe)
             Positioned(
-              top: 18,
-              left: 16,
-              right: 16,
+              top: 16,
+              left: 14,
+              right: 14,
               child: Row(
                 children: [
-                  if (_isBroadcasting)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDC2626),
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFDC2626).withValues(alpha: 0.45),
-                            blurRadius: 10,
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
+                  if (isBroadcasting)
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDC2626),
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFDC2626).withValues(alpha: 0.45),
+                              blurRadius: 10,
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'LIVE',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.8,
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${(_secondsElapsed ~/ 60).toString().padLeft(2, '0')}:${(_secondsElapsed % 60).toString().padLeft(2, '0')}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'monospace',
+                            const SizedBox(width: 5),
+                            const Text(
+                              'LIVE',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.7,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                            decoration: BoxDecoration(
-                              color: Colors.black38,
-                              borderRadius: BorderRadius.circular(6),
+                            const SizedBox(width: 7),
+                            Text(
+                              '${(liveState.secondsElapsed ~/ 60).toString().padLeft(2, '0')}:${(liveState.secondsElapsed % 60).toString().padLeft(2, '0')}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                fontFamily: 'monospace',
+                              ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.remove_red_eye_rounded, size: 11, color: Colors.white),
-                                const SizedBox(width: 3),
-                                Text(
-                                  '$_activeViewers',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
+                            const SizedBox(width: 7),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: Colors.black38,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.remove_red_eye_rounded,
+                                      size: 11, color: Colors.white),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    '${liveState.activeViewers}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                            if (liveState.reactionsCount > 0) ...[
+                              const SizedBox(width: 5),
+                              Text(
+                                '❤️ ${liveState.reactionsCount}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     )
                   else
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.5),
+                        color: Colors.black.withValues(alpha: 0.55),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.white24),
                       ),
@@ -640,57 +709,105 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                       ),
                     ),
                   const Spacer(),
-                  // Flashlight toggle button (Real torch)
-                  IconButton(
-                    style: IconButton.styleFrom(backgroundColor: Colors.black45),
-                    icon: Icon(
-                      _isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-                      color: _isFlashOn ? Colors.amber : Colors.white,
-                    ),
+                  // Mic Mute / Unmute Toggle
+                  _studioCircleBtn(
+                    icon: liveState.isMicMuted
+                        ? Icons.mic_off_rounded
+                        : Icons.mic_rounded,
+                    color: liveState.isMicMuted ? Colors.redAccent : Colors.white,
+                    tooltip: liveState.isMicMuted ? 'Unmute Mic' : 'Mute Mic',
+                    onPressed: _toggleMicrophone,
+                  ),
+                  const SizedBox(width: 6),
+                  // Flashlight toggle
+                  _studioCircleBtn(
+                    icon: _isFlashOn
+                        ? Icons.flash_on_rounded
+                        : Icons.flash_off_rounded,
+                    color: _isFlashOn ? Colors.amber : Colors.white,
+                    tooltip: 'Toggle Flash',
                     onPressed: _toggleFlashlight,
                   ),
                   const SizedBox(width: 6),
-                  // Camera flip (front/back)
-                  if (_cameras.length > 1)
-                    IconButton(
-                      style: IconButton.styleFrom(backgroundColor: Colors.black45),
-                      icon: const Icon(Icons.flip_camera_ios_rounded, color: Colors.white),
+                  // Camera flip (front/rear)
+                  if (_cameras.length > 1) ...[
+                    _studioCircleBtn(
+                      icon: Icons.flip_camera_ios_rounded,
+                      color: Colors.white,
+                      tooltip: 'Switch Front/Rear Camera',
                       onPressed: _flipCamera,
                     ),
-                  const SizedBox(width: 6),
+                    const SizedBox(width: 6),
+                  ],
                   // Close modal
-                  IconButton(
-                    style: IconButton.styleFrom(backgroundColor: Colors.black45),
-                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  _studioCircleBtn(
+                    icon: Icons.close_rounded,
+                    color: Colors.white,
+                    tooltip: 'Close',
                     onPressed: () {
-                      if (_isBroadcasting) {
-                        showDialog(
-                          context: context,
-                          builder: (c) => AlertDialog(
-                            title: const Text('Discard Live Broadcast?'),
-                            content: const Text('Broadcasting is currently in progress. Do you want to end and discard this video?'),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-                              TextButton(
-                                onPressed: () {
-                                  Navigator.pop(c);
-                                  _timer?.cancel();
-                                  _cameraController?.stopVideoRecording();
-                                  Navigator.pop(context);
-                                },
-                                child: const Text('Discard', style: TextStyle(color: Colors.red)),
-                              ),
-                            ],
-                          ),
-                        );
+                      if (isBroadcasting) {
+                        _showEndOrDiscardDialog();
                       } else {
-                        Navigator.pop(context);
+                        Navigator.of(context).pop();
                       }
                     },
                   ),
                 ],
               ),
             ),
+
+            // Real-Time Incoming Live Comments Overlay for Broadcaster
+            if (isBroadcasting && liveState.liveComments.isNotEmpty)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 138,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 150),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    reverse: true,
+                    itemCount: liveState.liveComments.length > 5
+                        ? 5
+                        : liveState.liveComments.length,
+                    itemBuilder: (ctx, i) {
+                      final reversedIdx = liveState.liveComments.length - 1 - i;
+                      final c = liveState.liveComments[reversedIdx];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white12),
+                        ),
+                        child: RichText(
+                          text: TextSpan(
+                            children: [
+                              TextSpan(
+                                text: '${c.userName ?? 'Resident'}: ',
+                                style: const TextStyle(
+                                  color: Color(0xFF6EE7B7),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              TextSpan(
+                                text: c.content,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
 
             // Bottom Area Controls
             Positioned(
@@ -700,9 +817,9 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Location Tag Watermark
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(20),
@@ -711,23 +828,40 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.location_on_rounded, size: 14, color: Color(0xFF6EE7B7)),
+                        const Icon(Icons.location_on_rounded,
+                            size: 14, color: Color(0xFF6EE7B7)),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
-                            widget.locationTag.isNotEmpty ? widget.locationTag : 'Nigeria Civic Network',
-                            style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
+                            widget.locationTag.isNotEmpty
+                                ? widget.locationTag
+                                : 'Nigeria Civic Network',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (liveState.isMicMuted) ...[
+                          const SizedBox(width: 8),
+                          const Icon(Icons.mic_off_rounded,
+                              size: 13, color: Colors.redAccent),
+                          const SizedBox(width: 3),
+                          const Text(
+                            'Muted',
+                            style: TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Main Action Button
-                  if (!_isBroadcasting)
+                  const SizedBox(height: 14),
+                  if (!isBroadcasting)
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
@@ -735,13 +869,19 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                           backgroundColor: const Color(0xFFDC2626),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           elevation: 6,
                         ),
                         icon: const Icon(Icons.sensors_rounded, size: 22),
                         label: const Text(
                           'START LIVE BROADCAST',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, letterSpacing: 0.8),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            letterSpacing: 0.8,
+                          ),
                         ),
                         onPressed: _startBroadcast,
                       ),
@@ -754,15 +894,21 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                           backgroundColor: const Color(0xFF059669),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           elevation: 6,
                         ),
                         icon: const Icon(Icons.stop_circle_rounded, size: 22),
                         label: const Text(
-                          'END LIVE VIDEO',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, letterSpacing: 0.8),
+                          'END LIVE & SAVE REPLAY',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            letterSpacing: 0.8,
+                          ),
                         ),
-                        onPressed: _stopBroadcast,
+                        onPressed: () => _stopBroadcast(discard: false),
                       ),
                     ),
                 ],
@@ -774,15 +920,116 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
     );
   }
 
-  // Facebook Live Style Summary & Instant Post Screen
-  Widget _buildFacebookLiveSummaryScreen() {
-    final categories = [
-      'Roads & Craters',
-      'Flooding & Drainage',
-      'Power & Lights',
-      'Waste & Sanitation',
-      'Public Health',
-    ];
+  Widget _studioCircleBtn({
+    required IconData icon,
+    required Color color,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(
+            color: Colors.black54,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: color, size: 19),
+        ),
+      ),
+    );
+  }
+
+  void _showEndOrDiscardDialog() {
+    showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('End Live Broadcast?'),
+        content: const Text(
+          'Your live stream is currently active. Save the replay to the feed or discard this broadcast?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Keep Live'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(c);
+              _stopBroadcast(discard: true);
+            },
+            child: const Text('Discard', style: TextStyle(color: Colors.red)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(c);
+              _stopBroadcast(discard: false);
+            },
+            child: const Text('End & Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFinalizingOverlay(LiveBroadcastState liveState) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.94,
+      decoration: const BoxDecoration(
+        color: Color(0xFF0F172A),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: CircularProgressIndicator(
+                  color: Color(0xFF10B981),
+                  strokeWidth: 3.5,
+                ),
+              ),
+              SizedBox(height: 20),
+              Text(
+                'Finalizing & Saving Live Replay...',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              SizedBox(height: 8),
+              Text(
+                'Closing live room, transcoding replay video, and persisting to Fix9ja servers.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReplaySummaryScreen(LiveBroadcastState liveState) {
+    final isFailed = liveState.phase == LiveBroadcastPhase.saveFailed;
+    final previewUrl = liveState.savedReport?.videoUrl ??
+        (liveState.finalVideoPath != null
+            ? 'file://${liveState.finalVideoPath}'
+            : null);
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.94,
@@ -793,42 +1040,86 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
       child: SafeArea(
         child: Column(
           children: [
-            // Top Bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 24),
+                  Icon(
+                    isFailed
+                        ? Icons.warning_amber_rounded
+                        : Icons.check_circle_rounded,
+                    color: isFailed ? Colors.amber : const Color(0xFF10B981),
+                    size: 24,
+                  ),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Live Broadcast Finished',
-                      style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                      isFailed
+                          ? 'Live Ended — Replay Upload Needs Retry'
+                          : 'Live Ended & Saved to Feed',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, color: Colors.white70),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () {
+                      _liveController.resetSession();
+                      Navigator.of(context).pop();
+                    },
                   ),
                 ],
               ),
             ),
             const Divider(color: Colors.white12, height: 1),
-
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                 children: [
-                  if (_recordedVideoPath != null) ...[
+                  if (isFailed) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                            color: Colors.amber.withValues(alpha: 0.4)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.cloud_off_rounded,
+                              color: Colors.amber, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              liveState.errorMessage ??
+                                  'Replay upload was interrupted. Your local video is safe — tap Retry Upload.',
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 12.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (previewUrl != null && previewUrl.isNotEmpty) ...[
                     Fix9jaVideoPlayer(
-                      videoUrl: 'file://$_recordedVideoPath',
-                      isLive: true,
-                      height: 195,
+                      videoUrl: previewUrl,
+                      isLive: false,
+                      height: 200,
                       autoPlay: true,
+                      reportId: liveState.activeReportId,
+                      title: _titleController.text,
                     ),
                     const SizedBox(height: 14),
                   ],
-                  // Broadcast Stats Pill Card
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -839,18 +1130,22 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildStatColumn('DURATION', _recordedDurationStr),
-                        _buildStatColumn('SIZE', _recordedSizeStr),
-                        _buildStatColumn('FORMAT', '1080p MP4'),
+                        _buildStatColumn('DURATION', liveState.durationStr),
+                        _buildStatColumn('SIZE', liveState.fileSizeStr),
+                        _buildStatColumn(
+                            'STATUS', isFailed ? 'RETRY' : 'SAVED'),
                       ],
                     ),
                   ),
                   const SizedBox(height: 18),
-
-                  // Title Field
                   const Text(
-                    'BROADCAST TITLE',
-                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.8),
+                    'REPLAY TITLE',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   TextField(
@@ -859,17 +1154,23 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.07),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                      hintText: 'Enter title for your live video...',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                      hintText: 'Enter title for your saved replay...',
                       hintStyle: const TextStyle(color: Colors.white38),
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Description Field
+                  const SizedBox(height: 14),
                   const Text(
-                    'NARATIVE / CITIZEN REPORT',
-                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.8),
+                    'DESCRIPTION',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   TextField(
@@ -879,86 +1180,17 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.07),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
                       hintText: 'Describe what you documented live...',
                       hintStyle: const TextStyle(color: Colors.white38),
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Category Selector
-                  const Text(
-                    'INFRASTRUCTURE CATEGORY',
-                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.8),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: categories.map((cat) {
-                      final isSelected = _selectedCategoryName == cat;
-                      return ChoiceChip(
-                        label: Text(cat),
-                        selected: isSelected,
-                        selectedColor: AppColors.primary,
-                        backgroundColor: Colors.white.withValues(alpha: 0.08),
-                        labelStyle: TextStyle(
-                          color: isSelected ? Colors.white : Colors.white70,
-                          fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                        onSelected: (val) {
-                          if (val) setState(() => _selectedCategoryName = cat);
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Urgency Selector
-                  const Text(
-                    'DEFECT SEVERITY',
-                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.8),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((sev) {
-                      final isSelected = _selectedSeverity == sev;
-                      return Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: InkWell(
-                            onTap: () => setState(() => _selectedSeverity = sev),
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isSelected ? const Color(0xFFDC2626) : Colors.white.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSelected ? const Color(0xFFDC2626) : Colors.white12,
-                                ),
-                              ),
-                              child: Text(
-                                sev,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: isSelected ? Colors.white : Colors.white60,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
                 ],
               ),
             ),
-
-            // Facebook Live Post Buttons
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               decoration: const BoxDecoration(
@@ -968,70 +1200,64 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 1. Post to Community Feed (Facebook Live primary action)
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF059669),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        elevation: 4,
+                  if (isFailed)
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.amber.shade700,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 20),
+                        label: const Text(
+                          'RETRY REPLAY UPLOAD',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        onPressed: () => _liveController.retryReplayUpload(),
                       ),
-                      icon: _isPosting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.send_rounded, size: 20),
-                      label: Text(
-                        _isPosting ? 'POSTING TO FEED...' : 'POST LIVE VIDEO TO FEED',
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, letterSpacing: 0.6),
+                    )
+                  else
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: _isSavingMetadata
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.check_rounded, size: 20),
+                        label: Text(
+                          _isSavingMetadata
+                              ? 'UPDATING REPLAY...'
+                              : 'DONE & VIEW REPLAY IN FEED',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        onPressed:
+                            _isSavingMetadata ? null : _finishAndSaveDetails,
                       ),
-                      onPressed: _isPosting ? null : _postLiveVideoToFeed,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // 2. Secondary action: Save Draft & Edit in Wizard
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white70,
-                            side: const BorderSide(color: Colors.white24),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(context); // Close studio, video already passed to wizard
-                          },
-                          child: const Text('Edit in Wizard', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.red.shade300,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () {
-                            if (_recordedVideoPath != null) {
-                              try {
-                                File(_recordedVideoPath!).deleteSync();
-                              } catch (_) {}
-                            }
-                            Navigator.pop(context);
-                          },
-                          child: const Text('Discard Video', style: TextStyle(fontSize: 12.5)),
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),
@@ -1047,12 +1273,21 @@ class _LiveBroadcastStudioModalState extends ConsumerState<LiveBroadcastStudioMo
       children: [
         Text(
           label,
-          style: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.5),
+          style: const TextStyle(
+            color: Colors.white38,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          ),
         ),
         const SizedBox(height: 4),
         Text(
           value,
-          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ],
     );

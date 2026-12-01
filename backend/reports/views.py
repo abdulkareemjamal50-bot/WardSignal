@@ -3,8 +3,11 @@ import uuid
 import json
 import os
 import re
+import io
 import base64
 import subprocess
+from PIL import Image
+from django.http import HttpResponse, StreamingHttpResponse
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -72,32 +75,151 @@ def resolve_media_url(url, request=None):
     return trimmed
 
 
-def persist_video_and_extract_poster(report_id, raw_video_url, existing_images):
+def _build_stream_endpoint_url(path, request=None):
+    if request is not None:
+        try:
+            scheme = request.META.get('HTTP_X_FORWARDED_PROTO') or request.scheme
+            return f"{scheme}://{request.get_host()}{path}"
+        except Exception:
+            pass
+    return path
+
+
+def _detect_video_mime(video_bytes):
+    if not video_bytes:
+        return 'video/mp4'
+    if video_bytes[:4] == b'\x1a\x45\xdf\xa3':
+        return 'video/webm'
+    return 'video/mp4'
+
+
+def _detect_audio_mime(audio_bytes, header_hint=''):
+    hint = (header_hint or '').lower()
+    if audio_bytes[:4] == b'RIFF':
+        return 'audio/wav'
+    if audio_bytes[:4] == b'OggS':
+        return 'audio/ogg'
+    if audio_bytes[:4] == b'\x1a\x45\xdf\xa3':
+        return 'audio/webm'
+    if len(audio_bytes) >= 8 and audio_bytes[4:8] == b'ftyp':
+        return 'audio/mp4'
+    if 'webm' in hint:
+        return 'audio/webm'
+    if 'wav' in hint:
+        return 'audio/wav'
+    if 'ogg' in hint:
+        return 'audio/ogg'
+    if 'mp4' in hint or 'm4a' in hint:
+        return 'audio/mp4'
+    return 'audio/mpeg'
+
+
+def _serve_bytes_with_range(request, raw_bytes, content_type):
+    total_len = len(raw_bytes)
+    range_header = request.META.get('HTTP_RANGE', '').strip()
+    if range_header.startswith('bytes='):
+        try:
+            range_spec = range_header.replace('bytes=', '').split(',')[0].strip()
+            start_s, end_s = range_spec.split('-', 1)
+            start = int(start_s) if start_s else 0
+            end = int(end_s) if end_s else total_len - 1
+            start = max(0, min(start, total_len - 1))
+            end = max(start, min(end, total_len - 1))
+            chunk = raw_bytes[start:end + 1]
+            resp = HttpResponse(chunk, status=206, content_type=content_type)
+            resp['Content-Range'] = f'bytes {start}-{end}/{total_len}'
+            resp['Content-Length'] = str(len(chunk))
+            resp['Accept-Ranges'] = 'bytes'
+            resp['Cache-Control'] = 'public, max-age=3600'
+            resp['Access-Control-Allow-Origin'] = '*'
+            return resp
+        except Exception:
+            pass
+
+    resp = HttpResponse(raw_bytes, status=200, content_type=content_type)
+    resp['Content-Length'] = str(total_len)
+    resp['Accept-Ranges'] = 'bytes'
+    resp['Cache-Control'] = 'public, max-age=3600'
+    resp['Access-Control-Allow-Origin'] = '*'
+    return resp
+
+
+def persist_video_and_extract_poster(report_id, raw_video_url, existing_images, video_segments=None):
     """
-    Saves base64 data:video/... payloads to backend/media/videos/ as universal H.264 MP4
-    and automatically extracts a JPEG poster frame if no cover image was supplied.
+    Saves base64 data:video/... payloads (or multi-lens camera flip segments)
+    to backend/media/videos/ as universal faststart H.264/AAC MP4, extracts a
+    JPEG poster frame if missing, and returns durable PostgreSQL-backed data URI
+    so replays survive Render container restarts.
     """
     images_out = list(existing_images) if isinstance(existing_images, list) else []
-    if not raw_video_url or not isinstance(raw_video_url, str):
+    segments_list = [
+        s.strip() for s in (video_segments or [])
+        if isinstance(s, str) and s.strip().startswith('data:video/')
+    ]
+
+    if not segments_list and (not raw_video_url or not isinstance(raw_video_url, str)):
         return None, images_out
 
-    trimmed = raw_video_url.strip()
+    trimmed = raw_video_url.strip() if isinstance(raw_video_url, str) else ''
     videos_dir = os.path.join(settings.MEDIA_ROOT, 'videos')
     os.makedirs(videos_dir, exist_ok=True)
+    final_filename = f"live_{report_id}.mp4"
+    final_filepath = os.path.join(videos_dir, final_filename)
 
-    if trimmed.startswith('data:video/'):
+    if len(segments_list) > 1:
+        # Concatenate multiple camera-flip segments cleanly with FFmpeg
+        seg_paths = []
+        try:
+            for idx, seg_uri in enumerate(segments_list):
+                header, b64_part = seg_uri.split(',', 1)
+                seg_bytes = base64.b64decode(b64_part)
+                seg_ext = 'webm' if 'webm' in header.lower() else 'mp4'
+                sp = os.path.join(videos_dir, f"seg_{report_id}_{idx}.{seg_ext}")
+                with open(sp, 'wb') as sf:
+                    sf.write(seg_bytes)
+                seg_paths.append(sp)
+
+            import imageio_ffmpeg
+            ff = imageio_ffmpeg.get_ffmpeg_exe()
+            concat_txt = os.path.join(videos_dir, f"concat_{report_id}.txt")
+            with open(concat_txt, 'w', encoding='utf-8') as cf:
+                for sp in seg_paths:
+                    safe_p = sp.replace('\\', '/')
+                    cf.write(f"file '{safe_p}'\n")
+            subprocess.run(
+                [
+                    ff, '-y', '-f', 'concat', '-safe', '0', '-i', concat_txt,
+                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '24',
+                    '-c:a', 'aac', '-movflags', '+faststart',
+                    final_filepath
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=45
+            )
+            try:
+                os.remove(concat_txt)
+            except OSError:
+                pass
+            for sp in seg_paths:
+                try:
+                    os.remove(sp)
+                except OSError:
+                    pass
+        except Exception as concat_err:
+            print(f"FFmpeg multi-segment concat fallback: {concat_err}")
+            if seg_paths and os.path.exists(seg_paths[-1]) and not os.path.exists(final_filepath):
+                os.replace(seg_paths[-1], final_filepath)
+    elif trimmed.startswith('data:video/'):
         try:
             header, b64_data = trimmed.split(',', 1)
             raw_bytes = base64.b64decode(b64_data)
-            is_webm = 'webm' in header.lower()
+            is_webm = 'webm' in header.lower() or raw_bytes[:4] == b'\x1a\x45\xdf\xa3'
             ext = 'webm' if is_webm else 'mp4'
             raw_filename = f"raw_{report_id}.{ext}"
             raw_filepath = os.path.join(videos_dir, raw_filename)
             with open(raw_filepath, 'wb') as f:
                 f.write(raw_bytes)
-
-            final_filename = f"live_{report_id}.mp4"
-            final_filepath = os.path.join(videos_dir, final_filename)
 
             try:
                 import imageio_ffmpeg
@@ -119,49 +241,65 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images):
                     except OSError:
                         pass
                 else:
-                    os.replace(raw_filepath, final_filepath)
-
-                if not images_out and os.path.exists(final_filepath):
-                    poster_filename = f"poster_{report_id}.jpg"
-                    poster_filepath = os.path.join(videos_dir, poster_filename)
-                    subprocess.run(
+                    # Remux with +faststart so MP4 moov atom is at start for instant streaming
+                    res = subprocess.run(
                         [
-                            ff, '-y', '-ss', '0.2', '-i', final_filepath,
-                            '-frames:v', '1', '-q:v', '3',
-                            poster_filepath
+                            ff, '-y', '-i', raw_filepath,
+                            '-c', 'copy', '-movflags', '+faststart',
+                            final_filepath
                         ],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
-                        timeout=15
+                        timeout=25
                     )
-                    if os.path.exists(poster_filepath) and os.path.getsize(poster_filepath) > 0:
-                        with open(poster_filepath, 'rb') as pf:
-                            b64_poster = base64.b64encode(pf.read()).decode('ascii')
-                        images_out.append(f"data:image/jpeg;base64,{b64_poster}")
+                    if res.returncode != 0 or not os.path.exists(final_filepath) or os.path.getsize(final_filepath) == 0:
+                        os.replace(raw_filepath, final_filepath)
+                    else:
+                        try:
+                            os.remove(raw_filepath)
+                        except OSError:
+                            pass
             except Exception as e:
                 print(f"FFmpeg video processing fallback: {e}")
                 if not os.path.exists(final_filepath) and os.path.exists(raw_filepath):
                     os.replace(raw_filepath, final_filepath)
-
-            if os.path.exists(final_filepath) and os.path.getsize(final_filepath) > 0:
-                try:
-                    with open(final_filepath, 'rb') as vf:
-                        video_bytes = vf.read()
-                    # Detect actual container format (MP4 ftyp vs WebM 0x1A45DFA3) so browsers always decode it
-                    is_actually_webm = video_bytes[:4] == b'\x1a\x45\xdf\xa3'
-                    mime_out = 'video/webm' if is_actually_webm else 'video/mp4'
-                    # Store video data URI directly in PostgreSQL so saved live videos
-                    # always play reliably across Web & Mobile even after Render container restarts
-                    if len(video_bytes) <= 45 * 1024 * 1024:
-                        b64_vid = base64.b64encode(video_bytes).decode('ascii')
-                        return f"data:{mime_out};base64,{b64_vid}", images_out
-                except Exception as enc_err:
-                    print(f"Video base64 persistence fallback: {enc_err}")
-                return f"/media/videos/{final_filename}", images_out
         except Exception as e:
             print(f"Error decoding uploaded video: {e}")
 
-    return trimmed, images_out
+    if os.path.exists(final_filepath) and os.path.getsize(final_filepath) > 0:
+        if not images_out:
+            try:
+                import imageio_ffmpeg
+                ff = imageio_ffmpeg.get_ffmpeg_exe()
+                poster_filepath = os.path.join(videos_dir, f"poster_{report_id}.jpg")
+                subprocess.run(
+                    [
+                        ff, '-y', '-ss', '0.2', '-i', final_filepath,
+                        '-frames:v', '1', '-q:v', '3',
+                        poster_filepath
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=15
+                )
+                if os.path.exists(poster_filepath) and os.path.getsize(poster_filepath) > 0:
+                    with open(poster_filepath, 'rb') as pf:
+                        b64_poster = base64.b64encode(pf.read()).decode('ascii')
+                    images_out.append(f"data:image/jpeg;base64,{b64_poster}")
+            except Exception:
+                pass
+        try:
+            with open(final_filepath, 'rb') as vf:
+                video_bytes = vf.read()
+            mime_out = _detect_video_mime(video_bytes)
+            if len(video_bytes) <= 45 * 1024 * 1024:
+                b64_vid = base64.b64encode(video_bytes).decode('ascii')
+                return f"data:{mime_out};base64,{b64_vid}", images_out
+        except Exception as enc_err:
+            print(f"Video base64 persistence fallback: {enc_err}")
+        return f"/media/videos/{final_filename}", images_out
+
+    return trimmed or None, images_out
 
 
 def get_optional_auth_user(request):
@@ -297,6 +435,20 @@ def serialize_report(report, is_detail=False, request=None):
 
     reporter_display_name = _resolve_real_user_name(report.reporter)
 
+    raw_vid = (report.video_url or '').strip() if isinstance(report.video_url, str) else ''
+    if raw_vid.startswith('data:video/'):
+        resolved_video_url = _build_stream_endpoint_url(f"/api/reports/{report.id}/video/", request)
+        video_mime = 'video/webm' if ('webm' in raw_vid[:32].lower() or raw_vid.startswith('data:video/mp4;base64,GkXf')) else 'video/mp4'
+    else:
+        resolved_video_url = resolve_media_url(report.video_url, request)
+        video_mime = 'video/webm' if (resolved_video_url or '').lower().endswith('.webm') else ('video/mp4' if resolved_video_url else None)
+
+    raw_aud = (report.audio_url or '').strip() if isinstance(report.audio_url, str) else ''
+    if raw_aud.startswith('data:audio/'):
+        resolved_audio_url = _build_stream_endpoint_url(f"/api/reports/{report.id}/audio/", request)
+    else:
+        resolved_audio_url = resolve_media_url(report.audio_url, request)
+
     data = {
         'id': str(report.id),
         'title': report.title,
@@ -311,8 +463,10 @@ def serialize_report(report, is_detail=False, request=None):
         'categoryId': str(report.category_id),
         'departmentId': str(report.department_id) if report.department_id else None,
         'assignedStaffId': str(report.assigned_staff_id) if report.assigned_staff_id else None,
-        'videoUrl': resolve_media_url(report.video_url, request),
-        'audioUrl': resolve_media_url(report.audio_url, request),
+        'videoUrl': resolved_video_url,
+        'videoMimeType': video_mime,
+        'hasReplay': bool(resolved_video_url and not report.is_live),
+        'audioUrl': resolved_audio_url,
         'isLive': 1 if report.is_live else 0,
         'categoryName': report.category.name if report.category else None,
         'departmentName': report.department.name if report.department else None,
@@ -735,7 +889,12 @@ class LiveAlertsView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        live_reports = Report.objects.filter(
+        live_reports = Report.objects.select_related(
+            'category', 'department', 'reporter', 'assigned_staff', 'assigned_staff__user', 'location'
+        ).prefetch_related(
+            'images', 'comments', 'comments__user', 'reactions',
+            'history', 'history__changed_by', 'public_responses', 'public_responses__author'
+        ).filter(
             is_live=True,
             status__in=['SUBMITTED', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS']
         ).order_by('-created_at')[:10]
@@ -747,39 +906,40 @@ class LiveJoinView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request, id):
+        report = safe_get_by_uuid(Report, id)
+        if not report:
+            return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
+
         viewer_name = request.data.get('viewerName')
         viewer_avatar = request.data.get('viewerAvatar')
         guest_id = request.data.get('guestId')
         auth_user = get_optional_auth_user(request)
 
         viewer_id = guest_id or f"guest-{uuid.uuid4().hex[:6]}"
-        resolved_name = viewer_name.strip() if viewer_name else 'Community Neighbor'
+        resolved_name = viewer_name.strip() if isinstance(viewer_name, str) and viewer_name.strip() else 'Community Neighbor'
         resolved_avatar = viewer_avatar
         resolved_role = 'RESIDENT'
 
         if auth_user:
             viewer_id = str(auth_user.id)
             resolved_role = auth_user.role or 'RESIDENT'
-            resolved_name = auth_user.name or auth_user.email.split('@')[0]
+            resolved_name = _resolve_real_user_name(auth_user)
             resolved_avatar = auth_user.avatar or resolved_avatar
 
-        if id not in LIVE_ROOM_VIEWERS:
-            LIVE_ROOM_VIEWERS[id] = {}
+        rep_id = str(report.id)
+        if rep_id not in LIVE_ROOM_VIEWERS:
+            LIVE_ROOM_VIEWERS[rep_id] = {}
 
-        is_new = viewer_id not in LIVE_ROOM_VIEWERS[id]
-        LIVE_ROOM_VIEWERS[id][viewer_id] = {
-            'id': viewer_id,
-            'name': resolved_name,
-            'avatar': resolved_avatar,
-            'role': resolved_role,
-            'joinedAt': time.time(),
-            'lastSeen': time.time(),
-        }
-
-        # Add join notification comment
-        report = Report.objects.filter(id=id).first()
-        if not report:
-            return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
+        # Only register active viewers while the broadcast is live, and do not count the broadcaster as a viewer
+        if report.is_live and str(viewer_id) != str(report.reporter_id):
+            LIVE_ROOM_VIEWERS[rep_id][viewer_id] = {
+                'id': viewer_id,
+                'name': resolved_name,
+                'avatar': resolved_avatar,
+                'role': resolved_role,
+                'joinedAt': LIVE_ROOM_VIEWERS[rep_id].get(viewer_id, {}).get('joinedAt', time.time()),
+                'lastSeen': time.time(),
+            }
 
         state = self.build_room_state(report, request=request)
         return Response(state)
@@ -787,16 +947,22 @@ class LiveJoinView(APIView):
     def build_room_state(self, report, request=None):
         rep_id = str(report.id)
         room = LIVE_ROOM_VIEWERS.get(rep_id, {})
-        # Purge inactive/ghost viewers older than 18 seconds
         now = time.time()
+        broadcaster_id = str(report.reporter_id)
+        # Purge inactive/ghost viewers older than 18 seconds & exclude broadcaster
         active_room = {
             vid: v for vid, v in room.items()
-            if (now - v.get('lastSeen', v.get('joinedAt', 0))) < 18
-        }
+            if (now - v.get('lastSeen', v.get('joinedAt', 0))) < 18 and str(vid) != broadcaster_id
+        } if report.is_live else {}
         LIVE_ROOM_VIEWERS[rep_id] = active_room
         viewers_list = list(active_room.values())
+
         frame_info = LIVE_ROOM_FRAMES.get(rep_id)
-        frame_data = frame_info['frame'] if frame_info and (now - frame_info['time']) < 60 else None
+        frame_age = (now - frame_info['time']) if frame_info else 9999
+        has_fresh_frame = bool(report.is_live and frame_info and frame_age < 30)
+        stream_healthy = bool(report.is_live and frame_info and frame_age < 8)
+        frame_data = frame_info['frame'] if has_fresh_frame else None
+        live_seq = frame_info.get('seq', 0) if frame_info else 0
 
         rep_data = serialize_report(report, is_detail=True, request=request)
         return {
@@ -807,39 +973,50 @@ class LiveJoinView(APIView):
             'comments': rep_data.get('comments', []),
             'reactions': rep_data.get('reactions', {}),
             'reactionsCount': rep_data.get('reactionsCount', 0),
-            'liveFrame': frame_data
+            'liveSeq': live_seq,
+            'streamHealthy': stream_healthy,
+            'liveFrameUrl': _build_stream_endpoint_url(f"/api/reports/{rep_id}/live-frame/", request) if has_fresh_frame else None,
+            'liveStreamUrl': _build_stream_endpoint_url(f"/api/reports/{rep_id}/live-stream/", request) if report.is_live else None,
+            'liveFrame': frame_data,
         }
 
 class LiveStateView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, id):
-        report = Report.objects.filter(id=id).first()
+        report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
 
         rep_id = str(report.id)
         room = LIVE_ROOM_VIEWERS.get(rep_id, {})
         now = time.time()
+        broadcaster_id = str(report.reporter_id)
 
-        # Update heartbeat for current viewer if specified
+        # Update heartbeat for active viewer (excluding broadcaster)
         auth_user = get_optional_auth_user(request)
         current_viewer_id = request.query_params.get('viewerId') or request.query_params.get('guestId')
         if auth_user:
             current_viewer_id = str(auth_user.id)
-        if current_viewer_id and current_viewer_id in room:
+        if report.is_live and current_viewer_id and str(current_viewer_id) != broadcaster_id and current_viewer_id in room:
             room[current_viewer_id]['lastSeen'] = now
 
         # Purge stale ghost viewers
         active_room = {
             vid: v for vid, v in room.items()
-            if (now - v.get('lastSeen', v.get('joinedAt', 0))) < 18
-        }
+            if (now - v.get('lastSeen', v.get('joinedAt', 0))) < 18 and str(vid) != broadcaster_id
+        } if report.is_live else {}
         LIVE_ROOM_VIEWERS[rep_id] = active_room
         viewers_list = list(active_room.values())
 
         frame_info = LIVE_ROOM_FRAMES.get(rep_id)
-        frame_data = frame_info['frame'] if frame_info and (now - frame_info['time']) < 60 else None
+        frame_age = (now - frame_info['time']) if frame_info else 9999
+        has_fresh_frame = bool(report.is_live and frame_info and frame_age < 30)
+        stream_healthy = bool(report.is_live and frame_info and frame_age < 8)
+        live_seq = frame_info.get('seq', 0) if frame_info else 0
+        # Allow lightweight mode (`omitFrame=1`) so mobile/web clients using binary/MJPEG stream skip base64 overhead
+        omit_frame = request.query_params.get('omitFrame') in ('1', 'true')
+        frame_data = None if omit_frame else (frame_info['frame'] if has_fresh_frame else None)
 
         rep_data = serialize_report(report, is_detail=True, request=request)
         return Response({
@@ -850,7 +1027,11 @@ class LiveStateView(APIView):
             'comments': rep_data.get('comments', []),
             'reactions': rep_data.get('reactions', {}),
             'reactionsCount': rep_data.get('reactionsCount', 0),
-            'liveFrame': frame_data
+            'liveSeq': live_seq,
+            'streamHealthy': stream_healthy,
+            'liveFrameUrl': _build_stream_endpoint_url(f"/api/reports/{rep_id}/live-frame/", request) if has_fresh_frame else None,
+            'liveStreamUrl': _build_stream_endpoint_url(f"/api/reports/{rep_id}/live-stream/", request) if report.is_live else None,
+            'liveFrame': frame_data,
         })
 
 class LiveLeaveView(APIView):
@@ -869,14 +1050,186 @@ class LiveLeaveView(APIView):
 class LiveFrameView(APIView):
     permission_classes = [AllowAny]
 
+    def get(self, request, id):
+        rep_id = str(id)
+        frame_info = LIVE_ROOM_FRAMES.get(rep_id)
+        if not frame_info or (time.time() - frame_info.get('time', 0)) > 30:
+            return HttpResponse(status=204)
+        jpeg_bytes = frame_info.get('jpeg_bytes')
+        if not jpeg_bytes:
+            return HttpResponse(status=204)
+        resp = HttpResponse(jpeg_bytes, content_type='image/jpeg')
+        resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        resp['X-Live-Seq'] = str(frame_info.get('seq', 0))
+        resp['Access-Control-Allow-Origin'] = '*'
+        return resp
+
     def post(self, request, id):
         frame_data_url = request.data.get('frameDataUrl')
         if frame_data_url and isinstance(frame_data_url, str) and frame_data_url.startswith('data:image/'):
-            LIVE_ROOM_FRAMES[str(id)] = {
-                'frame': frame_data_url,
-                'time': time.time()
+            rep_id = str(id)
+            prev_seq = LIVE_ROOM_FRAMES.get(rep_id, {}).get('seq', 0)
+            jpeg_bytes = None
+            compact_data_url = frame_data_url
+            try:
+                _, b64_part = frame_data_url.split(',', 1)
+                raw_bytes = base64.b64decode(b64_part)
+                im = Image.open(io.BytesIO(raw_bytes)).convert('RGB')
+                if im.width > 640:
+                    ratio = 640.0 / float(im.width)
+                    im = im.resize((640, max(1, int(im.height * ratio))), Image.Resampling.BILINEAR)
+                buf = io.BytesIO()
+                im.save(buf, format='JPEG', quality=68, optimize=True)
+                jpeg_bytes = buf.getvalue()
+                compact_data_url = 'data:image/jpeg;base64,' + base64.b64encode(jpeg_bytes).decode('ascii')
+            except Exception:
+                try:
+                    _, b64_part = frame_data_url.split(',', 1)
+                    jpeg_bytes = base64.b64decode(b64_part)
+                except Exception:
+                    jpeg_bytes = None
+
+            LIVE_ROOM_FRAMES[rep_id] = {
+                'frame': compact_data_url,
+                'jpeg_bytes': jpeg_bytes,
+                'seq': prev_seq + 1,
+                'time': time.time(),
             }
-        return Response({'ok': True})
+            return Response({'ok': True, 'seq': prev_seq + 1})
+        return Response({'ok': False}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class LiveStreamView(APIView):
+    """
+    Real HTTP multipart/x-mixed-replace MJPEG live stream for web viewers.
+    Delivers continuous live frames smoothly without JSON polling overhead.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, id):
+        rep_id = str(id)
+
+        def frame_generator():
+            last_seq = -1
+            started_at = time.time()
+            # Cap single HTTP stream lifetime at 40s so Render gunicorn workers stay healthy
+            # (browser img element automatically reconnects smoothly if still live)
+            while (time.time() - started_at) < 40:
+                info = LIVE_ROOM_FRAMES.get(rep_id)
+                if info and info.get('jpeg_bytes') and info.get('seq', 0) != last_seq:
+                    last_seq = info.get('seq', 0)
+                    chunk = info['jpeg_bytes']
+                    yield (
+                        b'--frame\r\n'
+                        b'Content-Type: image/jpeg\r\n'
+                        b'Content-Length: ' + str(len(chunk)).encode('ascii') + b'\r\n\r\n'
+                        + chunk + b'\r\n'
+                    )
+                else:
+                    # Stop early if broadcast ended and room was cleaned up
+                    if info is None and (time.time() - started_at) > 3:
+                        break
+                    time.sleep(0.18)
+
+        resp = StreamingHttpResponse(
+            frame_generator(),
+            content_type='multipart/x-mixed-replace; boundary=frame'
+        )
+        resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        resp['X-Accel-Buffering'] = 'no'
+        resp['Access-Control-Allow-Origin'] = '*'
+        return resp
+
+
+class ReportVideoStreamView(APIView):
+    """
+    Durable HTTP Range-capable video streaming endpoint for saved live replays
+    and uploaded videos. Serves from disk cache and automatically rehydrates
+    from Supabase PostgreSQL if the Render container restarted.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, id):
+        report = safe_get_by_uuid(Report, id)
+        if not report or not report.video_url:
+            return HttpResponse(status=404)
+
+        raw = report.video_url.strip()
+        videos_dir = os.path.join(settings.MEDIA_ROOT, 'videos')
+        os.makedirs(videos_dir, exist_ok=True)
+        cache_path = os.path.join(videos_dir, f"live_{report.id}.mp4")
+
+        video_bytes = None
+        if os.path.exists(cache_path) and os.path.getsize(cache_path) > 0:
+            try:
+                with open(cache_path, 'rb') as f:
+                    video_bytes = f.read()
+            except OSError:
+                video_bytes = None
+
+        if video_bytes is None and raw.startswith('data:video/') and ',' in raw:
+            try:
+                _, b64_part = raw.split(',', 1)
+                video_bytes = base64.b64decode(b64_part)
+                try:
+                    with open(cache_path, 'wb') as f:
+                        f.write(video_bytes)
+                except OSError:
+                    pass
+            except Exception:
+                return HttpResponse(status=404)
+
+        if video_bytes is None and raw.startswith('/media/'):
+            rel = raw[len('/media/'):].lstrip('/')
+            disk_path = os.path.join(settings.MEDIA_ROOT, rel)
+            if os.path.exists(disk_path):
+                with open(disk_path, 'rb') as f:
+                    video_bytes = f.read()
+
+        if not video_bytes:
+            return HttpResponse(status=404)
+
+        mime = _detect_video_mime(video_bytes)
+        return _serve_bytes_with_range(request, video_bytes, mime)
+
+
+class ReportAudioStreamView(APIView):
+    """
+    Durable HTTP Range-capable audio streaming endpoint for civic voice reports.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, id):
+        report = safe_get_by_uuid(Report, id)
+        if not report or not report.audio_url:
+            return HttpResponse(status=404)
+
+        raw = report.audio_url.strip()
+        audio_bytes = None
+        header_hint = ''
+
+        if raw.startswith('data:audio/') and ',' in raw:
+            try:
+                header_hint, b64_part = raw.split(',', 1)
+                audio_bytes = base64.b64decode(b64_part)
+            except Exception:
+                return HttpResponse(status=404)
+        elif raw.startswith('/media/'):
+            rel = raw[len('/media/'):].lstrip('/')
+            disk_path = os.path.join(settings.MEDIA_ROOT, rel)
+            if os.path.exists(disk_path):
+                with open(disk_path, 'rb') as f:
+                    audio_bytes = f.read()
+
+        if not audio_bytes:
+            return HttpResponse(status=404)
+
+        mime = _detect_audio_mime(audio_bytes, header_hint)
+        return _serve_bytes_with_range(request, audio_bytes, mime)
+
 
 class LiveMediaPatchView(APIView):
     permission_classes = [IsAuthenticatedCustom]
@@ -886,23 +1239,44 @@ class LiveMediaPatchView(APIView):
         if not report:
             return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
 
+        # Enforce broadcaster ownership or staff/admin/moderator clearance
+        user = request.user
+        is_owner = bool(report.reporter_id and str(report.reporter_id) == str(user.id))
+        is_moderator = user.role in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
+        if not (is_owner or is_moderator):
+            return Response(
+                {'error': 'Only the broadcaster or authorized staff/moderators can manage this live session.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         video_url = request.data.get('videoUrl')
+        video_segments = request.data.get('videoSegments')
         images = request.data.get('images')
         title = request.data.get('title')
         description = request.data.get('description')
         is_live_param = request.data.get('isLive')
-        was_live = bool(report.is_live)
 
-        saved_video_url, final_images = persist_video_and_extract_poster(str(report.id), video_url, images)
+        saved_video_url, final_images = persist_video_and_extract_poster(
+            str(report.id),
+            video_url,
+            images,
+            video_segments=video_segments if isinstance(video_segments, list) else None,
+        )
         if saved_video_url is not None:
             report.video_url = saved_video_url
         if title and isinstance(title, str) and title.strip():
             report.title = title.strip()
         if description and isinstance(description, str) and description.strip():
             report.description = description.strip()
+
+        transitioned_live_to_ended = False
         if is_live_param is not None:
-            report.is_live = bool(is_live_param)
-            if not report.is_live:
+            next_is_live = bool(is_live_param)
+            if not next_is_live:
+                # Atomic DB transition guarantees exactly ONE request wins live->ended transition
+                updated_rows = Report.objects.filter(id=report.id, is_live=True).update(is_live=False)
+                transitioned_live_to_ended = updated_rows > 0
+                report.is_live = False
                 LIVE_ROOM_FRAMES.pop(str(report.id), None)
                 LIVE_ROOM_VIEWERS.pop(str(report.id), None)
                 try:
@@ -914,33 +1288,42 @@ class LiveMediaPatchView(APIView):
                     ).update(is_read=True)
                 except Exception:
                     pass
+            else:
+                report.is_live = True
+
         report.save()
 
-        # Send a single one-time notification when a live broadcast ends and is saved as a replay
-        if was_live and not report.is_live:
+        # Send EXACTLY ONE live-ended notification to residents and staff when live transitions to ended
+        if transitioned_live_to_ended:
             try:
                 broadcaster_name = _resolve_real_user_name(report.reporter)
                 loc = getattr(report, 'location', None)
                 area_label = (loc.public_area if loc and loc.public_area else None) or 'Nigeria Community'
                 staff_recipients = User.objects.filter(
                     role__in=['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
-                ).exclude(id=request.user.id)
-                resident_recipients = User.objects.filter(role='RESIDENT').exclude(id=request.user.id)
+                ).exclude(id=report.reporter_id)
+                resident_recipients = User.objects.filter(role='RESIDENT').exclude(id=report.reporter_id)
                 notify_users(
                     staff_recipients,
                     'NEW_REPORT',
                     f"Live Ended & Saved: {broadcaster_name} ({area_label})",
-                    f"{broadcaster_name}'s live broadcast '{report.title}' has ended and is now saved for replay.",
+                    f"{broadcaster_name} ended their live broadcast '{report.title}'. Watch the saved replay.",
                     report=report,
                     actor=request.user
                 )
                 notify_users(
                     resident_recipients,
                     'NEW_REPORT',
-                    f"Live Replay Saved: {broadcaster_name}",
-                    f"{broadcaster_name}'s live broadcast '{report.title}' has ended. Watch the saved replay on the feed.",
+                    f"Live Ended: {broadcaster_name}",
+                    f"{broadcaster_name} ended their live broadcast '{report.title}'. Watch the replay on the feed.",
                     report=report,
                     actor=request.user
+                )
+                log_audit_event(
+                    user.id,
+                    'LIVE_BROADCAST_ENDED',
+                    str(report.id),
+                    {'endedBy': str(user.id), 'role': user.role, 'hasReplay': bool(report.video_url)},
                 )
             except Exception:
                 pass

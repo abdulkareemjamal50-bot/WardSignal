@@ -183,8 +183,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         final bytes = base64Decode(b64);
         await _feedVoicePlayer.play(BytesSource(bytes));
       } else {
-        final effectiveUrl = trimmed.startsWith('/media/')
-            ? 'https://fix9ja-mobile.onrender.com$trimmed'
+        final effectiveUrl = trimmed.startsWith('/')
+            ? '${AppConfig.apiBaseUrl}$trimmed'
             : trimmed;
         await _feedVoicePlayer.play(UrlSource(effectiveUrl));
       }
@@ -2409,7 +2409,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     report.audioUrl!.trim().isNotEmpty &&
                     !report.audioUrl!.contains('dummy-data-null') &&
                     (report.audioUrl!.startsWith('http') ||
-                        report.audioUrl!.startsWith('/media/') ||
+                        report.audioUrl!.startsWith('/') ||
                         report.audioUrl!.startsWith('data:'))) ...[
                   _buildFeedVoicePlayer(report, isDark),
                 ],

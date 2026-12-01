@@ -408,10 +408,12 @@ export const api = {
         return { ok: false };
       }
     },
-    getLiveState: async (id: string, viewerId?: string) => {
-      const url = viewerId
-        ? `/api/reports/${id}/live-state/?viewerId=${encodeURIComponent(viewerId)}`
-        : `/api/reports/${id}/live-state/`;
+    getLiveState: async (id: string, viewerId?: string, omitFrame = false) => {
+      const params = new URLSearchParams();
+      if (viewerId) params.set('viewerId', viewerId);
+      if (omitFrame) params.set('omitFrame', '1');
+      const qs = params.toString();
+      const url = qs ? `/api/reports/${id}/live-state/?${qs}` : `/api/reports/${id}/live-state/`;
       const res = await apiClient.get(url);
       return res.data;
     },

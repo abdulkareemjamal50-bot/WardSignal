@@ -647,8 +647,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       {report.videoUrl ? (
         <div className="relative bg-slate-950 w-full group">
           <video
-            src={report.videoUrl.startsWith('/media/') ? `${API_BASE_URL}${report.videoUrl}` : report.videoUrl}
-            poster={imageUrls[0]?.startsWith('/media/') ? `${API_BASE_URL}${imageUrls[0]}` : imageUrls[0]}
+            src={report.videoUrl.startsWith('/') ? `${API_BASE_URL}${report.videoUrl}` : report.videoUrl}
+            poster={imageUrls[0]?.startsWith('/') ? `${API_BASE_URL}${imageUrls[0]}` : imageUrls[0]}
             controls
             playsInline
             preload="metadata"
@@ -793,7 +793,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       {report.audioUrl && (
         (() => {
           const resolvedAudioUrl =
-            typeof report.audioUrl === 'string' && report.audioUrl.startsWith('/media/')
+            typeof report.audioUrl === 'string' && report.audioUrl.startsWith('/')
               ? `${API_BASE_URL}${report.audioUrl}`
               : report.audioUrl;
           return (

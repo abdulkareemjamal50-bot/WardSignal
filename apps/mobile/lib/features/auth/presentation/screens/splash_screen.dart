@@ -60,7 +60,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     );
 
     _animController.forward();
-    _initializeApp();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _initializeApp();
+      }
+    });
   }
 
   @override

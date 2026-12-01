@@ -65,8 +65,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         final bytes = base64Decode(b64);
         await _voicePlayer.play(BytesSource(bytes));
       } else {
-        final effectiveUrl = trimmed.startsWith('/media/')
-            ? 'https://fix9ja-mobile.onrender.com$trimmed'
+        final effectiveUrl = trimmed.startsWith('/')
+            ? '${AppConfig.apiBaseUrl}$trimmed'
             : trimmed;
         await _voicePlayer.play(UrlSource(effectiveUrl));
       }
@@ -617,7 +617,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                           report.audioUrl!.trim().isNotEmpty &&
                           !report.audioUrl!.contains('dummy-data-null') &&
                           (report.audioUrl!.startsWith('http') ||
-                              report.audioUrl!.startsWith('/media/') ||
+                              report.audioUrl!.startsWith('/') ||
                               report.audioUrl!.startsWith('data:'))) ...[
                         Fix9jaCard(
                           padding: const EdgeInsets.symmetric(
