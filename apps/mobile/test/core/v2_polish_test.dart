@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fix9ja/core/routing/app_router.dart';
 import 'package:fix9ja/core/services/audio_service.dart';
 import 'package:fix9ja/core/theme/theme_provider.dart';
+import 'package:fix9ja/core/widgets/google_brand_icon.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +41,18 @@ void main() {
       expect(audio.notificationSoundsEnabled, isTrue);
       expect(audio.inAppSoundsEnabled, isFalse);
       expect(audio.anthemOnStartup, isFalse);
+    });
+
+    testWidgets('GoogleBrandIcon renders cleanly without exceptions', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(child: GoogleBrandIcon(size: 20)),
+          ),
+        ),
+      );
+      expect(find.byType(GoogleBrandIcon), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -7,6 +7,7 @@ import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/fix9ja_text_field.dart';
+import '../../../../core/widgets/google_brand_icon.dart';
 import '../controllers/auth_controller.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
@@ -231,8 +232,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.g_mobiledata_rounded, size: 28, color: Color(0xFFDB4437)),
-                      SizedBox(width: 6),
+                      GoogleBrandIcon(size: 20),
+                      SizedBox(width: 10),
                       Flexible(
                         child: Text(
                           'Continue with Google',
