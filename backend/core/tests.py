@@ -1,8 +1,14 @@
 from unittest.mock import patch
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from core.models import DeviceToken, User
+from core.email_service import _deliver_batch as deliver_email_batch
+from core.fcm_service import (
+    _deliver_fcm_batch as deliver_fcm_batch,
+    _load_service_account,
+)
+from core.models import DeviceToken, Notification, User
+from core.views import notify_users
 from reports.models import Category, Report
 
 
@@ -153,3 +159,119 @@ class FirebaseAuthenticationIntegrationTests(TestCase):
         )
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["user"]["id"], str(self.existing_resident.id))
+
+
+class ExternalNotificationGracefulFallbackTests(TestCase):
+    def setUp(self):
+        self.resident = User.objects.create_user(
+            email="notify.citizen@gmail.com",
+            password="Password123!",
+            name="Chidi Citizen",
+            role="RESIDENT",
+        )
+        self.actor = User.objects.create_user(
+            email="notify.staff@fix9ja.org",
+            password="Password123!",
+            name="Staff Officer",
+            role="STAFF",
+        )
+        DeviceToken.objects.create(
+            user=self.resident,
+            token="sample-fcm-token-graceful-fallback",
+            platform="android",
+        )
+
+    @override_settings(EMAIL_HOST_USER="", EMAIL_HOST_PASSWORD="")
+    def test_email_delivery_skips_cleanly_when_credentials_unset(self):
+        deliver_email_batch([
+            {
+                "email": self.resident.email,
+                "name": self.resident.name,
+                "title": "Status Update",
+                "message": "Your report is now in progress.",
+                "badge": "TICKET STATUS UPDATE",
+                "report_url": "https://fix9ja-web.onrender.com/notifications",
+            }
+        ])
+
+    @override_settings(
+        EMAIL_HOST_USER="alerts@example.com",
+        EMAIL_HOST_PASSWORD="placeholder-app-password",
+    )
+    @patch("core.email_service.get_connection", side_effect=OSError("SMTP unreachable"))
+    def test_email_delivery_catches_smtp_outage_without_raising(self, mock_conn):
+        deliver_email_batch([
+            {
+                "email": self.resident.email,
+                "name": self.resident.name,
+                "title": "Status Update",
+                "message": "Your report is now in progress.",
+                "badge": "TICKET STATUS UPDATE",
+                "report_url": "https://fix9ja-web.onrender.com/notifications",
+            }
+        ])
+        mock_conn.assert_called_once()
+
+    @override_settings(FIREBASE_SERVICE_ACCOUNT_JSON="")
+    def test_fcm_delivery_skips_cleanly_when_service_account_unset(self):
+        self.assertIsNone(_load_service_account())
+        deliver_fcm_batch([
+            {
+                "token": "sample-fcm-token-graceful-fallback",
+                "notificationId": "1",
+                "reportId": "",
+                "type": "STATUS_UPDATE",
+                "title": "Status Update",
+                "message": "Work started",
+            }
+        ])
+
+    @override_settings(FIREBASE_SERVICE_ACCOUNT_JSON="{not-valid-json")
+    def test_fcm_delivery_handles_malformed_service_account_json(self):
+        self.assertIsNone(_load_service_account())
+        deliver_fcm_batch([
+            {
+                "token": "sample-fcm-token-graceful-fallback",
+                "notificationId": "1",
+                "reportId": "",
+                "type": "STATUS_UPDATE",
+                "title": "Status Update",
+                "message": "Work started",
+            }
+        ])
+
+    @override_settings(
+        FIREBASE_SERVICE_ACCOUNT_JSON='{"project_id":"fix9ja-f451b","client_email":"sa@fix9ja-f451b.iam.gserviceaccount.com","private_key":"dummy"}'
+    )
+    @patch("core.fcm_service._get_fcm_access_token", return_value="mock-access-token")
+    @patch("core.fcm_service.requests.post", side_effect=OSError("FCM network unavailable"))
+    def test_fcm_delivery_catches_network_failure_without_raising(self, mock_post, _mock_tok):
+        deliver_fcm_batch([
+            {
+                "token": "sample-fcm-token-graceful-fallback",
+                "notificationId": "1",
+                "reportId": "",
+                "type": "STATUS_UPDATE",
+                "title": "Status Update",
+                "message": "Work started",
+            }
+        ])
+        mock_post.assert_called_once()
+
+    @patch("core.email_service.send_notification_emails_async", side_effect=RuntimeError("SMTP fail"))
+    @patch("core.fcm_service.send_fcm_notifications_async", side_effect=RuntimeError("FCM fail"))
+    def test_notify_users_persists_db_notification_even_if_external_delivery_raises(self, _mock_fcm, _mock_email):
+        notify_users(
+            recipients=[self.resident],
+            actor=self.actor,
+            report=None,
+            notification_type="STATUS_UPDATE",
+            title="Graceful Persistence Check",
+            message="In-app notification must still persist when external providers fail.",
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.resident,
+                title="Graceful Persistence Check",
+            ).exists()
+        )
