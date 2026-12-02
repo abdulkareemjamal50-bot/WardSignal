@@ -256,4 +256,8 @@ EMAIL_BACKEND = os.environ.get(
 )
 FRONTEND_WEB_URL = os.environ.get('FRONTEND_WEB_URL', 'https://fix9ja-web.onrender.com').rstrip('/')
 
+# Firebase Authentication & Cloud Messaging (FCM v1)
+FIREBASE_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', 'fix9ja-f451b').strip()
+FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '').strip()
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

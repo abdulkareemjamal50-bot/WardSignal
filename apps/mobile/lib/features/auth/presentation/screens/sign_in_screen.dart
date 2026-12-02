@@ -95,6 +95,33 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  Future<void> _handleGoogleSignIn() async {
+    final success = await ref.read(authNotifierProvider.notifier).loginWithGoogle();
+    if (!mounted) return;
+    if (success) {
+      ref.read(audioServiceProvider).playNotificationSound();
+      final user = ref.read(authNotifierProvider).user;
+      showPhoneTopNotificationBanner(
+        context,
+        title: 'Welcome, ${user?.name ?? "Citizen"}!',
+        message: 'Signed in securely with Google to Fix9ja.',
+      );
+      context.go(RoutePaths.feed);
+    } else {
+      final err = ref.read(authNotifierProvider).errorMessage;
+      if (err != null && err.trim().isNotEmpty) {
+        ref.read(audioServiceProvider).playErrorSound();
+        await showFix9jaFeedbackPopup(
+          context,
+          title: 'Google Sign-In Failed',
+          message: err,
+          isError: true,
+          buttonLabel: 'Try Again',
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
@@ -164,6 +191,58 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 label: 'Sign In',
                 isLoading: authState.isLoading,
                 onPressed: _handleSignIn,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(child: Divider(color: AppColors.borderLight)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      'OR',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMutedLight,
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Divider(color: AppColors.borderLight)),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton(
+                  onPressed: authState.isLoading ? null : _handleGoogleSignIn,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0F172A),
+                    side: BorderSide(color: AppColors.borderLight, width: 1.2),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.g_mobiledata_rounded, size: 28, color: Color(0xFFDB4437)),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Continue with Google',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               Center(

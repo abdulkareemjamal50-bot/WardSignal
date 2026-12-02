@@ -2,6 +2,7 @@ import '../../data/models/user_model.dart';
 
 abstract class IAuthRepository {
   Future<UserModel> login(String email, String password);
+  Future<UserModel?> loginWithGoogle();
   Future<UserModel> register({
     required String email,
     required String password,

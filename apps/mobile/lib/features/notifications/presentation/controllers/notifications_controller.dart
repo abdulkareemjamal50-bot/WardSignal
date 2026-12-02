@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/phone_notification_service.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/datasources/notifications_remote_datasource.dart';
@@ -72,6 +73,27 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
       state = const NotificationsState();
       return;
     }
+
+    // Bind FCM foreground/deep-link listeners and register device token cleanly
+    Fix9jaFirebaseService.syncFcmAndBindListeners(
+      onRegisterToken: (token) => _repository.registerDeviceToken(token),
+      onForegroundMessage: ({
+        required String notificationId,
+        required String title,
+        required String body,
+        String? reportId,
+      }) async {
+        final phoneCtrl = _ref.read(phoneNotificationProvider.notifier);
+        await phoneCtrl.showPhoneNotification(
+          notificationId: notificationId,
+          title: title,
+          body: body,
+          reportId: reportId,
+        );
+        // Refresh notification inbox silently so unread badge stays synchronized
+        loadNotifications(silent: true);
+      },
+    ).ignore();
 
     if (!silent) {
       state = state.copyWith(isLoading: true, clearError: true);

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'core/constants/app_colors.dart';
 import 'core/routing/app_router.dart';
+import 'core/services/firebase_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/storage/cache_storage_service.dart';
@@ -23,6 +24,9 @@ void main() async {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
+
+  // Initialize Firebase Core (Android google-services.json) safely
+  await Fix9jaFirebaseService.ensureInitialized();
 
   // Initialize structured local cache (Hive)
   await Hive.initFlutter();

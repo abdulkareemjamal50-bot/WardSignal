@@ -144,6 +144,95 @@ class LoginView(APIView):
             'user': serializer.data
         })
 
+
+class FirebaseAuthView(APIView):
+    """
+    Verifies a Firebase Authentication ID token (Google Sign-In on Android or Web),
+    associates it with an existing Fix9ja PostgreSQL user by verified email without
+    creating duplicates or altering existing staff/admin roles, or creates a new
+    RESIDENT account, and returns a standard Fix9ja JWT.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        from .firebase_auth import FirebaseTokenError, verify_firebase_id_token
+
+        id_token = request.data.get('idToken') or request.data.get('id_token')
+        if not id_token or not isinstance(id_token, str):
+            return Response(
+                {'error': 'Firebase ID token is required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            claims = verify_firebase_id_token(id_token)
+        except FirebaseTokenError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
+
+        email = claims['email'].lower().strip()
+        google_name = claims.get('name') or ''
+        google_picture = claims.get('picture') or ''
+        firebase_uid = claims['uid']
+
+        # Associate with existing Fix9ja user account by verified email (no duplicates!)
+        user = User.objects.filter(email__iexact=email).first()
+        created = False
+
+        if user is not None:
+            if not user.is_active:
+                return Response(
+                    {'error': 'This Fix9ja account has been deactivated.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            updated_fields = []
+            generic_names = {
+                '', 'resident', 'community resident', 'community guest', 'citizen',
+                email.split('@')[0].lower(),
+            }
+            if google_name and (user.name or '').strip().lower() in generic_names:
+                user.name = google_name
+                updated_fields.append('name')
+            # Only fill avatar if user does not already have a saved Fix9ja avatar
+            if google_picture and not (user.avatar and str(user.avatar).strip()):
+                user.avatar = google_picture
+                updated_fields.append('avatar')
+            if updated_fields:
+                user.save(update_fields=updated_fields)
+        else:
+            # New Google user ALWAYS starts as RESIDENT — never allow client role escalation
+            resolved_name = google_name or email.split('@')[0]
+            user = User.objects.create_user(
+                email=email,
+                password=None,
+                role='RESIDENT',
+                is_staff=False,
+                is_superuser=False,
+                name=resolved_name,
+                avatar=google_picture or None,
+                community='Fix9ja Nigerian Civic Network',
+            )
+            created = True
+
+        token = generate_jwt_token(user)
+        log_audit_event(
+            user.id,
+            'FIREBASE_GOOGLE_REGISTER' if created else 'FIREBASE_GOOGLE_LOGIN',
+            str(user.id),
+            {'provider': claims.get('provider'), 'firebaseUid': firebase_uid},
+        )
+
+        serializer = UserSerializer(user)
+        return Response(
+            {
+                'message': 'Google Sign-In successful',
+                'token': token,
+                'user': serializer.data,
+                'created': created,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
 class MeView(APIView):
     permission_classes = [IsAuthenticatedCustom]
 
@@ -486,6 +575,11 @@ def notify_users(recipients, notification_type, title, message, report=None, act
                 send_notification_emails_async(notifs)
             except Exception as email_err:
                 print(f"Email notification dispatch warning: {email_err}")
+            try:
+                from .fcm_service import send_fcm_notifications_async
+                send_fcm_notifications_async(notifs)
+            except Exception as fcm_err:
+                print(f"FCM notification dispatch warning: {fcm_err}")
     except Exception as e:
         print(f"Error creating notifications: {e}")
 

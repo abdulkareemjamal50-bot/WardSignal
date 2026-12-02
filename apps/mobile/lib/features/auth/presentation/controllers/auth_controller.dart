@@ -114,6 +114,35 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  Future<bool> loginWithGoogle() async {
+    if (!mounted) return false;
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final user = await _repository.loginWithGoogle();
+      if (!mounted) return false;
+      if (user == null) {
+        // User cancelled the Google sign-in sheet
+        state = state.copyWith(isLoading: false, clearError: true);
+        return false;
+      }
+      state = state.copyWith(
+        user: user,
+        isLoading: false,
+        isInitialCheckDone: true,
+        clearError: true,
+      );
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      final message = e.toString().replaceFirst('Exception: ', '');
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: message,
+      );
+      return false;
+    }
+  }
+
   Future<bool> register({
     required String email,
     required String password,

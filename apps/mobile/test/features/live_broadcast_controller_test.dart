@@ -30,6 +30,9 @@ class _FakeAuthRepository implements IAuthRepository {
   Future<UserModel> login(String email, String password) async => _testUser;
 
   @override
+  Future<UserModel?> loginWithGoogle() async => _testUser;
+
+  @override
   Future<void> logout() async {}
 
   @override

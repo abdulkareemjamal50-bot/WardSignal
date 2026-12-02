@@ -3,6 +3,7 @@ import '../models/user_model.dart';
 
 abstract class IAuthRemoteDataSource {
   Future<Map<String, dynamic>> login(String email, String password);
+  Future<Map<String, dynamic>> loginWithFirebaseToken(String idToken);
   Future<Map<String, dynamic>> register({
     required String email,
     required String password,
@@ -34,6 +35,28 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
           'email': email.trim(),
           'password': password,
         },
+      );
+
+      final data = response.data as Map<String, dynamic>;
+      final token = data['token']?.toString() ?? '';
+      final userJson = data['user'] as Map<String, dynamic>;
+      final user = UserModel.fromJson(userJson);
+
+      return {
+        'token': token,
+        'user': user,
+      };
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> loginWithFirebaseToken(String idToken) async {
+    try {
+      final response = await _dioClient.dio.post(
+        '/api/auth/firebase/',
+        data: {'idToken': idToken},
       );
 
       final data = response.data as Map<String, dynamic>;

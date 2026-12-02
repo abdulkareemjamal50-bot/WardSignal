@@ -33,6 +33,7 @@ apiClient.interceptors.request.use((config) => {
     const isPublicAuth =
       url.includes('/auth/login') ||
       url.includes('/auth/register') ||
+      url.includes('/auth/firebase') ||
       url.includes('/auth/forgot-password') ||
       url.includes('/auth/reset-password');
     if (!isPublicAuth) {
@@ -259,6 +260,10 @@ export const api = {
     },
     login: async (data: { email: string; password: string }) => {
       const res = await apiClient.post('/api/auth/login/', data);
+      return res.data;
+    },
+    firebaseLogin: async (idToken: string) => {
+      const res = await apiClient.post('/api/auth/firebase/', { idToken });
       return res.data;
     },
     getMe: async () => {

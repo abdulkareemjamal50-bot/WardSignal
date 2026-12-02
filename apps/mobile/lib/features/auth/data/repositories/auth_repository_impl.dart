@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../../core/services/firebase_service.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_datasource.dart';
@@ -32,6 +33,20 @@ class AuthRepositoryImpl implements IAuthRepository {
   @override
   Future<UserModel> login(String email, String password) async {
     final result = await _remoteDataSource.login(email, password);
+    final token = result['token'] as String;
+    final user = result['user'] as UserModel;
+
+    await _secureStorage.saveAuthToken(token);
+    return await _mergeAndPersistUser(user);
+  }
+
+  @override
+  Future<UserModel?> loginWithGoogle() async {
+    final idToken = await Fix9jaFirebaseService.signInWithGoogleAndGetIdToken();
+    if (idToken == null || idToken.isEmpty) {
+      return null; // User cancelled Google picker
+    }
+    final result = await _remoteDataSource.loginWithFirebaseToken(idToken);
     final token = result['token'] as String;
     final user = result['user'] as UserModel;
 
@@ -103,6 +118,7 @@ class AuthRepositoryImpl implements IAuthRepository {
 
   @override
   Future<void> logout() async {
+    await Fix9jaFirebaseService.signOutFirebase();
     await _secureStorage.clearAll();
   }
 

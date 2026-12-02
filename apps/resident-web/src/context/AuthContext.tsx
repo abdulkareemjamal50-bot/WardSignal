@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../api/client';
+import {
+  consumeGoogleRedirectIdToken,
+  signInWithGoogleWeb,
+  signOutFirebaseWeb,
+} from '../lib/firebase';
 
 export interface User {
   id: string;
@@ -26,6 +31,7 @@ interface AuthContextType {
   isResident: boolean;
   isStaffOrAdmin: boolean;
   login: (email: string, pass: string) => Promise<{ user: User; token: string }>;
+  loginWithGoogle: () => Promise<{ user: User; token: string } | null>;
   register: (
     email: string,
     pass: string,
@@ -163,7 +169,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsLoading(false);
       }
     } else {
-      setIsLoading(false);
+      consumeGoogleRedirectIdToken()
+        .then(async (redirectIdToken) => {
+          if (redirectIdToken) {
+            const data = await api.auth.firebaseLogin(redirectIdToken);
+            const incomingUser: User = data.user;
+            const bestAvatar = incomingUser.avatar || getPersistentAvatar(incomingUser);
+            if (bestAvatar) incomingUser.avatar = bestAvatar;
+            savePersistentAvatar(incomingUser);
+            safeSetItem('wardsignal_token', data.token);
+            safeSaveUser('wardsignal_user', incomingUser);
+            safeSetItem('wardsignal_staff_token', data.token);
+            safeSaveUser('wardsignal_staff_user', incomingUser);
+            setToken(data.token);
+            setUser(incomingUser);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setIsLoading(false));
     }
   }, []);
 
@@ -184,6 +207,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!data.user.avatar && bestAvatar) {
       api.auth.updateProfile({ avatar: bestAvatar }).catch(() => {});
     }
+    return { user: incomingUser, token: data.token as string };
+  };
+
+  const loginWithGoogle = async () => {
+    const idToken = await signInWithGoogleWeb();
+    if (!idToken) return null;
+    const data = await api.auth.firebaseLogin(idToken);
+    const incomingUser: User = data.user;
+    const bestAvatar = incomingUser.avatar || getPersistentAvatar(incomingUser);
+    if (bestAvatar) incomingUser.avatar = bestAvatar;
+    savePersistentAvatar(incomingUser);
+
+    safeSetItem('wardsignal_token', data.token);
+    safeSaveUser('wardsignal_user', incomingUser);
+    safeSetItem('wardsignal_staff_token', data.token);
+    safeSaveUser('wardsignal_staff_user', incomingUser);
+    setToken(data.token);
+    setUser(incomingUser);
+
     return { user: incomingUser, token: data.token as string };
   };
 
@@ -237,6 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    signOutFirebaseWeb().catch(() => {});
     try {
       localStorage.removeItem('wardsignal_token');
       localStorage.removeItem('wardsignal_user');
@@ -267,6 +310,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isResident,
         isStaffOrAdmin,
         login,
+        loginWithGoogle,
         register,
         updateUser,
         logout
