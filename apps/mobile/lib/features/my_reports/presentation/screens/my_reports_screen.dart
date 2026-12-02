@@ -7,6 +7,7 @@ import '../../../../core/routing/route_paths.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
+import '../../../../core/widgets/fix9ja_top_navbar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import 'package:fix9ja/features/reports/data/models/report_model.dart';
 import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
@@ -22,7 +23,7 @@ class MyReportsScreen extends ConsumerWidget {
 
     if (!authState.isAuthenticated) {
       return Scaffold(
-        appBar: AppBar(title: const Text('My Civic Reports')),
+        appBar: const Fix9jaTopNavbar(title: 'My Reports'),
         body: EmptyStateView(
           title: 'Sign In Required',
           message: 'Sign in to track real-time agency updates and resolution progress on your submitted defects.',
@@ -36,8 +37,8 @@ class MyReportsScreen extends ConsumerWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('My Civic Reports'),
+        appBar: Fix9jaTopNavbar(
+          title: 'My Reports',
           bottom: TabBar(
             indicatorColor: AppColors.primary,
             labelColor: AppColors.primary,

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import '../../../../core/config/app_config.dart';
 import 'dart:convert';
@@ -10,7 +9,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_radius.dart';
-import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/category_pill.dart';
 import '../../../../core/widgets/empty_state_view.dart';
@@ -18,6 +16,7 @@ import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
 import '../../../../core/widgets/fix9ja_reaction_badge.dart';
+import '../../../../core/widgets/fix9ja_top_navbar.dart';
 import '../../../../core/widgets/fix9ja_video_player.dart';
 import '../../../../core/widgets/fix9ja_voice_note_card.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
@@ -40,9 +39,6 @@ class FeedScreen extends ConsumerStatefulWidget {
 }
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  Timer? _searchDebounce;
-  bool _showHowItWorks = false;
   final Set<String> _bookmarkedPostIds = {};
   final Set<String> _heartBurstPostIds = {};
   final Set<String> _expandedReactionTrayIds = {};
@@ -155,8 +151,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
-    _searchController.dispose();
     for (final c in _inlineCommentControllers.values) {
       c.dispose();
     }
@@ -371,7 +365,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final feedState = ref.watch(feedReportsProvider);
     final feedNotifier = ref.read(feedReportsProvider.notifier);
     final categoriesAsync = ref.watch(categoriesProvider);
-    final notifState = ref.watch(notificationsProvider);
     final authState = ref.watch(authNotifierProvider);
     final offlineQueue = ref.watch(offlineReportQueueProvider);
 
@@ -397,135 +390,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
-      appBar: AppBar(
-        titleSpacing: 16,
-        title: Row(
-          children: [
-            // App Logo: Just the icon alone without "Fix9ja" text
-            Image.asset(
-              'assets/images/fix9ja_icon.png',
-              height: 36,
-              width: 36,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.campaign_rounded,
-                color: AppColors.primary,
-                size: 30,
-              ),
-            ),
-            const SizedBox(width: 8),
-            // Location Hub Selector Pill
-            Flexible(
-              child: InkWell(
-                onTap: () => _openStatePicker(context, feedState.filters.selectedState),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.surfaceDark : AppColors.surfaceMutedLight,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.location_on_rounded, size: 13, color: AppColors.primary),
-                      const SizedBox(width: 3),
-                      Flexible(
-                        child: Text(
-                          feedState.filters.selectedState == 'All 36 States + FCT'
-                              ? (feedState.filters.selectedHub == 'NG All Nigeria' ? 'Nigeria Network' : feedState.filters.selectedHub)
-                              : feedState.filters.selectedState,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          // Dark / Light Mode Toggle
-          IconButton(
-            icon: Icon(
-              isDark ? Icons.light_mode_rounded : Icons.dark_mode_outlined,
-              size: 20,
-              color: isDark ? const Color(0xFFFBBF24) : null,
-            ),
-            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            onPressed: () {
-              ref.read(audioServiceProvider).playClickSound();
-              ref.read(themeModeProvider.notifier).toggleTheme();
-            },
-          ),
-          // Filter Button
-          IconButton(
-            icon: const Icon(Icons.tune_rounded, size: 20),
-            tooltip: 'Filter Feed',
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            onPressed: () => _openAdvancedFilterSheet(context),
-          ),
-          // Notification Bell with Badge
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.notifications_none_rounded, size: 22),
-                padding: const EdgeInsets.all(6),
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                onPressed: () {
-                  ref.read(audioServiceProvider).playNotificationSound();
-                  context.push('/app/notifications');
-                },
-              ),
-              if (notifState.unreadCount > 0)
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: const BoxDecoration(
-                      color: AppColors.accentRed,
-                      shape: BoxShape.circle,
-                    ),
-                    constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
-                    child: Text(
-                      notifState.unreadCount > 9 ? '9+' : notifState.unreadCount.toString(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          IconButton(
-            icon: const Icon(Icons.help_outline_rounded, size: 20),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            onPressed: () {
-              setState(() => _showHowItWorks = !_showHowItWorks);
-            },
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
+      appBar: const Fix9jaTopNavbar(isFeed: true),
       body: Column(
         children: [
           // Offline Banner (automatically disappears once synced)
@@ -599,13 +464,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   _buildCommunityPulseCard(context, feedState),
                   const SizedBox(height: 12),
 
-                  // 4. How Fix9ja Works (Expandable Card)
-                  if (_showHowItWorks) ...[
-                    _buildHowItWorksCard(),
-                    const SizedBox(height: 12),
-                  ],
-
-                  // 5. Modern Unified Mobile Filter Section
+                  // 4. Unified Feed Filter System (Single Source of Truth)
                   _buildMobileFilterSection(context, feedState, feedNotifier, categoriesAsync),
                   const SizedBox(height: 14),
 
@@ -961,78 +820,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
-  // 3. How Fix9ja Works
-  Widget _buildHowItWorksCard() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Fix9jaCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.lightbulb_outline_rounded, size: 18, color: AppColors.accentAmber),
-                const SizedBox(width: 6),
-                const Expanded(
-                  child: Text(
-                    'How Fix9ja Works',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: () => setState(() => _showHowItWorks = false),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _buildHowStep(
-              icon: Icons.photo_camera_back_outlined,
-              title: '1. Capture Photo, 5-Min Video, or Live',
-              desc: 'Upload photo, record voice note, or stream live to alert municipal dispatchers.',
-            ),
-            const SizedBox(height: 8),
-            _buildHowStep(
-              icon: Icons.timeline_rounded,
-              title: '2. Track Progress & Public Transparency',
-              desc: 'Follow real-time status updates, official agency responses, and community verification.',
-            ),
-            const SizedBox(height: 8),
-            _buildHowStep(
-              icon: Icons.verified_user_outlined,
-              title: '3. Real-Time Field Dispatch',
-              desc: 'Municipal field crews receive GPS coordinates and publish status updates.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHowStep({required IconData icon, required String title, required String desc}) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 16, color: AppColors.primary),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-              Text(desc, style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryLight)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   void _openAdvancedFilterSheet(BuildContext context) {
     ref.read(audioServiceProvider).playClickSound();
     showModalBottomSheet(
@@ -1219,120 +1006,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Row 1: Modern Integrated Search + Advanced Filter Button
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceLight,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: AppColors.borderLight),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (val) {
-                      setState(() {});
-                      _searchDebounce?.cancel();
-                      _searchDebounce = Timer(const Duration(milliseconds: 260), () {
-                        if (mounted) {
-                          feedNotifier.setSearchQuery(val);
-                        }
-                      });
-                    },
-                    decoration: InputDecoration(
-                      hintText: 'Search LGA, community, defect...',
-                      hintStyle: TextStyle(fontSize: 12.5, color: AppColors.textMutedLight),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 19, color: AppColors.primary),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear_rounded, size: 16),
-                              onPressed: () {
-                                _searchDebounce?.cancel();
-                                _searchController.clear();
-                                setState(() {});
-                                feedNotifier.setSearchQuery('');
-                              },
-                            )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Advanced Filter Trigger Button with badge
-              InkWell(
-                onTap: () => _openAdvancedFilterSheet(context),
-                borderRadius: BorderRadius.circular(22),
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: activeFilterCount > 0
-                        ? (Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF064E3B)
-                            : AppColors.primarySoft)
-                        : AppColors.surfaceLight,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(
-                      color: activeFilterCount > 0 ? AppColors.primary : AppColors.borderLight,
-                      width: activeFilterCount > 0 ? 1.5 : 1.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.tune_rounded,
-                        size: 18,
-                        color: activeFilterCount > 0 ? AppColors.primary : AppColors.textPrimaryLight,
-                      ),
-                      if (activeFilterCount > 0) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                          child: Text(
-                            activeFilterCount.toString(),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Row 2: Horizontally Scrolling Category Pills (From Django)
+          // Row 1: Horizontally Scrolling Category Pills (From Django)
           categoriesAsync.when(
             data: (categories) {
               return SizedBox(
@@ -1372,11 +1046,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ),
           const SizedBox(height: 8),
 
-          // Row 3: Quick Filter Pills (State, Status, Sort & Reset)
+          // Row 2: Single Unified Quick Filter Pills (Filters, 36 States, Status, Sort & Reset)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                // Unified Advanced Filters Pill (replaces duplicate top-bar filter button)
+                _buildQuickFilterPill(
+                  icon: Icons.tune_rounded,
+                  label: activeFilterCount > 0 ? 'Filters ($activeFilterCount)' : 'Filters',
+                  isActive: activeFilterCount > 0,
+                  onTap: () => _openAdvancedFilterSheet(context),
+                ),
+                const SizedBox(width: 6),
+
                 // 36 States Pill
                 _buildQuickFilterPill(
                   icon: Icons.public_rounded,
@@ -1415,7 +1098,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       feedNotifier.setStatusFilter('ALL');
                       feedNotifier.setSortBy('newest');
                       feedNotifier.setCategory(null, null);
-                      _searchController.clear();
                       feedNotifier.setSearchQuery('');
                     },
                     borderRadius: BorderRadius.circular(16),

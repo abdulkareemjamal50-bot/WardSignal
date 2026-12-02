@@ -15,6 +15,7 @@ import '../../../../core/services/voice_recorder_service.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
 import '../../../../core/widgets/fix9ja_feedback_popup.dart';
 import '../../../../core/widgets/fix9ja_text_field.dart';
+import '../../../../core/widgets/fix9ja_top_navbar.dart';
 import '../../../../core/widgets/fix9ja_voice_note_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
@@ -758,31 +759,9 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
-      appBar: AppBar(
-        title: const Text('New Civic Report'),
-        actions: [
-          if (_isLive)
-            Container(
-              margin: const EdgeInsets.only(right: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEE2E2),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFEF4444)),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircleAvatar(radius: 3, backgroundColor: Color(0xFFEF4444)),
-                  SizedBox(width: 4),
-                  Text(
-                    'LIVE ALERT',
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFB91C1C)),
-                  ),
-                ],
-              ),
-            ),
-        ],
+      appBar: Fix9jaTopNavbar(
+        title: 'New Report',
+        showLiveIndicator: _isLive,
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),

@@ -11,8 +11,11 @@ class AudioService {
   factory AudioService() => _instance;
   AudioService._internal();
 
-  final AudioPlayer _fxPlayer = AudioPlayer();
-  final AudioPlayer _anthemPlayer = AudioPlayer();
+  AudioPlayer? _fxPlayer;
+  AudioPlayer? _anthemPlayer;
+
+  AudioPlayer _getFxPlayer() => _fxPlayer ??= AudioPlayer();
+  AudioPlayer _getAnthemPlayer() => _anthemPlayer ??= AudioPlayer();
 
   bool _hapticsEnabled = true;
   bool _notificationSoundsEnabled = true;
@@ -86,8 +89,9 @@ class AudioService {
     }
     if (!_notificationSoundsEnabled) return;
     try {
-      await _fxPlayer.stop();
-      await _fxPlayer.play(AssetSource('audio/notification.wav'), volume: 0.55);
+      final player = _getFxPlayer();
+      await player.stop();
+      await player.play(AssetSource('audio/notification.wav'), volume: 0.55);
     } catch (e) {
       debugPrint('Notification sound playback error: $e');
     }
@@ -101,8 +105,9 @@ class AudioService {
     }
     if (!_inAppSoundsEnabled) return;
     try {
-      await _fxPlayer.stop();
-      await _fxPlayer.play(AssetSource('audio/success.wav'), volume: 0.45);
+      final player = _getFxPlayer();
+      await player.stop();
+      await player.play(AssetSource('audio/success.wav'), volume: 0.45);
     } catch (e) {
       debugPrint('Success sound playback error: $e');
     }
@@ -116,8 +121,9 @@ class AudioService {
     }
     if (!_inAppSoundsEnabled) return;
     try {
-      await _fxPlayer.stop();
-      await _fxPlayer.play(AssetSource('audio/click.wav'), volume: 0.28);
+      final player = _getFxPlayer();
+      await player.stop();
+      await player.play(AssetSource('audio/click.wav'), volume: 0.28);
     } catch (e) {
       debugPrint('Click sound playback error: $e');
     }
@@ -131,8 +137,9 @@ class AudioService {
     }
     if (!_inAppSoundsEnabled) return;
     try {
-      await _fxPlayer.stop();
-      await _fxPlayer.play(AssetSource('audio/error.wav'), volume: 0.42);
+      final player = _getFxPlayer();
+      await player.stop();
+      await player.play(AssetSource('audio/error.wav'), volume: 0.42);
     } catch (e) {
       debugPrint('Error sound playback error: $e');
     }
@@ -143,9 +150,10 @@ class AudioService {
     if (!_anthemOnStartup) return;
     try {
       _isAnthemPlaying = true;
-      await _anthemPlayer.setReleaseMode(ReleaseMode.stop);
-      await _anthemPlayer.play(AssetSource('audio/nigeria_anthem.mp3'), volume: 0.72);
-      _anthemPlayer.onPlayerComplete.listen((_) {
+      final player = _getAnthemPlayer();
+      await player.setReleaseMode(ReleaseMode.stop);
+      await player.play(AssetSource('audio/nigeria_anthem.mp3'), volume: 0.72);
+      player.onPlayerComplete.listen((_) {
         _isAnthemPlaying = false;
       });
     } catch (e) {
@@ -157,7 +165,7 @@ class AudioService {
   Future<void> stopAnthem() async {
     if (!_isAnthemPlaying) return;
     try {
-      await _anthemPlayer.stop();
+      await _anthemPlayer?.stop();
     } catch (e) {
       debugPrint('Error stopping anthem: $e');
     } finally {
@@ -166,7 +174,7 @@ class AudioService {
   }
 
   void dispose() {
-    _fxPlayer.dispose();
-    _anthemPlayer.dispose();
+    _fxPlayer?.dispose();
+    _anthemPlayer?.dispose();
   }
 }

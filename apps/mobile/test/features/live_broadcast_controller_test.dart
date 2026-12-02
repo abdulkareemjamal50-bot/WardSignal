@@ -288,9 +288,11 @@ void main() {
       Hive.init(tempDir.path);
       addTearDown(() async {
         await Hive.close();
-        if (await tempDir.exists()) {
-          await tempDir.delete(recursive: true);
-        }
+        try {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        } catch (_) {}
       });
 
       final fakeRepo = _FakeReportsRepository();

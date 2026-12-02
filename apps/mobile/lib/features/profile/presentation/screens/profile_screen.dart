@@ -14,6 +14,7 @@ import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../../../../core/widgets/fix9ja_text_field.dart';
+import '../../../../core/widgets/fix9ja_top_navbar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
 
@@ -562,26 +563,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
-      appBar: AppBar(
-        title: const Text('Profile & Settings', style: TextStyle(fontWeight: FontWeight.w700)),
-        actions: [
-          IconButton(
-            icon: Icon(
-              isDark ? Icons.light_mode_rounded : Icons.dark_mode_outlined,
-              color: isDark ? const Color(0xFFFBBF24) : null,
-            ),
-            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-            onPressed: () {
-              ref.read(audioServiceProvider).playClickSound();
-              ref.read(themeModeProvider.notifier).toggleTheme();
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.info_outline_rounded),
-            onPressed: () => _showAboutDialog(context),
-          ),
-        ],
-      ),
+      appBar: const Fix9jaTopNavbar(title: 'Profile'),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [

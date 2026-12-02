@@ -8,6 +8,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_radius.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
 import '../../../../core/widgets/fix9ja_status_badge.dart';
+import '../../../../core/widgets/fix9ja_top_navbar.dart';
 import 'package:fix9ja/features/reports/data/models/report_model.dart';
 import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
 
@@ -47,15 +48,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     final geotaggedReports = reports.where((r) => r.latitude != null && r.longitude != null).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Community Map'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.my_location_rounded),
-            onPressed: _locateUser,
-          ),
-        ],
-      ),
+      appBar: const Fix9jaTopNavbar(title: 'Explore'),
       body: Stack(
         children: [
           FlutterMap(
@@ -103,6 +96,35 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 }).toList(),
               ),
             ],
+          ),
+
+          // Floating GPS Locate Me Button on Map Canvas
+          Positioned(
+            right: 16,
+            bottom: _selectedReport != null ? 196 : 20,
+            child: Tooltip(
+              message: 'Center on my location',
+              child: Material(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? AppColors.surfaceDark
+                    : Colors.white,
+                elevation: 3,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _locateUser,
+                  child: const SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Icon(
+                      Icons.my_location_rounded,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
 
           // Selected Marker Preview Card

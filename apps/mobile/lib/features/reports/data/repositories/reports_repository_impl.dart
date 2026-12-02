@@ -29,6 +29,9 @@ class ReportsRepositoryImpl implements IReportsRepository {
     bool forceRefresh = false,
   }) async {
     const cacheKey = 'feed_reports_all';
+    final isUnfiltered = (search == null || search.trim().isEmpty) &&
+        (status == null || status.trim().isEmpty) &&
+        (categoryId == null || categoryId.trim().isEmpty);
 
     try {
       final reports = await _remoteDataSource.getReports(
@@ -37,17 +40,20 @@ class ReportsRepositoryImpl implements IReportsRepository {
         categoryId: categoryId,
       );
 
-      // Save fresh server reports to cache for offline fallback
-      await _cacheService.put(
-        CacheStorageService.boxFeeds,
-        cacheKey,
-        reports.map((r) => r.toJson()).toList(),
-      );
+      // Only persist the unfiltered feed into offline fallback cache so search
+      // queries never overwrite the full community feed cache.
+      if (isUnfiltered) {
+        await _cacheService.put(
+          CacheStorageService.boxFeeds,
+          cacheKey,
+          reports.map((r) => r.toJson()).toList(),
+        );
+      }
 
       return reports;
     } catch (e) {
-      // Only fall back to local cache when network is genuinely unavailable
-      if (e is NetworkFailure || e is SocketException) {
+      // Only fall back to local cache for unfiltered feed loads when offline
+      if (isUnfiltered && (e is NetworkFailure || e is SocketException)) {
         final cached = _cacheService.get(CacheStorageService.boxFeeds, cacheKey);
         if (cached is List && cached.isNotEmpty) {
           return cached
