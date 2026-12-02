@@ -337,7 +337,254 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
     );
   }
 
+  Future<void> _openReviewAndSubmitSheet() async {
+    if (_isSubmitting) return;
+
+    final authState = ref.read(authNotifierProvider);
+    if (!authState.isAuthenticated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to submit a verified civic report.')),
+      );
+      context.push(RoutePaths.signIn);
+      return;
+    }
+
+    if (_titleController.text.trim().isEmpty) {
+      ref.read(audioServiceProvider).playErrorSound();
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Report Title Required',
+        message: 'Please provide a short defect summary or title for this civic report.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (_selectedCategoryId == null) {
+      ref.read(audioServiceProvider).playErrorSound();
+      await showFix9jaFeedbackPopup(
+        context,
+        title: 'Category Required',
+        message: 'Please select an infrastructure category before submitting.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (_isRecordingVoice) {
+      await _stopVoiceRecording();
+      if (!mounted) return;
+    }
+
+    final categories = ref.read(categoriesProvider).valueOrNull ?? const [];
+    String categoryLabel = 'Infrastructure Defect';
+    for (final c in categories) {
+      if (c.id == _selectedCategoryId) {
+        categoryLabel = c.name;
+        break;
+      }
+    }
+
+    final areaText = _publicAreaController.text.trim().isNotEmpty
+        ? _publicAreaController.text.trim()
+        : 'Nigeria';
+    final hasVideo = _recordedVideoPath != null || _videoUrlController.text.trim().isNotEmpty;
+    final hasVoice = _recordedVoiceClip != null;
+    final photoCount = _base64Images.length;
+
+    ref.read(audioServiceProvider).playClickSound();
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.surfaceDark : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(ctx).viewPadding.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.fact_check_outlined, color: AppColors.primary, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Review Civic Report',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                            ),
+                          ),
+                          Text(
+                            'Confirm details before transmitting to the LGA registry',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.backgroundDark : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildReviewRow(ctx, 'Title', _titleController.text.trim()),
+                      const SizedBox(height: 8),
+                      _buildReviewRow(ctx, 'Category', categoryLabel),
+                      const SizedBox(height: 8),
+                      _buildReviewRow(ctx, 'Area / Location', areaText),
+                      const SizedBox(height: 8),
+                      _buildReviewRow(ctx, 'Hazard Urgency', _severity),
+                      const SizedBox(height: 8),
+                      _buildReviewRow(
+                        ctx,
+                        'Evidence Attached',
+                        [
+                          if (photoCount > 0) '$photoCount Photo${photoCount == 1 ? '' : 's'}',
+                          if (hasVideo) (_isLive ? 'Live Replay Video' : 'Video Evidence'),
+                          if (hasVoice) 'Voice Note (${_formatVoiceSecs(_recordedVoiceClip!.duration.inSeconds)})',
+                        ].isEmpty
+                            ? 'Text report (no media attached)'
+                            : [
+                                if (photoCount > 0) '$photoCount Photo${photoCount == 1 ? '' : 's'}',
+                                if (hasVideo) (_isLive ? 'Live Replay Video' : 'Video Evidence'),
+                                if (hasVoice) 'Voice Note (${_formatVoiceSecs(_recordedVoiceClip!.duration.inSeconds)})',
+                              ].join(' • '),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'Edit Details',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        icon: const Icon(Icons.send_rounded, size: 17),
+                        label: const Text(
+                          'Confirm & Submit',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      await _submitReport();
+    }
+  }
+
+  Widget _buildReviewRow(BuildContext ctx, String label, String value) {
+    final isDark = Theme.of(ctx).brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.6,
+            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _submitReport() async {
+    if (_isSubmitting) return;
     final authState = ref.read(authNotifierProvider);
     if (!authState.isAuthenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -507,9 +754,10 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
       appBar: AppBar(
         title: const Text('New Civic Report'),
         actions: [
@@ -902,11 +1150,11 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
               ),
               const SizedBox(height: 28),
 
-              // Submit Action
+              // Submit Action (Review Before Submit + Double-Submit Guard)
               Fix9jaButton(
-                label: 'Transmit Civic Report to LGA',
+                label: 'Review & Submit Civic Report',
                 isLoading: _isSubmitting,
-                onPressed: _submitReport,
+                onPressed: _isSubmitting ? null : _openReviewAndSubmitSheet,
               ),
               const SizedBox(height: 24),
             ],

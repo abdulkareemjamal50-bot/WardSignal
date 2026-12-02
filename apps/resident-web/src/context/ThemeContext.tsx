@@ -19,7 +19,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (typeof window === 'undefined') return;
     try {
       const saved = localStorage.getItem('fix9ja_theme');
-      const shouldBeDark = saved === 'dark';
+      const prefersDark =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const shouldBeDark = saved ? saved === 'dark' : prefersDark;
       setIsDark(shouldBeDark);
       document.documentElement.classList.toggle('dark', shouldBeDark);
       document.body.classList.toggle('dark', shouldBeDark);

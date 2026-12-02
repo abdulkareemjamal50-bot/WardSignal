@@ -251,8 +251,12 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 child: OutlinedButton(
                   onPressed: authState.isLoading ? null : _handleGoogleSignUp,
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF0F172A),
+                    backgroundColor: Theme.of(context).brightness == Brightness.dark
+                        ? AppColors.surfaceDark
+                        : Colors.white,
+                    foregroundColor: Theme.of(context).brightness == Brightness.dark
+                        ? AppColors.textPrimaryDark
+                        : const Color(0xFF0F172A),
                     side: BorderSide(color: AppColors.borderLight, width: 1.2),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),

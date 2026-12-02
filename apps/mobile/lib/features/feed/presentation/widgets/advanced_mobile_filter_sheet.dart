@@ -102,7 +102,7 @@ class _AdvancedMobileFilterSheetState extends ConsumerState<AdvancedMobileFilter
       padding: const EdgeInsets.only(top: 14, left: 20, right: 20, bottom: 20),
       decoration: BoxDecoration(
         color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

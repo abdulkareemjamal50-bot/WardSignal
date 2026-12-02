@@ -157,8 +157,8 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
         if (file.existsSync()) {
           ctrl = VideoPlayerController.file(file);
         } else {
-          final fallbackUrl = '${AppConfig.apiBaseUrl}/media/videos/allen_ikeja_live.mp4';
-          ctrl = VideoPlayerController.networkUrl(Uri.parse(fallbackUrl));
+          if (mounted) setState(() => _hasError = true);
+          return;
         }
       } else {
         final netUrl = _normalizeNetworkUrl(raw);
@@ -285,17 +285,35 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
           children: [
             // Video Surface — Tapping pops up Fullscreen Facebook Live Theater View
             if (_initialized && ctrl != null)
-              GestureDetector(
-                onTap: _openFullscreenPopup,
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: ctrl.value.size.width > 0 ? ctrl.value.size.width : 640,
-                    height: ctrl.value.size.height > 0 ? ctrl.value.size.height : 360,
-                    child: VideoPlayer(ctrl),
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  GestureDetector(
+                    onTap: _openFullscreenPopup,
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      clipBehavior: Clip.hardEdge,
+                      child: SizedBox(
+                        width: ctrl.value.size.width > 0 ? ctrl.value.size.width : 640,
+                        height: ctrl.value.size.height > 0 ? ctrl.value.size.height : 360,
+                        child: VideoPlayer(ctrl),
+                      ),
+                    ),
                   ),
-                ),
+                  if (ctrl.value.isBuffering)
+                    const IgnorePointer(
+                      child: Center(
+                        child: SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               )
             else if (widget.isLive && widget.videoUrl.trim().isEmpty)
               GestureDetector(
@@ -669,6 +687,8 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
   bool _isLive = true;
   VideoPlayerController? _ownedReplayController;
   bool _ownedReplayInitialized = false;
+  bool _replayProcessing = false;
+  bool _replayLoadFailed = false;
   String? _loadedReplayUrl;
   late final String _viewerGuestId;
   List<ReportCommentModel> _liveComments = [];
@@ -798,11 +818,19 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
       setState(() {
         _ownedReplayController = ctrl;
         _ownedReplayInitialized = true;
+        _replayProcessing = false;
+        _replayLoadFailed = false;
       });
       old?.removeListener(_onTick);
       old?.dispose();
     } catch (e) {
       debugPrint('Saved replay playback init error: $e');
+      if (!_isDisposed && mounted) {
+        setState(() {
+          _replayProcessing = false;
+          _replayLoadFailed = true;
+        });
+      }
     }
   }
 
@@ -865,6 +893,9 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
             : null;
         if (savedUrl != null && savedUrl.trim().isNotEmpty) {
           _loadSavedReplayUrl(savedUrl);
+        } else {
+          setState(() => _replayProcessing = true);
+          _retryFetchSavedReplay(attemptsLeft: 5);
         }
       } else {
         setState(() => _isLive = nextIsLive);
@@ -880,6 +911,34 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
         _liveComments = parsedComments;
       });
     }
+  }
+
+  Future<void> _retryFetchSavedReplay({int attemptsLeft = 4}) async {
+    if (_isDisposed || !mounted || widget.reportId == null || _ownedReplayInitialized) {
+      return;
+    }
+    if (attemptsLeft <= 0) {
+      if (!_isDisposed && mounted) {
+        setState(() {
+          _replayProcessing = false;
+          _replayLoadFailed = true;
+        });
+      }
+      return;
+    }
+    await Future.delayed(const Duration(milliseconds: 2200));
+    if (_isDisposed || !mounted || widget.reportId == null) return;
+    try {
+      final state = await _repo.getLiveState(widget.reportId!, guestId: _viewerGuestId);
+      final savedUrl = state['report'] is Map
+          ? state['report']['videoUrl']?.toString()
+          : null;
+      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+        await _loadSavedReplayUrl(savedUrl);
+        return;
+      }
+    } catch (_) {}
+    _retryFetchSavedReplay(attemptsLeft: attemptsLeft - 1);
   }
 
   void _spawnHeart(String emoji) {
@@ -1036,6 +1095,40 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                     ),
                 ],
               )
+            else if (_replayLoadFailed)
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.videocam_off_rounded, color: Colors.white54, size: 38),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Unable to load replay video right now.',
+                      style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _replayLoadFailed = false;
+                          _replayProcessing = true;
+                          _loadedReplayUrl = null;
+                        });
+                        if (widget.initialVideoUrl != null && widget.initialVideoUrl!.trim().isNotEmpty) {
+                          _loadSavedReplayUrl(widget.initialVideoUrl!);
+                        } else {
+                          _retryFetchSavedReplay(attemptsLeft: 3);
+                        }
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+                      label: const Text('Retry Replay', style: TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.white38),
+                      ),
+                    ),
+                  ],
+                ),
+              )
             else
               Center(
                 child: Column(
@@ -1046,7 +1139,9 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                     Text(
                       _isLive
                           ? 'Connecting to live broadcast stream...'
-                          : 'Loading saved replay video...',
+                          : (_replayProcessing
+                              ? 'Replay processing — saving broadcast video...'
+                              : 'Loading saved replay video...'),
                       style: const TextStyle(color: Colors.white70, fontSize: 13),
                     ),
                   ],

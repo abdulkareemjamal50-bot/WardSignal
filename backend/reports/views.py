@@ -1,4 +1,5 @@
 import time
+import logging
 import uuid
 import json
 import os
@@ -7,6 +8,8 @@ import io
 import base64
 import subprocess
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 from django.http import HttpResponse, StreamingHttpResponse
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -207,7 +210,7 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images, 
                 except OSError:
                     pass
         except Exception as concat_err:
-            print(f"FFmpeg multi-segment concat fallback: {concat_err}")
+            logger.warning("FFmpeg multi-segment concat fallback: %s", concat_err)
             if seg_paths and os.path.exists(seg_paths[-1]) and not os.path.exists(final_filepath):
                 os.replace(seg_paths[-1], final_filepath)
     elif trimmed.startswith('data:video/'):
@@ -260,11 +263,11 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images, 
                         except OSError:
                             pass
             except Exception as e:
-                print(f"FFmpeg video processing fallback: {e}")
+                logger.warning("FFmpeg video processing fallback: %s", e)
                 if not os.path.exists(final_filepath) and os.path.exists(raw_filepath):
                     os.replace(raw_filepath, final_filepath)
         except Exception as e:
-            print(f"Error decoding uploaded video: {e}")
+            logger.warning("Error decoding uploaded video: %s", e)
 
     if os.path.exists(final_filepath) and os.path.getsize(final_filepath) > 0:
         if not images_out:
@@ -296,7 +299,7 @@ def persist_video_and_extract_poster(report_id, raw_video_url, existing_images, 
                 b64_vid = base64.b64encode(video_bytes).decode('ascii')
                 return f"data:{mime_out};base64,{b64_vid}", images_out
         except Exception as enc_err:
-            print(f"Video base64 persistence fallback: {enc_err}")
+            logger.warning("Video base64 persistence fallback: %s", enc_err)
         return f"/media/videos/{final_filename}", images_out
 
     return trimmed or None, images_out
@@ -330,7 +333,7 @@ def log_audit_event(user_id, action, target_id=None, payload=None):
             payload=payload if isinstance(payload, str) else json.dumps(payload) if payload else None
         )
     except Exception as e:
-        print(f"Error logging audit: {e}")
+        logger.warning("Error logging audit: %s", e)
 
 def _resolve_real_user_name(user_obj, fallback_str=None):
     """

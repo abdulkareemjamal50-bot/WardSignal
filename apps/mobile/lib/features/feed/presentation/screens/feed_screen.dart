@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import '../../../../core/config/app_config.dart';
 import 'dart:convert';
@@ -40,6 +41,7 @@ class FeedScreen extends ConsumerStatefulWidget {
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
   bool _showHowItWorks = false;
   final Set<String> _bookmarkedPostIds = {};
   final Set<String> _heartBurstPostIds = {};
@@ -153,6 +155,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     for (final c in _inlineCommentControllers.values) {
       c.dispose();
@@ -605,6 +608,53 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   // 5. Modern Unified Mobile Filter Section
                   _buildMobileFilterSection(context, feedState, feedNotifier, categoriesAsync),
                   const SizedBox(height: 14),
+
+                  // Non-destructive network retry banner (never wipes loaded feed items)
+                  if (feedState.errorMessage != null && feedState.errorMessage!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF451A03).withValues(alpha: 0.7)
+                              : const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.wifi_off_rounded, size: 18, color: Color(0xFFD97706)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                feedState.reports.isNotEmpty
+                                    ? 'Showing saved reports — pull down or tap Retry to refresh.'
+                                    : feedState.errorMessage!,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => feedNotifier.loadReports(forceRefresh: true),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 32),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                              ),
+                              child: const Text(
+                                'Retry',
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
 
                   // 6. Report Cards Feed List
                   if (feedState.isLoading && feedState.reports.isEmpty)
@@ -1189,7 +1239,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                   child: TextField(
                     controller: _searchController,
-                    onChanged: (val) => feedNotifier.setSearchQuery(val),
+                    onChanged: (val) {
+                      setState(() {});
+                      _searchDebounce?.cancel();
+                      _searchDebounce = Timer(const Duration(milliseconds: 260), () {
+                        if (mounted) {
+                          feedNotifier.setSearchQuery(val);
+                        }
+                      });
+                    },
                     decoration: InputDecoration(
                       hintText: 'Search LGA, community, defect...',
                       hintStyle: TextStyle(fontSize: 12.5, color: AppColors.textMutedLight),
@@ -1198,7 +1256,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ? IconButton(
                               icon: const Icon(Icons.clear_rounded, size: 16),
                               onPressed: () {
+                                _searchDebounce?.cancel();
                                 _searchController.clear();
+                                setState(() {});
                                 feedNotifier.setSearchQuery('');
                               },
                             )

@@ -48,13 +48,21 @@ class Fix9jaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
-    AppColors.isDarkMode = themeMode == ThemeMode.dark;
+    final platformBrightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    AppColors.isDarkMode = themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system && platformBrightness == Brightness.dark);
     return MaterialApp.router(
       title: 'Fix9ja',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
+      builder: (ctx, child) {
+        final activeDark = Theme.of(ctx).brightness == Brightness.dark;
+        AppColors.isDarkMode = activeDark;
+        return child ?? const SizedBox.shrink();
+      },
       routerConfig: appRouter,
     );
   }

@@ -22,12 +22,27 @@ final GlobalKey<NavigatorState> _createReportNavigatorKey = GlobalKey<NavigatorS
 final GlobalKey<NavigatorState> _myReportsNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'my_reports');
 final GlobalKey<NavigatorState> _profileNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'profile');
 
+/// Tracks cold-start splash completion so warm app resumes or router rebuilds
+/// can never bounce an active user back to `/splash`.
+class Fix9jaStartupGuard {
+  static bool _splashCompleted = false;
+
+  static bool get hasCompletedSplash => _splashCompleted;
+
+  static void markSplashCompleted() {
+    _splashCompleted = true;
+  }
+}
+
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
   initialLocation: RoutePaths.splash,
   errorBuilder: (context, state) => const FeedScreen(),
   redirect: (context, state) {
     final p = state.uri.path;
+    if (p == RoutePaths.splash && Fix9jaStartupGuard.hasCompletedSplash) {
+      return RoutePaths.feed;
+    }
     if (p == '/app/report' || p == '/app/report/') {
       return RoutePaths.feed;
     }

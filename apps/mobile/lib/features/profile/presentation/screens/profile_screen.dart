@@ -475,16 +475,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              const Text(
                 'Version 2.4.0 (Production Release)',
                 style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               Text(
                 'Fix9ja is Nigeria’s national civic infrastructure reporting and agency resolution network. Powered by unified Python/Django REST API architecture, cross-platform mobile sync, and verified public works tracking.',
                 style: TextStyle(fontSize: 13, height: 1.45, color: AppColors.textSecondaryLight),
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Text(
                 '• Real-Time Status Progression & Public Transparency\n• Verified Before-and-After Resolution Proofs\n• Offline Queue with Automatic Background Sync\n• Direct Dispatch to Works Authorities',
                 style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.textPrimaryLight),
@@ -955,25 +955,100 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             child: Column(
               children: [
+                Builder(
+                  builder: (context) {
+                    final currentMode = ref.watch(themeModeProvider);
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                                color: isDark ? const Color(0xFFFBBF24) : AppColors.primary,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 14),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Appearance Theme',
+                                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'Choose Light, Dark, or follow your phone system theme',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: SegmentedButton<ThemeMode>(
+                              showSelectedIcon: false,
+                              style: ButtonStyle(
+                                visualDensity: VisualDensity.compact,
+                                shape: WidgetStatePropertyAll(
+                                  RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              ),
+                              segments: const [
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.light,
+                                  icon: Icon(Icons.light_mode_outlined, size: 15),
+                                  label: Text('Light', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.system,
+                                  icon: Icon(Icons.brightness_auto_outlined, size: 15),
+                                  label: Text('System', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.dark,
+                                  icon: Icon(Icons.dark_mode_outlined, size: 15),
+                                  label: Text('Dark', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                ),
+                              ],
+                              selected: {currentMode},
+                              onSelectionChanged: (selection) {
+                                if (selection.isEmpty) return;
+                                ref.read(audioServiceProvider).playClickSound();
+                                ref.read(themeModeProvider.notifier).setThemeMode(selection.first);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
                 SwitchListTile(
-                  secondary: Icon(
-                    isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                    color: isDark ? const Color(0xFFFBBF24) : AppColors.primary,
-                  ),
-                  title: const Text('Dark Mode', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
-                  subtitle: const Text('Switch between light and dark theme across Fix9ja', style: TextStyle(fontSize: 12)),
-                  value: isDark,
+                  secondary: const Icon(Icons.vibration_rounded, color: AppColors.primary),
+                  title: const Text('Subtle Haptic Feedback', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  subtitle: const Text('Gentle tactile response on key actions instead of click sounds', style: TextStyle(fontSize: 12)),
+                  value: audio.hapticsEnabled,
                   activeThumbColor: AppColors.primary,
                   onChanged: (val) {
-                    ref.read(audioServiceProvider).playClickSound();
-                    ref.read(themeModeProvider.notifier).setDarkMode(val);
+                    audio.setHapticsEnabled(val);
+                    setState(() {});
                   },
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
                   secondary: const Icon(Icons.music_note_rounded, color: AppColors.primary),
                   title: const Text('Nigerian National Anthem', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
-                  subtitle: const Text('Play authentic orchestral anthem on application startup', style: TextStyle(fontSize: 12)),
+                  subtitle: const Text('Optional orchestral anthem on cold application startup', style: TextStyle(fontSize: 12)),
                   value: audio.anthemOnStartup,
                   activeThumbColor: AppColors.primary,
                   onChanged: (val) {

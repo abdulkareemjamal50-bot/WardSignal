@@ -1,8 +1,11 @@
 import json
+import logging
 import uuid
 import base64
 import io
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -37,7 +40,7 @@ def optimize_avatar_data_uri(raw_avatar):
         encoded = base64.b64encode(buf.getvalue()).decode('ascii')
         return f"data:image/jpeg;base64,{encoded}"
     except Exception as e:
-        print(f"Avatar optimize fallback: {e}")
+        logger.warning("Avatar optimize fallback: %s", e)
         return trimmed
 
 
@@ -50,7 +53,7 @@ def log_audit_event(user_id, action, target_id=None, payload=None):
             payload=payload if isinstance(payload, str) else json.dumps(payload) if payload else None
         )
     except Exception as e:
-        print(f"Error logging audit event: {e}")
+        logger.warning("Error logging audit event: %s", e)
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
@@ -574,14 +577,14 @@ def notify_users(recipients, notification_type, title, message, report=None, act
                 from .email_service import send_notification_emails_async
                 send_notification_emails_async(notifs)
             except Exception as email_err:
-                print(f"Email notification dispatch warning: {email_err}")
+                logger.warning("Email notification dispatch warning: %s", email_err)
             try:
                 from .fcm_service import send_fcm_notifications_async
                 send_fcm_notifications_async(notifs)
             except Exception as fcm_err:
-                print(f"FCM notification dispatch warning: {fcm_err}")
+                logger.warning("FCM notification dispatch warning: %s", fcm_err)
     except Exception as e:
-        print(f"Error creating notifications: {e}")
+        logger.warning("Error creating notifications: %s", e)
 
 class NotificationListView(APIView):
     permission_classes = [IsAuthenticatedCustom]

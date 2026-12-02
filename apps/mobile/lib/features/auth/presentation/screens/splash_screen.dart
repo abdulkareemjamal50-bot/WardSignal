@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/routing/app_router.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
+import '../../../../core/theme/theme_provider.dart';
 import '../controllers/auth_controller.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -78,8 +80,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     audio
         .init()
-        .timeout(const Duration(milliseconds: 400), onTimeout: () {})
+        .timeout(const Duration(milliseconds: 350), onTimeout: () {})
         .then((_) {
+      // Only plays if user explicitly opted into the startup anthem in Settings
       audio.startAnthem();
     }).catchError((_) {});
 
@@ -91,9 +94,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         ref
             .read(authNotifierProvider.notifier)
             .checkSession()
-            .timeout(const Duration(milliseconds: 900), onTimeout: () {})
+            .timeout(const Duration(milliseconds: 850), onTimeout: () {})
             .catchError((_) {}),
-        Future.delayed(const Duration(milliseconds: 1200)),
+        // Brief brand beat so cold launch feels intentional without artificial sluggishness
+        Future.delayed(const Duration(milliseconds: 420)),
       ]);
 
       final user = ref.read(authNotifierProvider).user;
@@ -111,6 +115,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     } catch (_) {}
 
     if (!mounted) return;
+
+    Fix9jaStartupGuard.markSplashCompleted();
+    final brightness = MediaQuery.platformBrightnessOf(context);
+    ref.read(themeModeProvider.notifier).syncWithPlatformBrightness(brightness);
 
     if (isLoggedIn || onboardingCompleted) {
       context.go(RoutePaths.feed);
