@@ -12,7 +12,20 @@
           "package_name": "org.fix9ja.fix9ja"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "810544538190-atlrcnbsacdoteo5e0udh9eh7i3umser.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "org.fix9ja.fix9ja",
+            "certificate_hash": "8163a82fa900a824c0ff36cf1eb7fa5609d5336e"
+          }
+        },
+        {
+          "client_id": "810544538190-ra7k0rv5p54s37q53frjlqngm0sd57sn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDgYKwirkWhZVxdqSPrnYDVz1WLh5s6CEg"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "810544538190-ra7k0rv5p54s37q53frjlqngm0sd57sn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
