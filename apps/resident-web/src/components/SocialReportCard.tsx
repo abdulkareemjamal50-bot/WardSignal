@@ -155,7 +155,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   onViewStory,
 }) => {
   const { user } = useAuth();
-  const commentInputRef = useRef<HTMLInputElement | null>(null);
+  const commentInputRef = useRef<HTMLTextAreaElement | null>(null);
   const voiceNoteAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
@@ -203,6 +203,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [showAllComments, setShowAllComments] = useState<boolean>(false);
   const [commentText, setCommentText] = useState<string>('');
   const [submittingComment, setSubmittingComment] = useState<boolean>(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showEmojiKeyboard, setShowEmojiKeyboard] = useState<boolean>(false);
@@ -352,11 +353,12 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     }
   };
 
-  const handlePostComment = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handlePostComment = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     const trimmedContent = commentText.trim();
-    if (!trimmedContent) return;
+    if (!trimmedContent || submittingComment) return;
     setSubmittingComment(true);
+    setCommentError(null);
     const authorDisplay = user?.name || (user?.email ? user.email.split('@')[0] : undefined);
 
     try {
@@ -374,9 +376,12 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       }
       setCommentText('');
       setReplyingTo(null);
+      setCommentError(null);
       setShowAllComments(true);
     } catch (err: any) {
-      alert(err?.response?.data?.error || 'Could not post comment to server. Please check your connection and try again.');
+      setCommentError(
+        err?.response?.data?.error || 'Could not send comment. Check your connection and retry.'
+      );
     } finally {
       setSubmittingComment(false);
     }
@@ -493,17 +498,20 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     return null;
   }
 
+  const isActuallyLive = Boolean(report.isLive) && !report.videoUrl;
+  const isSavedReplay = !isActuallyLive && Boolean(report.videoUrl);
+
   return (
-    <article className="bg-white border border-slate-200/90 rounded-3xl shadow-xs overflow-hidden transition-all">
-      {/* 1. Instagram-Style Post Header */}
-      <div className="px-5 py-4 flex items-center justify-between gap-3">
-        <div className="flex items-center space-x-3.5 min-w-0">
-          {/* WhatsApp / Instagram-Style Author Avatar with Clickable Story Ring */}
+    <article className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden transition-all">
+      {/* 1. Clean Civic-Social Post Header (Full Display Name + Zero Clipping on Mobile Web) */}
+      <div className="px-3.5 sm:px-5 py-3.5 flex items-start justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-start space-x-3 min-w-0 flex-1">
+          {/* Author Avatar with Clean Ring */}
           {hasActiveStory ? (
             <button
               type="button"
               onClick={onViewStory}
-              className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-2 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 group/story"
+              className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-1 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 group/story mt-0.5"
               title={`Tap to view ${reporterName}'s active status update`}
             >
               {effectiveReporterAvatar ? (
@@ -513,17 +521,16 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                   className="w-10 h-10 rounded-full object-cover border-2 border-white"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center border-2 border-white">
+                <div className="w-10 h-10 rounded-full bg-[#147A52] text-white font-bold text-sm flex items-center justify-center border-2 border-white">
                   {reporterInitial}
                 </div>
               )}
-              {/* WhatsApp Green Status Indicator Dot */}
               <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#008751] border-2 border-white flex items-center justify-center shadow-xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-white" />
               </span>
             </button>
           ) : (
-            <div className="p-0.5 rounded-full border border-slate-200 shrink-0">
+            <div className={`p-0.5 rounded-full shrink-0 mt-0.5 ${isActuallyLive ? 'border-2 border-red-600' : 'border border-slate-200'}`}>
               {effectiveReporterAvatar ? (
                 <img
                   src={effectiveReporterAvatar}
@@ -531,53 +538,47 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                   className="w-10 h-10 rounded-full object-cover"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-full bg-slate-800 text-white font-bold text-sm flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-[#147A52] text-white font-bold text-sm flex items-center justify-center">
                   {reporterInitial}
                 </div>
               )}
             </div>
           )}
 
-          <div className="min-w-0">
-            <div className="flex items-center space-x-1.5 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
               {hasActiveStory ? (
                 <button
                   type="button"
                   onClick={onViewStory}
-                  className="font-bold text-sm text-slate-900 hover:text-[#008751] transition-colors truncate cursor-pointer text-left"
+                  className="font-bold text-sm text-slate-900 hover:text-[#008751] transition-colors break-words leading-snug cursor-pointer text-left"
                   title="View active status update"
                 >
                   {reporterName}
                 </button>
               ) : (
-                <span className="font-bold text-sm text-slate-900 truncate">{reporterName}</span>
+                <span className="font-bold text-sm text-slate-900 break-words leading-snug">
+                  {reporterName}
+                </span>
               )}
 
-              <Icon name="checkCircle" className="w-4 h-4 text-[#008751] shrink-0" strokeWidth={2.2} />
+              <Icon name="checkCircle" className="w-3.5 h-3.5 text-[#008751] shrink-0" strokeWidth={2.2} />
 
-              {/* WhatsApp-Style Clickable Story Badge if user has active status */}
-              {hasActiveStory && (
-                <button
-                  type="button"
-                  onClick={onViewStory}
-                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[10px] font-bold text-[#008751] transition-all active:scale-95 cursor-pointer ml-0.5"
-                  title="Click to view 24h status"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#008751] animate-ping" />
-                  <span>Status</span>
-                </button>
-              )}
-
-              {Boolean(report.isLive) && (
-                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-wide uppercase ml-1">
+              {isActuallyLive && (
+                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-wide uppercase">
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                   <span>Live</span>
+                </span>
+              )}
+              {isSavedReplay && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold tracking-wide uppercase">
+                  Replay
                 </span>
               )}
               <span className="text-xs text-slate-400 font-medium">&bull; {formatTimeAgo(report.createdAt)}</span>
             </div>
 
-            <div className="flex items-center space-x-2 text-xs text-slate-500 truncate mt-0.5">
+            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
               <span className="inline-flex items-center space-x-1 text-slate-600 font-medium truncate">
                 <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
                 <span className="truncate">{areaName}</span>
@@ -1388,47 +1389,90 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
           </div>
         </div>
 
-        {/* Clean Instagram-Style Comment Composer */}
-        <form onSubmit={handlePostComment} className="flex items-center gap-2 pt-1">
-          <div className="w-8 h-8 rounded-full overflow-hidden bg-[#008751] text-white text-xs font-bold flex items-center justify-center shrink-0 border border-emerald-600/30">
-            {user?.avatar ? (
-              <img src={user.avatar} alt={user.name || 'User'} className="w-full h-full object-cover" />
-            ) : user?.name ? (
-              user.name.charAt(0).toUpperCase()
-            ) : (
-              <Icon name="user" className="w-4 h-4 text-white/90" />
-            )}
+        {/* Advanced Multiline Comment Composer (Enabled/Disabled Send, Loading & Inline Retry) */}
+        <form onSubmit={handlePostComment} className="space-y-1.5 pt-1">
+          <div className="flex items-end gap-2">
+            <div className="w-8 h-8 rounded-full overflow-hidden bg-[#147A52] text-white text-xs font-bold flex items-center justify-center shrink-0 border border-emerald-600/30 mb-0.5">
+              {user?.avatar ? (
+                <img src={user.avatar} alt={user.name || 'User'} className="w-full h-full object-cover" />
+              ) : user?.name ? (
+                user.name.charAt(0).toUpperCase()
+              ) : (
+                <Icon name="user" className="w-4 h-4 text-white/90" />
+              )}
+            </div>
+
+            <div
+              className={`flex-1 min-w-0 flex items-end gap-1.5 rounded-2xl bg-white border px-3 py-1.5 shadow-2xs transition-colors ${
+                commentError
+                  ? 'border-red-400'
+                  : commentText.trim()
+                  ? 'border-[#147A52]/60 ring-1 ring-[#147A52]/15'
+                  : 'border-slate-200/90'
+              }`}
+            >
+              <textarea
+                ref={commentInputRef}
+                rows={1}
+                placeholder={user ? 'Write a comment...' : 'Write a comment as resident...'}
+                value={commentText}
+                onChange={(e) => {
+                  setCommentText(e.target.value);
+                  if (commentError) setCommentError(null);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handlePostComment();
+                  }
+                }}
+                className="flex-1 min-w-0 resize-none bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none py-1 leading-relaxed max-h-28"
+              />
+              <button
+                type="button"
+                onClick={() => setShowEmojiKeyboard((prev) => !prev)}
+                className={`p-1.5 rounded-full text-slate-400 hover:text-amber-500 cursor-pointer transition-colors shrink-0 ${
+                  showEmojiKeyboard ? 'text-amber-500' : ''
+                }`}
+                title="Quick reactions & phrases"
+                aria-label="Open quick reactions"
+              >
+                <Icon name="smile" className="w-4 h-4" />
+              </button>
+              <button
+                type="submit"
+                disabled={submittingComment || !commentText.trim()}
+                className={`p-2 rounded-full transition-colors shrink-0 ${
+                  submittingComment || !commentText.trim()
+                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-[#147A52] hover:bg-[#006B3F] text-white cursor-pointer'
+                }`}
+                aria-label="Send comment"
+              >
+                {submittingComment ? (
+                  <span className="block w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                ) : (
+                  <Icon name="send" className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 relative flex items-center">
-            <input
-              ref={commentInputRef}
-              type="text"
-              placeholder={user ? "Add a comment..." : "Add a comment as resident..."}
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              className="w-full pl-4 pr-16 py-2 text-xs rounded-full bg-white border border-slate-200/90 focus:outline-none focus:border-[#008751] focus:ring-1 focus:ring-[#008751]/20 shadow-2xs"
-            />
-            {/* Emoji Keyboard Drawer Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowEmojiKeyboard((prev) => !prev)}
-              className={`absolute right-8 text-slate-400 hover:text-amber-500 p-1 cursor-pointer transition-colors ${
-                showEmojiKeyboard ? 'text-amber-500 scale-110' : ''
-              }`}
-              title="Open emoji keyboard"
-            >
-              <Icon name="smile" className="w-4 h-4" />
-            </button>
-            <button
-              type="submit"
-              disabled={submittingComment || !commentText.trim()}
-              className="absolute right-1.5 p-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] disabled:opacity-40 text-white transition-colors cursor-pointer"
-              aria-label="Send comment"
-            >
-              <Icon name="send" className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {commentError && (
+            <div className="flex items-center justify-between gap-2 pl-10 pr-1 text-[11px] text-red-600 font-semibold">
+              <span className="truncate">{commentError}</span>
+              <button
+                type="button"
+                onClick={() => handlePostComment()}
+                disabled={submittingComment}
+                className="text-[#147A52] font-bold hover:underline shrink-0 cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
         </form>
       </div>
 

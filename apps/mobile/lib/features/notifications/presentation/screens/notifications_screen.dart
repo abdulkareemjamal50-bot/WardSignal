@@ -7,6 +7,7 @@ import '../../../../core/constants/app_radius.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/services/phone_notification_service.dart';
 import '../../../../core/widgets/empty_state_view.dart';
+import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
 import '../controllers/notifications_controller.dart';
 
@@ -187,24 +188,26 @@ class NotificationsScreen extends ConsumerWidget {
                       final isUnread = !notif.isRead;
 
                       IconData iconData = Icons.notifications_active_rounded;
-                      Color iconBg = AppColors.primarySoft;
                       Color iconColor = AppColors.primary;
 
-                      if (notif.type == 'STATUS_UPDATE') {
+                      final titleUpper = notif.title.toUpperCase();
+                      if (titleUpper.contains('LIVE') && !titleUpper.contains('ENDED')) {
+                        iconData = Icons.sensors_rounded;
+                        iconColor = const Color(0xFFDC2626);
+                      } else if (notif.type == 'REACTION') {
+                        iconData = Icons.favorite_rounded;
+                        iconColor = const Color(0xFFE11D48);
+                      } else if (notif.type == 'STATUS_UPDATE') {
                         iconData = Icons.trending_up_rounded;
-                        iconBg = AppColors.accentBlueLight;
                         iconColor = AppColors.accentBlue;
                       } else if (notif.type == 'PUBLIC_RESPONSE') {
                         iconData = Icons.forum_rounded;
-                        iconBg = const Color(0xFFD1FAE5);
                         iconColor = AppColors.statusResolved;
                       } else if (notif.type == 'NEW_REPORT') {
                         iconData = Icons.campaign_rounded;
-                        iconBg = AppColors.accentAmberLight;
                         iconColor = AppColors.accentAmber;
                       } else if (notif.type == 'COMMENT') {
-                        iconData = Icons.chat_bubble_outline_rounded;
-                        iconBg = AppColors.primarySoft;
+                        iconData = Icons.chat_bubble_rounded;
                         iconColor = AppColors.primary;
                       }
 
@@ -213,10 +216,10 @@ class NotificationsScreen extends ConsumerWidget {
                         padding: const EdgeInsets.all(14),
                         backgroundColor: isUnread
                             ? (isDark ? const Color(0xFF172E24) : Colors.white)
-                            : AppColors.surfaceLight,
+                            : (isDark ? AppColors.surfaceDark : AppColors.surfaceLight),
                         borderColor: isUnread
                             ? AppColors.primary.withValues(alpha: isDark ? 0.45 : 0.3)
-                            : AppColors.borderLight,
+                            : (isDark ? AppColors.borderDark : AppColors.borderLight),
                         onTap: () {
                           ref.read(audioServiceProvider).playClickSound();
                           notifier.markAsRead(notif.id);
@@ -227,14 +230,34 @@ class NotificationsScreen extends ConsumerWidget {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: iconBg,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(iconData, size: 20, color: iconColor),
+                            // Sender Profile Picture (or clean default Fix9ja avatar) + Type Corner Badge
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Fix9jaAvatar(
+                                  avatar: notif.actorAvatar,
+                                  name: notif.actorName,
+                                  radius: 21,
+                                  showVerifiedBadge: false,
+                                ),
+                                Positioned(
+                                  right: -3,
+                                  bottom: -2,
+                                  child: Container(
+                                    width: 20,
+                                    height: 20,
+                                    decoration: BoxDecoration(
+                                      color: iconColor,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: isDark ? AppColors.surfaceDark : Colors.white,
+                                        width: 1.8,
+                                      ),
+                                    ),
+                                    child: Icon(iconData, size: 10.5, color: Colors.white),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -242,47 +265,65 @@ class NotificationsScreen extends ConsumerWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          notif.title,
+                                          notif.actorName,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: isUnread ? FontWeight.w700 : FontWeight.w600,
-                                            color: AppColors.textPrimaryLight,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                                           ),
                                         ),
                                       ),
                                       if (isUnread) ...[
                                         const SizedBox(width: 6),
-                                        Container(
-                                          width: 8,
-                                          height: 8,
-                                          decoration: const BoxDecoration(
-                                            color: AppColors.primary,
-                                            shape: BoxShape.circle,
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 4),
+                                          child: Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: const BoxDecoration(
+                                              color: AppColors.primary,
+                                              shape: BoxShape.circle,
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ],
                                   ),
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 2),
                                   Text(
-                                    notif.message,
+                                    notif.title,
                                     style: TextStyle(
                                       fontSize: 13,
-                                      color: AppColors.textSecondaryLight,
-                                      height: 1.4,
+                                      fontWeight: isUnread ? FontWeight.w700 : FontWeight.w600,
+                                      color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                                      height: 1.35,
                                     ),
                                   ),
-                                  const SizedBox(height: 8),
+                                  if (notif.message.trim().isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      notif.message,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 7),
                                   Text(
                                     notif.createdAt != null
                                         ? DateFormat('dd MMM yyyy • hh:mm a').format(notif.createdAt!.toLocal())
                                         : 'Just now',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: AppColors.textMutedLight,
+                                      color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),

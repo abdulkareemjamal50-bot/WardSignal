@@ -321,3 +321,103 @@ class LiveBroadcastSystemTests(TestCase):
             ).count(),
             1,
         )
+
+    def test_stale_live_reconciliation_single_active_live_and_notification_avatars(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.resident_b.avatar = "https://fix9ja.example/avatars/mary.jpg"
+        self.resident_b.save(update_fields=["avatar"])
+
+        client_a = self._client_for(self.resident_a)
+        client_b = self._client_for(self.resident_b)
+
+        # 1. Simulate a stale old live WITH a saved replay video (should be reconciled to is_live=False)
+        stale_replay = Report.objects.create(
+            title="Old Stale Replay Broadcast",
+            description="Finished days ago but left is_live=True",
+            reporter=self.resident_a,
+            category=self.category,
+            is_live=True,
+            video_url="https://fix9ja.example/media/old_replay.mp4",
+        )
+        # 2. Simulate an abandoned live from 2 hours ago with no heartbeat
+        abandoned = Report.objects.create(
+            title="Abandoned Live Stream",
+            description="Phone lost power during broadcast",
+            reporter=self.resident_b,
+            category=self.category,
+            is_live=True,
+        )
+        Report.objects.filter(id=abandoned.id).update(
+            updated_at=timezone.now() - timedelta(hours=2)
+        )
+
+        # Listing active live alerts reconciles both stale records while preserving replay video
+        alerts_res = client_b.get("/api/reports/live-alerts/")
+        self.assertEqual(alerts_res.status_code, 200)
+        self.assertEqual(alerts_res.data["count"], 0)
+
+        stale_replay.refresh_from_db()
+        abandoned.refresh_from_db()
+        self.assertFalse(stale_replay.is_live)
+        self.assertEqual(stale_replay.video_url, "https://fix9ja.example/media/old_replay.mp4")
+        self.assertFalse(abandoned.is_live)
+
+        # 3. Starting a second live for User A automatically closes User A's first live
+        r1 = client_a.post(
+            "/api/reports/",
+            {
+                "title": "First Live Stream",
+                "description": "Initial live",
+                "categoryId": str(self.category.id),
+                "publicArea": "Ikeja, Lagos",
+                "isLive": True,
+            },
+            format="json",
+        )
+        self.assertEqual(r1.status_code, 201)
+        id1 = r1.data["report"]["id"]
+
+        r2 = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Second Live Stream",
+                "description": "New live replacing first",
+                "categoryId": str(self.category.id),
+                "publicArea": "Ikeja, Lagos",
+                "isLive": True,
+            },
+            format="json",
+        )
+        self.assertEqual(r2.status_code, 201)
+        id2 = r2.data["report"]["id"]
+
+        self.assertFalse(Report.objects.get(id=id1).is_live)
+        self.assertTrue(Report.objects.get(id=id2).is_live)
+
+        # 4. User B likes and comments -> User A's notifications include Mary's real name & avatar
+        rx_res = client_b.post(f"/api/reports/{id2}/react/", {"reactionType": "LOVE"}, format="json")
+        self.assertEqual(rx_res.status_code, 200)
+        cm_res = client_b.post(
+            f"/api/reports/{id2}/comments/",
+            {"content": "Stay safe out there!"},
+            format="json",
+        )
+        self.assertEqual(cm_res.status_code, 201)
+
+        notifs_res = client_a.get("/api/users/notifications/")
+        self.assertEqual(notifs_res.status_code, 200)
+        notifs = notifs_res.data["notifications"]
+        like_notif = next((n for n in notifs if n["type"] == "REACTION" and n["reportId"] == id2), None)
+        comment_notif = next((n for n in notifs if n["type"] == "COMMENT" and n["reportId"] == id2), None)
+
+        self.assertIsNotNone(like_notif)
+        self.assertEqual(like_notif["actorName"], self.resident_b.name)
+        self.assertEqual(like_notif["actorAvatar"], "https://fix9ja.example/avatars/mary.jpg")
+        self.assertIn("liked your post", like_notif["title"])
+
+        self.assertIsNotNone(comment_notif)
+        self.assertEqual(comment_notif["actorName"], self.resident_b.name)
+        self.assertEqual(comment_notif["actorAvatar"], "https://fix9ja.example/avatars/mary.jpg")
+        self.assertIn("commented on your post", comment_notif["title"])

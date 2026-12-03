@@ -53,10 +53,12 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   final Ref _ref;
   Timer? _pollTimer;
   bool _hasLoadedInitialBatch = false;
+  bool _isFetching = false;
+  String? _fcmSyncedForUserId;
 
   NotificationsNotifier(this._repository, this._ref) : super(const NotificationsState()) {
     loadNotifications();
-    _pollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+    _pollTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       loadNotifications(silent: true);
     });
   }
@@ -68,33 +70,45 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   }
 
   Future<void> loadNotifications({bool silent = false}) async {
+    if (_isFetching) return;
     final user = _ref.read(authNotifierProvider).user;
     if (user == null) {
-      state = const NotificationsState();
+      _fcmSyncedForUserId = null;
+      _hasLoadedInitialBatch = false;
+      if (state.notifications.isNotEmpty || state.unreadCount != 0) {
+        state = const NotificationsState();
+      }
       return;
     }
 
-    // Bind FCM foreground/deep-link listeners and register device token cleanly
-    Fix9jaFirebaseService.syncFcmAndBindListeners(
-      onRegisterToken: (token) => _repository.registerDeviceToken(token),
-      onForegroundMessage: ({
-        required String notificationId,
-        required String title,
-        required String body,
-        String? reportId,
-      }) async {
-        final phoneCtrl = _ref.read(phoneNotificationProvider.notifier);
-        await phoneCtrl.showPhoneNotification(
-          notificationId: notificationId,
-          title: title,
-          body: body,
-          reportId: reportId,
-        );
-        // Refresh notification inbox silently so unread badge stays synchronized
-        loadNotifications(silent: true);
-      },
-    ).ignore();
+    // Bind FCM foreground/deep-link listeners and register device token ONCE per user session
+    if (_fcmSyncedForUserId != user.id) {
+      _fcmSyncedForUserId = user.id;
+      Fix9jaFirebaseService.syncFcmAndBindListeners(
+        onRegisterToken: (token) => _repository.registerDeviceToken(token),
+        onForegroundMessage: ({
+          required String notificationId,
+          required String title,
+          required String body,
+          String? reportId,
+        }) async {
+          final phoneCtrl = _ref.read(phoneNotificationProvider.notifier);
+          await phoneCtrl.showPhoneNotification(
+            notificationId: notificationId,
+            title: title,
+            body: body,
+            reportId: reportId,
+          );
+          _ref.read(audioServiceProvider).playNotificationSound(
+                notificationId: notificationId,
+              );
+          // Refresh notification inbox silently so unread badge stays synchronized
+          loadNotifications(silent: true);
+        },
+      ).ignore();
+    }
 
+    _isFetching = true;
     if (!silent) {
       state = state.copyWith(isLoading: true, clearError: true);
     }
@@ -117,7 +131,9 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
             .toList();
 
         if (newlyArrivedUnread.isNotEmpty) {
-          _ref.read(audioServiceProvider).playNotificationSound();
+          _ref.read(audioServiceProvider).playNotificationSound(
+                notificationId: newlyArrivedUnread.first.id,
+              );
           if (phoneNotifState.isActive) {
             for (final n in newlyArrivedUnread.take(3)) {
               await phoneNotifCtrl.showPhoneNotification(
@@ -138,12 +154,14 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
         isLoading: false,
       );
     } catch (e) {
-      if (!silent) {
+      if (!silent && mounted) {
         state = state.copyWith(
           isLoading: false,
           errorMessage: e.toString().replaceFirst('Exception: ', ''),
         );
       }
+    } finally {
+      _isFetching = false;
     }
   }
 

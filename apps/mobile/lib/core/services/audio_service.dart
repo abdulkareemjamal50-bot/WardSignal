@@ -23,6 +23,9 @@ class AudioService {
   bool _anthemOnStartup = false;
   bool _isAnthemPlaying = false;
   bool _initialized = false;
+  final Set<String> _playedNotificationIds = <String>{};
+  DateTime? _lastNotificationSoundAt;
+  DateTime? _lastClickSoundAt;
 
   bool get hapticsEnabled => _hapticsEnabled;
   bool get notificationSoundsEnabled => _notificationSoundsEnabled;
@@ -81,7 +84,24 @@ class AudioService {
     } catch (_) {}
   }
 
-  Future<void> playNotificationSound() async {
+  Future<void> playNotificationSound({String? notificationId}) async {
+    if (notificationId != null && notificationId.isNotEmpty) {
+      if (_playedNotificationIds.contains(notificationId)) {
+        return;
+      }
+      _playedNotificationIds.add(notificationId);
+      if (_playedNotificationIds.length > 200) {
+        _playedNotificationIds.remove(_playedNotificationIds.first);
+      }
+    }
+
+    final now = DateTime.now();
+    if (_lastNotificationSoundAt != null &&
+        now.difference(_lastNotificationSoundAt!).inMilliseconds < 800) {
+      return;
+    }
+    _lastNotificationSoundAt = now;
+
     if (_hapticsEnabled) {
       try {
         await HapticFeedback.lightImpact();
@@ -90,8 +110,9 @@ class AudioService {
     if (!_notificationSoundsEnabled) return;
     try {
       final player = _getFxPlayer();
+      await player.setReleaseMode(ReleaseMode.stop);
       await player.stop();
-      await player.play(AssetSource('audio/notification.wav'), volume: 0.55);
+      await player.play(AssetSource('audio/notification.wav'), volume: 0.52);
     } catch (e) {
       debugPrint('Notification sound playback error: $e');
     }
@@ -106,14 +127,22 @@ class AudioService {
     if (!_inAppSoundsEnabled) return;
     try {
       final player = _getFxPlayer();
+      await player.setReleaseMode(ReleaseMode.stop);
       await player.stop();
-      await player.play(AssetSource('audio/success.wav'), volume: 0.45);
+      await player.play(AssetSource('audio/success.wav'), volume: 0.40);
     } catch (e) {
       debugPrint('Success sound playback error: $e');
     }
   }
 
   Future<void> playClickSound() async {
+    final now = DateTime.now();
+    if (_lastClickSoundAt != null &&
+        now.difference(_lastClickSoundAt!).inMilliseconds < 90) {
+      return;
+    }
+    _lastClickSoundAt = now;
+
     if (_hapticsEnabled) {
       try {
         await HapticFeedback.selectionClick();
@@ -122,8 +151,9 @@ class AudioService {
     if (!_inAppSoundsEnabled) return;
     try {
       final player = _getFxPlayer();
+      await player.setReleaseMode(ReleaseMode.stop);
       await player.stop();
-      await player.play(AssetSource('audio/click.wav'), volume: 0.28);
+      await player.play(AssetSource('audio/click.wav'), volume: 0.25);
     } catch (e) {
       debugPrint('Click sound playback error: $e');
     }

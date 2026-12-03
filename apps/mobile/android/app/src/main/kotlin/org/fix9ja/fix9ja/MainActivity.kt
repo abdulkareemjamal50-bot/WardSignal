@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaRecorder
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -24,6 +25,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val NOTIF_CHANNEL_NAME = "org.fix9ja.fix9ja/native_notifications"
         private const val AUDIO_CHANNEL_NAME = "org.fix9ja.fix9ja/native_audio_recorder"
+        private const val LINKS_CHANNEL_NAME = "org.fix9ja.fix9ja/native_links"
         private const val ANDROID_NOTIF_CHANNEL_ID = "fix9ja_civic_alerts"
         private const val REQ_CODE_POST_NOTIFICATIONS = 4101
         private const val REQ_CODE_RECORD_AUDIO = 4102
@@ -195,6 +197,33 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+
+        // 3. Native Android External Links Channel (Direct WhatsApp Deep-Link with Browser Fallback)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LINKS_CHANNEL_NAME).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "openWhatsApp" -> {
+                    val phone = (call.argument<String>("phone") ?: "2349024759576").replace(Regex("[^0-9]"), "")
+                    val message = call.argument<String>("message") ?: "Hello Fix9ja Civic Desk, I need assistance."
+                    val encodedText = Uri.encode(message)
+                    val opened = tryLaunchUri("whatsapp://send?phone=$phone&text=$encodedText") ||
+                        tryLaunchUri("https://wa.me/$phone?text=$encodedText")
+                    result.success(opened)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun tryLaunchUri(rawUri: String): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rawUri)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

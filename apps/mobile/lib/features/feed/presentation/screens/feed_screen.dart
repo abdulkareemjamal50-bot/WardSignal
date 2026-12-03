@@ -48,6 +48,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   final Map<String, FocusNode> _inlineCommentFocusNodes = {};
   final Map<String, ReportCommentModel?> _inlineReplyingTo = {};
   final Set<String> _submittingInlineCommentIds = {};
+  final Map<String, String?> _inlineCommentErrors = {};
 
   TextEditingController _commentControllerFor(String reportId) {
     return _inlineCommentControllers.putIfAbsent(
@@ -80,6 +81,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     setState(() {
       _submittingInlineCommentIds.add(report.id);
+      _inlineCommentErrors.remove(report.id);
     });
 
     final ok = await feedNotifier.addCommentInline(report.id, text);
@@ -90,21 +92,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       if (ok) {
         controller.clear();
         _inlineReplyingTo[report.id] = null;
+        _inlineCommentErrors.remove(report.id);
         _expandedCommentPostIds.add(report.id);
+      } else {
+        _inlineCommentErrors[report.id] =
+            'Could not send comment. Check your connection and tap Retry.';
       }
     });
 
     if (ok) {
       _commentFocusFor(report.id).unfocus();
-      ref.read(audioServiceProvider).playNotificationSound();
+      ref.read(audioServiceProvider).playSuccessSound();
     } else {
       ref.read(audioServiceProvider).playErrorSound();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not post comment. Please sign in or check connection.'),
-          backgroundColor: AppColors.accentRed,
-        ),
-      );
     }
   }
 
@@ -380,7 +380,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         title: latest.title,
         message: latest.message,
       );
-      ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+      // Only refresh the entire Feed for new posts or live broadcast transitions —
+      // never force a full feed reload on likes/comments!
+      final tUpper = latest.title.toUpperCase();
+      if (latest.type == 'NEW_REPORT' || tUpper.contains('LIVE')) {
+        ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
+      }
     }
   }
 });
@@ -449,97 +454,118 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: RefreshIndicator(
               onRefresh: () => feedNotifier.loadReports(forceRefresh: true),
               color: AppColors.primary,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                children: [
-                  // 1. 24-Hour Civic Stories / Community Status Bar (Web Parity)
-                  const CivicStoriesBar(),
-                  const SizedBox(height: 8),
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // 1. 24-Hour Civic Stories / Community Status Bar (Web Parity)
+                          const CivicStoriesBar(),
+                          const SizedBox(height: 8),
 
-                  // 2. Social Composer Card (Web Parity)
-                  _buildSocialComposerCard(context),
-                  const SizedBox(height: 12),
+                          // 2. Social Composer Card (Web Parity)
+                          _buildSocialComposerCard(context),
+                          const SizedBox(height: 12),
 
-                  // 3. Community Pulse / Live Metrics Tracker (Web Parity)
-                  _buildCommunityPulseCard(context, feedState),
-                  const SizedBox(height: 12),
+                          // 3. Community Pulse / Live Metrics Tracker (Web Parity)
+                          _buildCommunityPulseCard(context, feedState),
+                          const SizedBox(height: 12),
 
-                  // 4. Unified Feed Filter System (Single Source of Truth)
-                  _buildMobileFilterSection(context, feedState, feedNotifier, categoriesAsync),
-                  const SizedBox(height: 14),
+                          // 4. Unified Feed Filter System (Single Source of Truth)
+                          _buildMobileFilterSection(context, feedState, feedNotifier, categoriesAsync),
+                          const SizedBox(height: 14),
 
-                  // Non-destructive network retry banner (never wipes loaded feed items)
-                  if (feedState.errorMessage != null && feedState.errorMessage!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF451A03).withValues(alpha: 0.7)
-                              : const Color(0xFFFFFBEB),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.wifi_off_rounded, size: 18, color: Color(0xFFD97706)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                feedState.reports.isNotEmpty
-                                    ? 'Showing saved reports — pull down or tap Retry to refresh.'
-                                    : feedState.errorMessage!,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                          // Non-destructive network retry banner (never wipes loaded feed items)
+                          if (feedState.errorMessage != null && feedState.errorMessage!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF451A03).withValues(alpha: 0.7)
+                                      : const Color(0xFFFFFBEB),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.wifi_off_rounded, size: 18, color: Color(0xFFD97706)),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        feedState.reports.isNotEmpty
+                                            ? 'Showing saved reports — pull down or tap Retry to refresh.'
+                                            : feedState.errorMessage!,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => feedNotifier.loadReports(forceRefresh: true),
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(0, 32),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                                      ),
+                                      child: const Text(
+                                        'Retry',
+                                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                            TextButton(
-                              onPressed: () => feedNotifier.loadReports(forceRefresh: true),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(0, 32),
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
-                              ),
-                              child: const Text(
-                                'Retry',
-                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-                              ),
-                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // 6. Lazy-Loaded Report Cards Feed List (prevents UI freeze on large feeds)
+                  if (feedState.isLoading && feedState.reports.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          children: [
+                            ReportCardSkeleton(),
+                            ReportCardSkeleton(),
                           ],
                         ),
                       ),
-                    ),
-
-                  // 6. Report Cards Feed List
-                  if (feedState.isLoading && feedState.reports.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Column(
-                        children: [
-                          ReportCardSkeleton(),
-                          ReportCardSkeleton(),
-                        ],
-                      ),
                     )
                   else if (reports.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 32),
-                      child: EmptyStateView(
-                        title: 'No Reports Found',
-                        message: 'No civic infrastructure reports match your current filters. Tap the center + button to report a defect.',
-                        icon: Icons.search_off_rounded,
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+                        child: EmptyStateView(
+                          title: 'No Reports Found',
+                          message: 'No civic infrastructure reports match your current filters. Tap the center + button to report a defect.',
+                          icon: Icons.search_off_rounded,
+                        ),
                       ),
                     )
                   else
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Column(
-                        children: reports.map((r) => _buildAdvancedReportCard(context, r, feedNotifier)).toList(),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) => _buildAdvancedReportCard(
+                            context,
+                            reports[index],
+                            feedNotifier,
+                          ),
+                          childCount: reports.length,
+                        ),
                       ),
                     ),
                 ],
@@ -1420,20 +1446,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       activeBadgeTypes.addAll(['LOVE', 'LIKE']);
     }
 
+    final isActuallyLive =
+        report.isLive && (report.videoUrl == null || report.videoUrl!.trim().isEmpty);
+    final isSavedReplay =
+        !isActuallyLive && report.videoUrl != null && report.videoUrl!.trim().isNotEmpty;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: isDark ? AppColors.surfaceDark : Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.045),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.035),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -1441,11 +1472,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Instagram / Facebook Author Header
+          // 1. Clean Civic-Social Author Header (Full display name, zero awkward clipping)
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 13, 10, 11),
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 GestureDetector(
                   onTap: hasActiveStory
@@ -1463,34 +1494,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         }
                       : () => context.push('/app/report/${report.id}'),
                   child: Container(
-                    padding: const EdgeInsets.all(2.2),
+                    padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: hasActiveStory
-                          ? const LinearGradient(
-                              colors: [Color(0xFF008751), Color(0xFF10B981), Color(0xFFF59E0B)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            )
-                          : LinearGradient(
-                              colors: [
-                                AppColors.primary.withValues(alpha: 0.45),
-                                const Color(0xFF10B981).withValues(alpha: 0.25),
-                              ],
-                            ),
+                      border: Border.all(
+                        color: isActuallyLive
+                            ? const Color(0xFFDC2626)
+                            : (hasActiveStory
+                                ? AppColors.primary
+                                : (isDark ? AppColors.borderDark : const Color(0xFFCBD5E1))),
+                        width: (isActuallyLive || hasActiveStory) ? 2 : 1,
+                      ),
                     ),
-                    child: Container(
-                      padding: const EdgeInsets.all(1.5),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.surfaceDark : Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Fix9jaAvatar(
-                        avatar: displayAvatar,
-                        name: displayReporterName,
-                        radius: 18,
-                        showVerifiedBadge: true,
-                      ),
+                    child: Fix9jaAvatar(
+                      avatar: displayAvatar,
+                      name: displayReporterName,
+                      radius: 19,
+                      showVerifiedBadge: true,
                     ),
                   ),
                 ),
@@ -1501,72 +1521,137 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // Complete Display Name wraps cleanly (up to 2 lines) without awkward truncation
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Flexible(
-                              child: Text(
-                                displayReporterName,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14,
-                                  letterSpacing: -0.2,
-                                  color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: displayReporterName,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14.5,
+                                        height: 1.25,
+                                        letterSpacing: -0.15,
+                                        color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    const WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Padding(
+                                        padding: EdgeInsets.only(left: 4),
+                                        child: Icon(
+                                          Icons.verified_rounded,
+                                          size: 14.5,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.verified_rounded, size: 14.5, color: AppColors.primary),
-                            const SizedBox(width: 5),
+                            const SizedBox(width: 6),
+                            IconButton(
+                              icon: Icon(
+                                Icons.more_horiz_rounded,
+                                size: 20,
+                                color: isDark ? AppColors.textSecondaryDark : const Color(0xFF64748B),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.all(2),
+                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                              onPressed: () => _openPostMoreMenu(context, report),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        // Metadata & Status Row (overflow-safe Wrap)
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                             Text(
-                              '• ${_formatSocialTimeAgo(report.createdAt)}',
+                              _formatSocialTimeAgo(report.createdAt),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                                 color: isDark ? AppColors.textMutedDark : const Color(0xFF64748B),
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on_rounded, size: 12, color: AppColors.primary),
-                            const SizedBox(width: 2.5),
-                            Flexible(
-                              child: Text(
-                                '${report.publicArea ?? 'Nigeria'} • ${report.categoryName ?? 'Civic'}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? AppColors.textSecondaryDark : const Color(0xFF64748B),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            Text(
+                              '•',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isDark ? AppColors.textMutedDark : const Color(0xFF94A3B8),
                               ),
                             ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.location_on_outlined, size: 12, color: AppColors.primary),
+                                const SizedBox(width: 2),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 185),
+                                  child: Text(
+                                    report.publicArea ?? 'Nigeria',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Fix9jaStatusBadge(status: report.status),
+                            if (isActuallyLive)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFDC2626),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'LIVE',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              )
+                            else if (isSavedReplay)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? AppColors.surfaceMutedDark
+                                      : const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'REPLAY',
+                                  style: TextStyle(
+                                    color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 112),
-                  child: Fix9jaStatusBadge(status: report.status),
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.more_horiz_rounded,
-                    size: 20,
-                    color: isDark ? AppColors.textSecondaryDark : const Color(0xFF64748B),
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.all(4),
-                  constraints: const BoxConstraints(),
-                  onPressed: () => _openPostMoreMenu(context, report),
                 ),
               ],
             ),
@@ -1587,11 +1672,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  if (report.isLive || (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty))
+                  if (isActuallyLive || (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty))
                     Fix9jaVideoPlayer(
                       videoUrl: report.videoUrl ?? '',
                       coverImageUrl: report.coverImage,
-                      isLive: report.isLive,
+                      isLive: isActuallyLive,
                       height: 265,
                       reportId: report.id,
                       title: report.title,
@@ -1611,7 +1696,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   Positioned(
                     top: 10,
                     left: 12,
-                    child: report.isLive
+                    child: isActuallyLive
                         ? Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
@@ -2456,71 +2541,154 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ],
 
                         const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isDark ? AppColors.surfaceMutedDark.withValues(alpha: 0.7) : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(
-                              color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Fix9jaAvatar(
-                                avatar: curUser?.avatar,
-                                name: curUser?.name ?? 'Me',
-                                radius: 12,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: TextField(
-                                  controller: commentCtrl,
-                                  focusNode: commentFocus,
-                                  textInputAction: TextInputAction.send,
-                                  onSubmitted: (_) => _submitInlineComment(report, feedNotifier),
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
-                                  ),
-                                  decoration: InputDecoration(
-                                    hintText: replyingTo != null
-                                        ? 'Reply to @${replyingTo.userName ?? 'Resident'}...'
-                                        : 'Write a comment...',
-                                    hintStyle: TextStyle(
-                                      fontSize: 12,
-                                      color: isDark ? AppColors.textMutedDark : const Color(0xFF94A3B8),
+                        // Advanced Multiline Comment Composer with Dynamic Enabled/Disabled Send & Retry
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: commentCtrl,
+                          builder: (context, textVal, _) {
+                            final hasText = textVal.text.trim().isNotEmpty;
+                            final canSend = hasText && !isSending;
+                            final inlineErr = _inlineCommentErrors[report.id];
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? AppColors.surfaceMutedDark.withValues(alpha: 0.7)
+                                        : const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: inlineErr != null
+                                          ? AppColors.accentRed.withValues(alpha: 0.55)
+                                          : (hasText
+                                              ? AppColors.primary.withValues(alpha: 0.45)
+                                              : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0))),
                                     ),
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 5),
+                                        child: Fix9jaAvatar(
+                                          avatar: curUser?.avatar,
+                                          name: curUser?.name ?? 'Me',
+                                          radius: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: commentCtrl,
+                                          focusNode: commentFocus,
+                                          minLines: 1,
+                                          maxLines: 4,
+                                          keyboardType: TextInputType.multiline,
+                                          textInputAction: TextInputAction.newline,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            height: 1.35,
+                                            color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
+                                          ),
+                                          decoration: InputDecoration(
+                                            hintText: replyingTo != null
+                                                ? 'Reply to @${replyingTo.userName ?? 'Resident'}...'
+                                                : 'Write a comment...',
+                                            hintStyle: TextStyle(
+                                              fontSize: 12.5,
+                                              color: isDark ? AppColors.textMutedDark : const Color(0xFF94A3B8),
+                                            ),
+                                            border: InputBorder.none,
+                                            isDense: true,
+                                            contentPadding: const EdgeInsets.symmetric(vertical: 7),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Semantics(
+                                        button: true,
+                                        enabled: canSend,
+                                        label: 'Send comment',
+                                        child: Material(
+                                          color: canSend
+                                              ? AppColors.primary
+                                              : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
+                                          shape: const CircleBorder(),
+                                          child: InkWell(
+                                            customBorder: const CircleBorder(),
+                                            onTap: canSend
+                                                ? () => _submitInlineComment(report, feedNotifier)
+                                                : null,
+                                            child: SizedBox(
+                                              width: 34,
+                                              height: 34,
+                                              child: Center(
+                                                child: isSending
+                                                    ? const SizedBox(
+                                                        width: 15,
+                                                        height: 15,
+                                                        child: CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: Colors.white,
+                                                        ),
+                                                      )
+                                                    : Icon(
+                                                        Icons.send_rounded,
+                                                        size: 16,
+                                                        color: canSend
+                                                            ? Colors.white
+                                                            : (isDark ? AppColors.textMutedDark : const Color(0xFF94A3B8)),
+                                                      ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              InkWell(
-                                onTap: isSending ? null : () => _submitInlineComment(report, feedNotifier),
-                                borderRadius: BorderRadius.circular(16),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(5),
-                                  child: isSending
-                                      ? const SizedBox(
-                                          width: 15,
-                                          height: 15,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
+                                if (inlineErr != null) ...[
+                                  const SizedBox(height: 5),
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.error_outline_rounded, size: 13.5, color: AppColors.accentRed),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          inlineErr,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.accentRed,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: isSending
+                                            ? null
+                                            : () => _submitInlineComment(report, feedNotifier),
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                                          minimumSize: Size.zero,
+                                        ),
+                                        child: const Text(
+                                          'Retry',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
                                             color: AppColors.primary,
                                           ),
-                                        )
-                                      : const Icon(
-                                          Icons.send_rounded,
-                                          size: 16,
-                                          color: AppColors.primary,
                                         ),
-                                ),
-                              ),
-                            ],
-                          ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            );
+                          },
                         ),
                       ],
                     );
@@ -2583,22 +2751,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Widget _buildCoverImage(String url, {double height = 255}) {
     final trimmed = url.trim();
-    if (trimmed.startsWith('data:image/')) {
-      try {
-        final commaIdx = trimmed.indexOf(',');
-        final base64Str = commaIdx != -1 ? trimmed.substring(commaIdx + 1) : trimmed;
-        final bytes = base64Decode(base64Str);
-        return Image.memory(bytes, height: height, width: double.infinity, fit: BoxFit.cover);
-      } catch (_) {}
-    } else if (trimmed.startsWith('file://') || File(trimmed).existsSync()) {
-      try {
-        final cleanPath = trimmed.startsWith('file://') ? trimmed.replaceFirst('file://', '') : trimmed;
-        final file = File(cleanPath);
-        if (file.existsSync()) {
-          return Image.file(file, height: height, width: double.infinity, fit: BoxFit.cover);
-        }
-      } catch (_) {}
-    } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       final resolvedUrl = (trimmed.startsWith('http://localhost:8000/') || trimmed.startsWith('http://127.0.0.1:8000/'))
           ? '${AppConfig.apiBaseUrl}${Uri.parse(trimmed).path}'
           : trimmed;
@@ -2634,8 +2787,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ),
         ),
       );
+    } else if (trimmed.startsWith('data:image/')) {
+      try {
+        final commaIdx = trimmed.indexOf(',');
+        final base64Str = commaIdx != -1 ? trimmed.substring(commaIdx + 1) : trimmed;
+        final bytes = base64Decode(base64Str);
+        return Image.memory(bytes, height: height, width: double.infinity, fit: BoxFit.cover);
+      } catch (_) {}
     } else if (trimmed.startsWith('assets/')) {
       return Image.asset(trimmed, height: height, width: double.infinity, fit: BoxFit.cover);
+    } else if (trimmed.startsWith('file://') || trimmed.startsWith('/')) {
+      try {
+        final cleanPath = trimmed.startsWith('file://') ? trimmed.replaceFirst('file://', '') : trimmed;
+        final file = File(cleanPath);
+        if (file.existsSync()) {
+          return Image.file(file, height: height, width: double.infinity, fit: BoxFit.cover);
+        }
+      } catch (_) {}
     }
     return Container(
       height: height,

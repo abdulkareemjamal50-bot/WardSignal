@@ -10,6 +10,7 @@ import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/routing/route_paths.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/services/phone_notification_service.dart';
+import '../../../../core/services/whatsapp_contact_service.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
 import '../../../../core/widgets/fix9ja_button.dart';
 import '../../../../core/widgets/fix9ja_card.dart';
@@ -1196,16 +1197,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _buildSettingsTile(
             icon: Icons.chat_bubble_outline_rounded,
             title: 'Fix9ja WhatsApp Civic Desk',
-            subtitle: 'Direct WhatsApp link to municipal support team',
+            subtitle: 'Chat directly with Fix9ja civic support on WhatsApp',
             iconColor: const Color(0xFF25D366),
             onTap: () {
-              ref.read(audioServiceProvider).playClickSound();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Connecting to Fix9ja WhatsApp Civic Helpline (+234 800 FIX9JA)...'),
-                  backgroundColor: Color(0xFF065F46),
-                ),
-              );
+              WhatsAppContactService.openFix9jaWhatsAppSupport(context);
             },
           ),
           const SizedBox(height: 14),

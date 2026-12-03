@@ -596,11 +596,25 @@ class NotificationListView(APIView):
 
         results = []
         for n in notifs:
+            actor = n.actor
+            if actor:
+                raw_name = (actor.name or '').strip()
+                resolved_actor_name = (
+                    raw_name
+                    if raw_name and raw_name.lower() not in ('user', 'community guest', 'community resident')
+                    else (actor.email.split('@')[0] if actor.email else 'Fix9ja Resident')
+                )
+                actor_avatar = actor.avatar if actor.avatar else None
+            else:
+                resolved_actor_name = 'Fix9ja Municipal Desk'
+                actor_avatar = None
+
             results.append({
                 'id': str(n.id),
                 'recipientId': str(n.recipient_id),
                 'actorId': str(n.actor_id) if n.actor_id else None,
-                'actorName': n.actor.name if n.actor else 'Fix9ja Municipal Desk',
+                'actorName': resolved_actor_name,
+                'actorAvatar': actor_avatar,
                 'reportId': str(n.report_id) if n.report_id else None,
                 'type': n.type,
                 'title': n.title,

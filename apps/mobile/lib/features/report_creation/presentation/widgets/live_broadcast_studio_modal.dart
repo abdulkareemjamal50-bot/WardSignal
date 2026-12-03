@@ -493,18 +493,29 @@ class _LiveBroadcastStudioModalState
     // If modal is torn down while still broadcasting, safely stop camera & finalize on app controller
     final ctrl = _cameraController;
     _cameraController = null;
-    if (_liveController.currentState.isBroadcasting && !_isStoppingCamera) {
+    if (_liveController.mounted &&
+        _liveController.currentState.isBroadcasting &&
+        !_isStoppingCamera) {
       if (ctrl != null && ctrl.value.isRecordingVideo) {
         ctrl.stopVideoRecording().then((file) {
           ctrl.dispose();
-          _liveController.finalizeAndSaveBroadcast(lastSegmentPath: file.path);
+          if (_liveController.mounted) {
+            _liveController.finalizeAndSaveBroadcast(lastSegmentPath: file.path);
+          }
         }).catchError((_) {
           ctrl.dispose();
-          _liveController.finalizeAndSaveBroadcast();
+          if (_liveController.mounted) {
+            _liveController.finalizeAndSaveBroadcast();
+          }
         });
       } else {
         ctrl?.dispose();
-        _liveController.finalizeAndSaveBroadcast();
+        Future<void>(() {
+          if (_liveController.mounted &&
+              _liveController.currentState.isBroadcasting) {
+            _liveController.finalizeAndSaveBroadcast();
+          }
+        });
       }
     } else {
       ctrl?.dispose();
@@ -546,23 +557,33 @@ class _LiveBroadcastStudioModalState
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Live Hardware Camera Viewfinder
+        child: SafeArea(
+          top: true,
+          bottom: true,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+            // Live Hardware Camera Viewfinder (clipped cleanly inside studio bounds)
             if (_isCameraInitialized && _cameraController != null)
-              Center(
-                child: RepaintBoundary(
-                  key: _previewKey,
-                  child: CameraPreview(_cameraController!),
+              ClipRect(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: _cameraController!.value.previewSize?.height ?? 720,
+                    height: _cameraController!.value.previewSize?.width ?? 1280,
+                    child: RepaintBoundary(
+                      key: _previewKey,
+                      child: CameraPreview(_cameraController!),
+                    ),
+                  ),
                 ),
               )
             else
               Container(
                 color: const Color(0xFF0F172A),
                 child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -583,7 +604,11 @@ class _LiveBroadcastStudioModalState
                               foregroundColor: Colors.white,
                             ),
                             icon: const Icon(Icons.videocam_rounded),
-                            label: const Text('Record via Native Device Camera'),
+                            label: const Text(
+                              'Record via Native Device Camera',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                             onPressed: _fallbackNativeVideoRecord,
                           ),
                         ],
@@ -593,165 +618,193 @@ class _LiveBroadcastStudioModalState
                 ),
               ),
 
-            // Top Bar Overlay (Overflow-safe)
+            // Top Bar Overlay (Overflow-safe across 320px screens & 1.5x font scaling)
             Positioned(
-              top: 16,
-              left: 14,
-              right: 14,
-              child: Row(
+              top: 10,
+              left: 12,
+              right: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isBroadcasting)
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDC2626),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFDC2626).withValues(alpha: 0.45),
-                              blurRadius: 10,
-                            ),
-                          ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: isBroadcasting
+                              ? Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFDC2626),
+                                    borderRadius: BorderRadius.circular(16),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFFDC2626).withValues(alpha: 0.45),
+                                        blurRadius: 10,
+                                      ),
+                                    ],
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 6.5,
+                                          height: 6.5,
+                                          decoration: const BoxDecoration(
+                                            color: Colors.white,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        const Text(
+                                          'LIVE',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.6,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          '${(liveState.secondsElapsed ~/ 60).toString().padLeft(2, '0')}:${(liveState.secondsElapsed % 60).toString().padLeft(2, '0')}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            fontFamily: 'monospace',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              : Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.6),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: Colors.white24),
+                                  ),
+                                  child: const FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.sensors_rounded, color: Color(0xFF10B981), size: 14),
+                                        SizedBox(width: 5),
+                                        Text(
+                                          'STUDIO READY',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Compact studio controls (never overflow on 320px widths)
+                      Wrap(
+                        spacing: 5,
+                        runSpacing: 4,
+                        children: [
+                          _studioCircleBtn(
+                            icon: liveState.isMicMuted
+                                ? Icons.mic_off_rounded
+                                : Icons.mic_rounded,
+                            color: liveState.isMicMuted ? Colors.redAccent : Colors.white,
+                            tooltip: liveState.isMicMuted ? 'Unmute Mic' : 'Mute Mic',
+                            onPressed: _toggleMicrophone,
+                          ),
+                          _studioCircleBtn(
+                            icon: _isFlashOn
+                                ? Icons.flash_on_rounded
+                                : Icons.flash_off_rounded,
+                            color: _isFlashOn ? Colors.amber : Colors.white,
+                            tooltip: 'Toggle Flash',
+                            onPressed: _toggleFlashlight,
+                          ),
+                          if (_cameras.length > 1)
+                            _studioCircleBtn(
+                              icon: Icons.flip_camera_ios_rounded,
+                              color: Colors.white,
+                              tooltip: 'Switch Front/Rear Camera',
+                              onPressed: _flipCamera,
                             ),
-                            const SizedBox(width: 5),
-                            const Text(
-                              'LIVE',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.7,
+                          _studioCircleBtn(
+                            icon: Icons.close_rounded,
+                            color: Colors.white,
+                            tooltip: 'Close',
+                            onPressed: () {
+                              if (isBroadcasting) {
+                                _showEndOrDiscardDialog();
+                              } else {
+                                Navigator.of(context).pop();
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  if (isBroadcasting) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.remove_red_eye_rounded,
+                                  size: 11, color: Colors.white),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${liveState.activeViewers} watching',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
+                            ],
+                          ),
+                        ),
+                        if (liveState.reactionsCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.6),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.white24),
                             ),
-                            const SizedBox(width: 7),
-                            Text(
-                              '${(liveState.secondsElapsed ~/ 60).toString().padLeft(2, '0')}:${(liveState.secondsElapsed % 60).toString().padLeft(2, '0')}',
+                            child: Text(
+                              '❤️ ${liveState.reactionsCount}',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
-                                fontFamily: 'monospace',
                               ),
-                            ),
-                            const SizedBox(width: 7),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: Colors.black38,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.remove_red_eye_rounded,
-                                      size: 11, color: Colors.white),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    '${liveState.activeViewers}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (liveState.reactionsCount > 0) ...[
-                              const SizedBox(width: 5),
-                              Text(
-                                '❤️ ${liveState.reactionsCount}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.sensors_rounded, color: Color(0xFF10B981), size: 14),
-                          SizedBox(width: 6),
-                          Text(
-                            'STUDIO READY',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                  const Spacer(),
-                  // Mic Mute / Unmute Toggle
-                  _studioCircleBtn(
-                    icon: liveState.isMicMuted
-                        ? Icons.mic_off_rounded
-                        : Icons.mic_rounded,
-                    color: liveState.isMicMuted ? Colors.redAccent : Colors.white,
-                    tooltip: liveState.isMicMuted ? 'Unmute Mic' : 'Mute Mic',
-                    onPressed: _toggleMicrophone,
-                  ),
-                  const SizedBox(width: 6),
-                  // Flashlight toggle
-                  _studioCircleBtn(
-                    icon: _isFlashOn
-                        ? Icons.flash_on_rounded
-                        : Icons.flash_off_rounded,
-                    color: _isFlashOn ? Colors.amber : Colors.white,
-                    tooltip: 'Toggle Flash',
-                    onPressed: _toggleFlashlight,
-                  ),
-                  const SizedBox(width: 6),
-                  // Camera flip (front/rear)
-                  if (_cameras.length > 1) ...[
-                    _studioCircleBtn(
-                      icon: Icons.flip_camera_ios_rounded,
-                      color: Colors.white,
-                      tooltip: 'Switch Front/Rear Camera',
-                      onPressed: _flipCamera,
-                    ),
-                    const SizedBox(width: 6),
                   ],
-                  // Close modal
-                  _studioCircleBtn(
-                    icon: Icons.close_rounded,
-                    color: Colors.white,
-                    tooltip: 'Close',
-                    onPressed: () {
-                      if (isBroadcasting) {
-                        _showEndOrDiscardDialog();
-                      } else {
-                        Navigator.of(context).pop();
-                      }
-                    },
-                  ),
                 ],
               ),
             ),
@@ -759,11 +812,11 @@ class _LiveBroadcastStudioModalState
             // Real-Time Incoming Live Comments Overlay for Broadcaster
             if (isBroadcasting && liveState.liveComments.isNotEmpty)
               Positioned(
-                left: 16,
-                right: 16,
-                bottom: 138,
+                left: 14,
+                right: 14,
+                bottom: 126,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 150),
+                  constraints: const BoxConstraints(maxHeight: 140),
                   child: ListView.builder(
                     shrinkWrap: true,
                     reverse: true,
@@ -809,11 +862,11 @@ class _LiveBroadcastStudioModalState
                 ),
               ),
 
-            // Bottom Area Controls
+            // Bottom Area Controls (SafeArea & scale-safe across small phones)
             Positioned(
-              bottom: 24,
-              left: 20,
-              right: 20,
+              bottom: 16,
+              left: 16,
+              right: 16,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -860,7 +913,7 @@ class _LiveBroadcastStudioModalState
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   if (!isBroadcasting)
                     SizedBox(
                       width: double.infinity,
@@ -868,19 +921,23 @@ class _LiveBroadcastStudioModalState
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFFDC2626),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          elevation: 6,
+                          elevation: 4,
                         ),
-                        icon: const Icon(Icons.sensors_rounded, size: 22),
-                        label: const Text(
-                          'START LIVE BROADCAST',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            letterSpacing: 0.8,
+                        icon: const Icon(Icons.sensors_rounded, size: 20),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'START LIVE BROADCAST',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              letterSpacing: 0.6,
+                            ),
                           ),
                         ),
                         onPressed: _startBroadcast,
@@ -893,19 +950,23 @@ class _LiveBroadcastStudioModalState
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF059669),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          elevation: 6,
+                          elevation: 4,
                         ),
-                        icon: const Icon(Icons.stop_circle_rounded, size: 22),
-                        label: const Text(
-                          'END LIVE & SAVE REPLAY',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            letterSpacing: 0.8,
+                        icon: const Icon(Icons.stop_circle_rounded, size: 20),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'END LIVE & SAVE REPLAY',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              letterSpacing: 0.6,
+                            ),
                           ),
                         ),
                         onPressed: () => _stopBroadcast(discard: false),
@@ -915,6 +976,7 @@ class _LiveBroadcastStudioModalState
               ),
             ),
           ],
+        ),
         ),
       ),
     );
@@ -1031,14 +1093,16 @@ class _LiveBroadcastStudioModalState
             ? 'file://${liveState.finalVideoPath}'
             : null);
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.94,
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F172A),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: SafeArea(
-        child: Column(
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        height: MediaQuery.of(context).size.height * 0.94,
+        decoration: const BoxDecoration(
+          color: Color(0xFF0F172A),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1128,12 +1192,10 @@ class _LiveBroadcastStudioModalState
                       border: Border.all(color: Colors.white12),
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildStatColumn('DURATION', liveState.durationStr),
-                        _buildStatColumn('SIZE', liveState.fileSizeStr),
-                        _buildStatColumn(
-                            'STATUS', isFailed ? 'RETRY' : 'SAVED'),
+                        Expanded(child: _buildStatColumn('DURATION', liveState.durationStr)),
+                        Expanded(child: _buildStatColumn('SIZE', liveState.fileSizeStr)),
+                        Expanded(child: _buildStatColumn('STATUS', isFailed ? 'RETRY' : 'SAVED')),
                       ],
                     ),
                   ),
@@ -1264,6 +1326,7 @@ class _LiveBroadcastStudioModalState
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -1271,22 +1334,30 @@ class _LiveBroadcastStudioModalState
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white38,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(
+              color: Colors.white38,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+            ),
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
       ],

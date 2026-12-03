@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../constants/app_colors.dart';
 import '../routing/route_paths.dart';
 import '../services/audio_service_provider.dart';
+import '../services/whatsapp_contact_service.dart';
 import '../theme/theme_provider.dart';
 import 'fix9ja_avatar.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
@@ -378,6 +379,17 @@ class Fix9jaAccountMenuSheet extends ConsumerWidget {
             Divider(height: 1, color: border),
             const SizedBox(height: 4),
 
+            _MenuActionTile(
+              icon: Icons.chat_bubble_outline_rounded,
+              iconColor: const Color(0xFF25D366),
+              label: 'WhatsApp Civic Support',
+              onTap: () {
+                ref.read(audioServiceProvider).playClickSound();
+                final rootCtx = Navigator.of(context, rootNavigator: true).context;
+                Navigator.of(context).pop();
+                WhatsAppContactService.openFix9jaWhatsAppSupport(rootCtx);
+              },
+            ),
             _MenuActionTile(
               icon: Icons.help_outline_rounded,
               label: 'Help & About Fix9ja',

@@ -122,6 +122,15 @@ export const Footer: React.FC = () => {
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span>Civic Desk: support@fix9ja.org</span>
               </div>
+              <a
+                href="https://wa.me/2349024759576?text=Hello%20Fix9ja%20Support%20Desk%2C%20I%20would%20like%20assistance%20with%20a%20civic%20report."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#147A52] hover:underline"
+              >
+                <Icon name="phone" className="w-3.5 h-3.5 text-[#25D366]" />
+                <span>WhatsApp Support Desk</span>
+              </a>
               <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
                 <span>Emergency Life-Safety: Dial </span>
                 <span className="font-bold text-red-600">112 / 767</span>

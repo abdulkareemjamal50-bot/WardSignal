@@ -7,10 +7,12 @@ import re
 import io
 import base64
 import subprocess
+from datetime import timedelta
 from PIL import Image
 
 logger = logging.getLogger(__name__)
 from django.http import HttpResponse, StreamingHttpResponse
+from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -543,6 +545,51 @@ def serialize_report(report, is_detail=False, request=None):
 
     return data
 
+# Live broadcast staleness reconciliation (keeps DB `is_live` strictly accurate
+# even if a broadcaster's phone crashes, closes the app, or loses connectivity).
+LIVE_IDLE_TIMEOUT_MINUTES = 10
+_LAST_LIVE_RECONCILE_AT = 0.0
+_LAST_LIVE_HEARTBEAT_DB_TOUCH: dict[str, float] = {}
+
+
+def _reconcile_stale_live_broadcasts(force: bool = False) -> int:
+    """
+    Reconciles stale/invalid `is_live=True` records in PostgreSQL without
+    deleting any historical report or replay video:
+      1. Any report that already has a saved `video_url` is a completed replay
+         and must never remain `is_live=True`.
+      2. Any `is_live=True` report with no activity/heartbeat (`updated_at`)
+         for more than LIVE_IDLE_TIMEOUT_MINUTES is closed cleanly.
+    """
+    global _LAST_LIVE_RECONCILE_AT
+    now_ts = time.time()
+    if not force and (now_ts - _LAST_LIVE_RECONCILE_AT) < 15.0:
+        return 0
+    _LAST_LIVE_RECONCILE_AT = now_ts
+
+    try:
+        cutoff = timezone.now() - timedelta(minutes=LIVE_IDLE_TIMEOUT_MINUTES)
+        stale_qs = Report.objects.filter(is_live=True).filter(
+            (Q(video_url__isnull=False) & ~Q(video_url=''))
+            | Q(updated_at__lt=cutoff)
+        )
+        stale_ids = [str(rid) for rid in stale_qs.values_list('id', flat=True)]
+        if not stale_ids:
+            return 0
+
+        updated = Report.objects.filter(id__in=stale_ids, is_live=True).update(is_live=False)
+        for rid in stale_ids:
+            LIVE_ROOM_VIEWERS.pop(rid, None)
+            LIVE_ROOM_FRAMES.pop(rid, None)
+            _LAST_LIVE_HEARTBEAT_DB_TOUCH.pop(rid, None)
+        if updated:
+            logger.info("Reconciled %d stale live broadcast(s) to is_live=False.", updated)
+        return updated
+    except Exception as exc:
+        logger.warning("Stale live reconciliation skipped: %s", exc)
+        return 0
+
+
 class ReportListCreateView(APIView):
     def get_permissions(self):
         if self.request.method == 'POST':
@@ -550,6 +597,7 @@ class ReportListCreateView(APIView):
         return [AllowAny()]
 
     def get(self, request):
+        _reconcile_stale_live_broadcasts()
         reporter_id = request.query_params.get('reporterId')
         reporter_email = request.query_params.get('reporterEmail')
         status_param = request.query_params.get('status')
@@ -714,6 +762,22 @@ class ReportListCreateView(APIView):
                 create_kwargs['id'] = uuid.UUID(str(client_report_id).strip())
             except Exception:
                 pass
+
+        # If this user is starting a new live broadcast, immediately close any
+        # previous active live owned by the same user so one user can never have
+        # multiple or stale LIVE indicators simultaneously.
+        if is_live:
+            prev_live_ids = list(
+                Report.objects.filter(reporter=reporter_user, is_live=True)
+                .values_list('id', flat=True)
+            )
+            if prev_live_ids:
+                Report.objects.filter(id__in=prev_live_ids).update(is_live=False)
+                for pid in prev_live_ids:
+                    pid_str = str(pid)
+                    LIVE_ROOM_VIEWERS.pop(pid_str, None)
+                    LIVE_ROOM_FRAMES.pop(pid_str, None)
+                    _LAST_LIVE_HEARTBEAT_DB_TOUCH.pop(pid_str, None)
 
         report = Report.objects.create(**create_kwargs)
 
@@ -897,6 +961,7 @@ class LiveAlertsView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
+        _reconcile_stale_live_broadcasts(force=True)
         live_reports = Report.objects.select_related(
             'category', 'department', 'reporter', 'assigned_staff', 'assigned_staff__user', 'location'
         ).prefetch_related(
@@ -1097,12 +1162,21 @@ class LiveFrameView(APIView):
                 except Exception:
                     jpeg_bytes = None
 
+            now_ts = time.time()
             LIVE_ROOM_FRAMES[rep_id] = {
                 'frame': compact_data_url,
                 'jpeg_bytes': jpeg_bytes,
                 'seq': prev_seq + 1,
-                'time': time.time(),
+                'time': now_ts,
             }
+            # Touch DB updated_at at most once every 25s so active streams never expire
+            last_touch = _LAST_LIVE_HEARTBEAT_DB_TOUCH.get(rep_id, 0.0)
+            if (now_ts - last_touch) >= 25.0:
+                _LAST_LIVE_HEARTBEAT_DB_TOUCH[rep_id] = now_ts
+                try:
+                    Report.objects.filter(id=rep_id, is_live=True).update(updated_at=timezone.now())
+                except Exception:
+                    pass
             return Response({'ok': True, 'seq': prev_seq + 1})
         return Response({'ok': False}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1388,8 +1462,8 @@ class ReportCommentsView(APIView):
             notify_users(
                 [report.reporter],
                 'COMMENT',
-                f"New Comment on '{report.title}'",
-                f"{resolved_name}: {content.strip()[:140]}",
+                f"{resolved_name} commented on your post",
+                f"\"{content.strip()[:140]}\" — on '{report.title}'",
                 report=report,
                 actor=auth_user
             )
@@ -1486,11 +1560,22 @@ class ReportReactView(APIView):
 
             if report.reporter and user_obj.id != report.reporter_id:
                 actor_name = _resolve_real_user_name(user_obj)
+                is_like = reaction_type.upper() in ('LOVE', 'LIKE', 'SUPPORT', 'ENDORSE')
+                notif_title = (
+                    f"{actor_name} liked your post"
+                    if is_like
+                    else f"{actor_name} reacted to your post"
+                )
+                notif_msg = (
+                    f"{actor_name} liked '{report.title}'."
+                    if is_like
+                    else f"{actor_name} reacted ({reaction_type.title()}) to '{report.title}'."
+                )
                 notify_users(
                     [report.reporter],
                     'REACTION',
-                    f"New Reaction on '{report.title}'",
-                    f"{actor_name} reacted ({reaction_type}) to your community report.",
+                    notif_title,
+                    notif_msg,
                     report=report,
                     actor=user_obj
                 )
@@ -1825,8 +1910,8 @@ class ReportSupportView(APIView):
                 notify_users(
                     [report.reporter],
                     'REACTION',
-                    f"New Endorsement on '{report.title}'",
-                    f"{actor_name} supported your community report.",
+                    f"{actor_name} liked your post",
+                    f"{actor_name} supported '{report.title}'.",
                     report=report,
                     actor=request.user
                 )

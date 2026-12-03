@@ -65,10 +65,12 @@ class CivicStoriesBar extends ConsumerWidget {
     final user = authState.user;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Identify whether the current user has an active live broadcast
+    // Identify whether the current user has an active live broadcast.
+    // Strict truth: ONLY active live broadcasts (never completed replays with videoUrl).
     ReportModel? myActiveLive;
-    final activeLiveReports =
-        feedState.reports.where((r) => r.isLive).toList();
+    final activeLiveReports = feedState.reports
+        .where((r) => r.isLive && (r.videoUrl == null || r.videoUrl!.trim().isEmpty))
+        .toList();
 
     // Unify active live broadcasters + 24h stories strictly by stable userId
     // so ONE user = ONE permanent profile circle (never duplicated!).

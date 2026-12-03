@@ -246,16 +246,21 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
   );
   const myGroup = myGroupIndex >= 0 ? userGroups[myGroupIndex] : null;
 
+  // Strict truth: ONLY active live broadcasts (never completed replays with videoUrl)
+  const verifiedActiveLives = useMemo(() => {
+    return (liveReports || []).filter((r: any) => Boolean(r?.isLive) && !r?.videoUrl);
+  }, [liveReports]);
+
   // Check if current user is actively broadcasting live
   const myActiveLive = useMemo(() => {
     if (!currentUser) return null;
-    return (liveReports || []).find((r: any) => {
+    return verifiedActiveLives.find((r: any) => {
       const isId = r.reporterId && currentUser.id && r.reporterId === currentUser.id;
       const isEmail = r.reporterEmail && currentUser.email && r.reporterEmail.toLowerCase() === currentUser.email.toLowerCase();
       const isName = r.reporterName && currentUser.name && r.reporterName.toLowerCase() === currentUser.name.toLowerCase();
       return isId || isEmail || isName;
     });
-  }, [liveReports, currentUser]);
+  }, [verifiedActiveLives, currentUser]);
 
   // Unified community user circles: EXACTLY ONE circle per resident identity.
   // If a resident is currently live, their permanent circle displays the red LIVE badge and ring.
@@ -275,7 +280,7 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
     }>();
 
     // 1. Add active live broadcasters
-    (liveReports || []).forEach((liveRep: any) => {
+    verifiedActiveLives.forEach((liveRep: any) => {
       const isMe = currentUser && (
         (liveRep.reporterId && liveRep.reporterId === currentUser.id) ||
         (liveRep.reporterEmail && currentUser.email && liveRep.reporterEmail.toLowerCase() === currentUser.email.toLowerCase()) ||
@@ -438,8 +443,9 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
           const displayLabel = userCircle.userName ? userCircle.userName.split(' ')[0] : 'Resident';
 
           if (userCircle.isLive && userCircle.liveReport) {
-            // Active Live Broadcast Circle for this user
-            const liveAvatar = userCircle.userAvatar || userCircle.liveReport.coverImage || '/images/awolowo-crater.jpg';
+            // Active Live Broadcast Circle for this user (real avatar or clean default initials)
+            const liveAvatar = userCircle.userAvatar || null;
+            const liveInitial = (userCircle.userName || 'R').charAt(0).toUpperCase();
             return (
               <button
                 key={userCircle.userId ? `live-user-${userCircle.userId}` : `live-user-${userCircle.userName}`}
@@ -449,16 +455,18 @@ export const StoriesBar: React.FC<StoriesBarProps> = ({
                 title={`${userCircle.userName} is LIVE. Tap to watch broadcast.`}
               >
                 <div className="p-0.5 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-600 to-red-600 ring-2 ring-red-500/40 animate-pulse transition-transform group-hover:scale-105">
-                  <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-slate-950">
-                    <img
-                      src={liveAvatar}
-                      alt={userCircle.userName}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-red-900/25 flex items-center justify-center">
-                      <span className="w-2 h-2 rounded-full bg-red-500 animate-ping absolute" />
-                      <Icon name="radio" className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow relative" />
-                    </div>
+                  <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white bg-[#147A52] flex items-center justify-center">
+                    {liveAvatar ? (
+                      <img
+                        src={liveAvatar}
+                        alt={userCircle.userName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-white font-extrabold text-lg">
+                        {liveInitial}
+                      </span>
+                    )}
                     <div className="absolute bottom-0 inset-x-0 bg-red-600 text-[7px] sm:text-[8px] font-black text-white text-center py-0.5 tracking-widest uppercase">
                       LIVE
                     </div>

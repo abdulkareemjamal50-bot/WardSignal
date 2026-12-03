@@ -5,6 +5,7 @@ class NotificationModel extends Equatable {
   final String recipientId;
   final String? actorId;
   final String actorName;
+  final String? actorAvatar;
   final String? reportId;
   final String type;
   final String title;
@@ -17,6 +18,7 @@ class NotificationModel extends Equatable {
     required this.recipientId,
     this.actorId,
     required this.actorName,
+    this.actorAvatar,
     this.reportId,
     required this.type,
     required this.title,
@@ -26,11 +28,13 @@ class NotificationModel extends Equatable {
   });
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
+    final rawName = json['actorName']?.toString().trim() ?? '';
     return NotificationModel(
       id: json['id']?.toString() ?? '',
       recipientId: json['recipientId']?.toString() ?? '',
       actorId: json['actorId']?.toString(),
-      actorName: json['actorName']?.toString() ?? 'Fix9ja Municipal Desk',
+      actorName: rawName.isNotEmpty ? rawName : 'Fix9ja Municipal Desk',
+      actorAvatar: json['actorAvatar']?.toString(),
       reportId: json['reportId']?.toString(),
       type: json['type']?.toString() ?? 'STATUS_UPDATE',
       title: json['title']?.toString() ?? 'Civic Notification',
@@ -48,6 +52,7 @@ class NotificationModel extends Equatable {
       'recipientId': recipientId,
       'actorId': actorId,
       'actorName': actorName,
+      'actorAvatar': actorAvatar,
       'reportId': reportId,
       'type': type,
       'title': title,
@@ -65,6 +70,7 @@ class NotificationModel extends Equatable {
       recipientId: recipientId,
       actorId: actorId,
       actorName: actorName,
+      actorAvatar: actorAvatar,
       reportId: reportId,
       type: type,
       title: title,
@@ -75,5 +81,5 @@ class NotificationModel extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, recipientId, reportId, type, title, isRead, createdAt];
+  List<Object?> get props => [id, recipientId, actorName, actorAvatar, reportId, type, title, isRead, createdAt];
 }

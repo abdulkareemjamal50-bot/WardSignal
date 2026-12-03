@@ -34,7 +34,7 @@ class AppConfig {
     return isProduction ? productionApiUrl : activeBaseUrl;
   }
 
-  static const Duration connectTimeout = Duration(seconds: 25);
-  static const Duration receiveTimeout = Duration(seconds: 45);
-  static const Duration sendTimeout = Duration(seconds: 60);
+  static const Duration connectTimeout = Duration(seconds: 15);
+  static const Duration receiveTimeout = Duration(seconds: 30);
+  static const Duration sendTimeout = Duration(seconds: 45);
 }

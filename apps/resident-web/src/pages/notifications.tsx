@@ -126,45 +126,67 @@ export default function NotificationsPage() {
           </Card>
         ) : (
           <div className="space-y-3">
-            {notifications.map((n) => (
-              <Card
-                key={n.id}
-                onClick={() => handleMarkRead(n.id, Boolean(n.isRead))}
-                className={`p-5 bg-white border transition-all rounded-2xl cursor-pointer ${
-                  n.isRead
-                    ? 'border-slate-200'
-                    : 'border-[#008751] ring-1 ring-[#008751]/20 shadow-sm'
-                }`}
-              >
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center space-x-2">
-                      {!n.isRead && (
-                        <span className="w-2 h-2 rounded-full bg-[#008751] shrink-0" />
-                      )}
-                      <Badge status={n.type || 'STATUS_UPDATE'} />
-                      <span className="text-[11px] text-slate-400">
-                        {n.createdAt ? new Date(n.createdAt).toLocaleString() : ''}
-                      </span>
+            {notifications.map((n) => {
+              const senderName = (n.actorName || '').trim() || 'Fix9ja Municipal Desk';
+              const senderInitial = senderName.charAt(0).toUpperCase();
+              return (
+                <Card
+                  key={n.id}
+                  onClick={() => handleMarkRead(n.id, Boolean(n.isRead))}
+                  className={`p-4 sm:p-5 bg-white border transition-all rounded-2xl cursor-pointer ${
+                    n.isRead
+                      ? 'border-slate-200'
+                      : 'border-[#008751] ring-1 ring-[#008751]/20 shadow-sm'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div className="flex items-start space-x-3 min-w-0 flex-1">
+                      <div className="w-10 h-10 rounded-full overflow-hidden bg-[#147A52] text-white font-bold text-sm flex items-center justify-center shrink-0 border border-slate-200 mt-0.5">
+                        {n.actorAvatar ? (
+                          <img
+                            src={n.actorAvatar}
+                            alt={senderName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{senderInitial}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
+                          {!n.isRead && (
+                            <span className="w-2 h-2 rounded-full bg-[#008751] shrink-0" />
+                          )}
+                          <span className="text-xs sm:text-sm font-extrabold text-slate-900 break-words">
+                            {senderName}
+                          </span>
+                          <Badge status={n.type || 'STATUS_UPDATE'} />
+                        </div>
+                        <h3 className="text-xs sm:text-sm font-bold text-slate-800 break-words">{n.title}</h3>
+                        {n.message && (
+                          <p className="text-xs text-slate-600 leading-relaxed break-words">{n.message}</p>
+                        )}
+                        <div className="text-[11px] text-slate-400">
+                          {n.createdAt ? new Date(n.createdAt).toLocaleString() : 'Just now'}
+                        </div>
+                      </div>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-900">{n.title}</h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">{n.message}</p>
-                  </div>
 
-                  {n.reportId && (
-                    <Link
-                      href={`/report/${n.reportId}`}
-                      onClick={() => handleMarkRead(n.id, Boolean(n.isRead))}
-                      className="shrink-0"
-                    >
-                      <Button variant="outline" size="sm" className="text-xs font-semibold">
-                        Open Report →
-                      </Button>
-                    </Link>
-                  )}
-                </div>
-              </Card>
-            ))}
+                    {n.reportId && (
+                      <Link
+                        href={`/report/${n.reportId}`}
+                        onClick={() => handleMarkRead(n.id, Boolean(n.isRead))}
+                        className="shrink-0 self-end sm:self-center"
+                      >
+                        <Button variant="outline" size="sm" className="text-xs font-semibold">
+                          Open Report →
+                        </Button>
+                      </Link>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>
