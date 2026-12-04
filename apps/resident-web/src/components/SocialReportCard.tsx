@@ -56,20 +56,20 @@ function getStatusBadge(status: string) {
     case 'CLOSED':
       return {
         text: 'Fixed & Verified',
-        dot: 'bg-emerald-500',
+        dot: 'bg-[#10B981]',
         pill: 'bg-emerald-50 text-emerald-800 border-emerald-200'
       };
     case 'IN_PROGRESS':
     case 'ASSIGNED':
       return {
         text: 'Work Underway',
-        dot: 'bg-blue-500',
+        dot: 'bg-[#3B82F6]',
         pill: 'bg-blue-50 text-blue-800 border-blue-200'
       };
     default:
       return {
         text: 'Awaiting Crew',
-        dot: 'bg-amber-500',
+        dot: 'bg-[#F59E0B]',
         pill: 'bg-amber-50 text-amber-800 border-amber-200'
       };
   }
@@ -96,6 +96,29 @@ function formatTimeAgo(dateStr: string) {
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d`;
   return new Date(dateStr).toLocaleDateString('en-NG', { month: 'short', day: 'numeric' });
+}
+
+function formatHeaderDateTime(dateStr?: string): string {
+  if (!dateStr) return 'Just now';
+  const dt = new Date(dateStr);
+  if (Number.isNaN(dt.getTime())) return 'Just now';
+  const rel = formatTimeAgo(dateStr);
+  try {
+    const timePart = dt.toLocaleTimeString('en-NG', {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    const datePart = dt.toLocaleDateString('en-NG', {
+      month: 'short',
+      day: 'numeric',
+    });
+    if (rel === 'Just now') return `Just now · ${timePart}`;
+    if (rel.endsWith('m') || rel.endsWith('h')) return `${rel} ago · ${timePart}`;
+    if (rel.endsWith('d')) return `${rel} ago · ${datePart}, ${timePart}`;
+    return `${datePart} · ${timePart}`;
+  } catch {
+    return rel;
+  }
 }
 
 function formatFacebookLiveMeta(createdAt?: string, updatedAt?: string, isLive?: boolean): string {
@@ -244,6 +267,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [activeImageIdx, setActiveImageIdx] = useState<number>(0);
   const [showLiveRoom, setShowLiveRoom] = useState<boolean>(false);
+  const [avatarLoadError, setAvatarLoadError] = useState<boolean>(false);
 
   useEffect(() => {
     if (showShareMenu) {
@@ -459,6 +483,11 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     'Resident';
   const reporterInitial = reporterName.charAt(0).toUpperCase();
   const effectiveReporterAvatar = isMyPost ? (user?.avatar || report.reporterAvatar) : report.reporterAvatar;
+  const showAvatarImage = Boolean(effectiveReporterAvatar && !avatarLoadError);
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [effectiveReporterAvatar]);
 
   // Allow post/live-video owner as well as Staff and Admin to delete
   const canDelete = Boolean(
@@ -500,120 +529,167 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
   const isActuallyLive = Boolean(report.isLive) && !report.videoUrl;
   const isSavedReplay = !isActuallyLive && Boolean(report.videoUrl);
+  const profileHref = isMyPost ? '/profile' : `/report/${report.id}`;
+
+  const renderAvatarContent = (bordered = false) =>
+    showAvatarImage ? (
+      <img
+        src={effectiveReporterAvatar}
+        alt={reporterName}
+        onError={() => setAvatarLoadError(true)}
+        className={`w-11 h-11 rounded-full object-cover block ${bordered ? 'border-2 border-white' : ''}`}
+      />
+    ) : (
+      <div
+        className={`w-11 h-11 rounded-full bg-[#147A52] text-white font-bold text-sm flex items-center justify-center select-none ${
+          bordered ? 'border-2 border-white' : ''
+        }`}
+      >
+        {reporterInitial}
+      </div>
+    );
 
   return (
     <article className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden transition-all">
-      {/* 1. Clean Civic-Social Post Header (Full Display Name + Zero Clipping on Mobile Web) */}
-      <div className="px-3.5 sm:px-5 py-3.5 flex items-start justify-between gap-2.5 sm:gap-3">
-        <div className="flex items-start space-x-3 min-w-0 flex-1">
-          {/* Author Avatar with Clean Ring */}
-          {hasActiveStory ? (
-            <button
-              type="button"
-              onClick={onViewStory}
-              className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-1 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 group/story mt-0.5"
-              title={`Tap to view ${reporterName}'s active status update`}
-            >
-              {effectiveReporterAvatar ? (
-                <img
-                  src={effectiveReporterAvatar}
-                  alt={reporterName}
-                  className="w-10 h-10 rounded-full object-cover border-2 border-white"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-[#147A52] text-white font-bold text-sm flex items-center justify-center border-2 border-white">
-                  {reporterInitial}
-                </div>
-              )}
-              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#008751] border-2 border-white flex items-center justify-center shadow-xs">
-                <span className="w-1.5 h-1.5 rounded-full bg-white" />
-              </span>
-            </button>
-          ) : (
-            <div className={`p-0.5 rounded-full shrink-0 mt-0.5 ${isActuallyLive ? 'border-2 border-red-600' : 'border border-slate-200'}`}>
-              {effectiveReporterAvatar ? (
-                <img
-                  src={effectiveReporterAvatar}
-                  alt={reporterName}
-                  className="w-10 h-10 rounded-full object-cover"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-[#147A52] text-white font-bold text-sm flex items-center justify-center">
-                  {reporterInitial}
-                </div>
-              )}
-            </div>
-          )}
+      {/* 1. Structured, Responsive Civic-Social Post Header (Optimized 320px–440px Mobile Web & Desktop) */}
+      <header className="px-3.5 sm:px-5 pt-3.5 pb-3 border-b border-slate-100/90">
+        {/* Top Row: Circular Avatar + Full Name & Badges + Far-Right Delete Control */}
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            {/* Circular Author Avatar */}
+            {hasActiveStory ? (
+              <button
+                type="button"
+                onClick={onViewStory}
+                className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-1 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 mt-0.5 group/story"
+                title={`Tap to view ${reporterName}'s active status update`}
+              >
+                {renderAvatarContent(true)}
+                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#008751] border-2 border-white flex items-center justify-center shadow-xs">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                </span>
+              </button>
+            ) : (
+              <Link
+                href={profileHref}
+                className={`p-0.5 rounded-full shrink-0 mt-0.5 transition-opacity hover:opacity-90 ${
+                  isActuallyLive
+                    ? 'border-2 border-red-600'
+                    : 'border border-slate-200'
+                }`}
+                title={isMyPost ? 'View your profile' : `View report by ${reporterName}`}
+              >
+                {renderAvatarContent(false)}
+              </Link>
+            )}
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
-              {hasActiveStory ? (
-                <button
-                  type="button"
-                  onClick={onViewStory}
-                  className="font-bold text-sm text-slate-900 hover:text-[#008751] transition-colors break-words leading-snug cursor-pointer text-left"
-                  title="View active status update"
+            {/* Name + Consistent Status & Live/Replay Badge Row */}
+            <div className="min-w-0 flex-1">
+              {/* Complete User Display Name + Inline Verified Checkmark (never orphans onto a solo line) */}
+              <div className="min-w-0">
+                {hasActiveStory ? (
+                  <button
+                    type="button"
+                    onClick={onViewStory}
+                    className="font-bold text-[15px] text-slate-900 hover:text-[#008751] transition-colors break-words [overflow-wrap:anywhere] leading-snug cursor-pointer text-left"
+                    title="View active status update"
+                  >
+                    <span>{reporterName}</span>
+                    <Icon
+                      name="checkCircle"
+                      className="inline-block w-4 h-4 text-[#008751] ml-1.5 align-[-0.18em]"
+                      strokeWidth={2.2}
+                    />
+                  </button>
+                ) : (
+                  <Link
+                    href={profileHref}
+                    className="inline font-bold text-[15px] text-slate-900 hover:text-[#008751] transition-colors break-words [overflow-wrap:anywhere] leading-snug"
+                    title={isMyPost ? 'View your profile' : `View report by ${reporterName}`}
+                  >
+                    <span>{reporterName}</span>
+                    <Icon
+                      name="checkCircle"
+                      className="inline-block w-4 h-4 text-[#008751] ml-1.5 align-[-0.18em]"
+                      strokeWidth={2.2}
+                    />
+                  </Link>
+                )}
+              </div>
+
+              {/* Status & Media Indicators — consistent 24px height, padding, radii; wraps cleanly on 320px */}
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-semibold leading-none border whitespace-nowrap ${statusInfo.pill}`}
                 >
-                  {reporterName}
-                </button>
-              ) : (
-                <span className="font-bold text-sm text-slate-900 break-words leading-snug">
-                  {reporterName}
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusInfo.dot}`} />
+                  <span>{statusInfo.text}</span>
                 </span>
-              )}
 
-              <Icon name="checkCircle" className="w-3.5 h-3.5 text-[#008751] shrink-0" strokeWidth={2.2} />
+                {isActuallyLive && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveRoom(true)}
+                    className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold leading-none tracking-wide uppercase border border-red-500/80 whitespace-nowrap transition-colors cursor-pointer"
+                    title="Open live broadcast room"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
+                    <span>Live</span>
+                  </button>
+                )}
 
-              {isActuallyLive && (
-                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-wide uppercase">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                  <span>Live</span>
-                </span>
-              )}
-              {isSavedReplay && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold tracking-wide uppercase">
-                  Replay
-                </span>
-              )}
-              <span className="text-xs text-slate-400 font-medium">&bull; {formatTimeAgo(report.createdAt)}</span>
-            </div>
-
-            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
-              <span className="inline-flex items-center space-x-1 text-slate-600 font-medium truncate">
-                <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
-                <span className="truncate">{areaName}</span>
-              </span>
-              <span>&bull;</span>
-              <span className="inline-flex items-center space-x-1 text-slate-500 truncate">
-                <Icon name={categoryMeta.icon} className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span className="truncate">{categoryMeta.label}</span>
-              </span>
+                {isSavedReplay && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveRoom(true)}
+                    className="fix9ja-replay-pill inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200/90 hover:border-[#008751]/50 hover:text-[#008751] text-[11px] font-bold leading-none tracking-wide uppercase whitespace-nowrap transition-colors cursor-pointer"
+                    title="Watch saved broadcast replay"
+                  >
+                    <Icon name="play" className="w-2.5 h-2.5 shrink-0" strokeWidth={2.4} />
+                    <span>Replay</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Clean Status Badge & Delete Control */}
-        <div className="flex items-center space-x-2 shrink-0">
-          <span
-            className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${statusInfo.pill}`}
-          >
-            <span className={`w-2 h-2 rounded-full ${statusInfo.dot}`} />
-            <span>{statusInfo.text}</span>
-          </span>
-
+          {/* Delete / Moderation Button — Far Right, Authorized Users Only */}
           {canDelete && (
             <button
               type="button"
               onClick={handleDeletePost}
               disabled={isDeleting}
+              aria-label="Delete this community post"
               title="Delete this community post"
-              className="p-1.5 rounded-full hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors"
+              className="fix9ja-post-delete-btn w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 text-slate-400 bg-slate-100/80 border border-slate-200/80 hover:text-red-600 hover:border-red-300 transition-colors disabled:opacity-50 cursor-pointer"
             >
               <Icon name="trash" className="w-4 h-4" />
             </button>
           )}
         </div>
-      </div>
+
+        {/* Report Metadata Strip: Date & Time, Location, Issue Category — Natural Wrapping, Zero Overflow */}
+        <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-start gap-x-4 gap-y-1.5 text-xs leading-snug text-slate-500">
+          <Link
+            href={`/report/${report.id}`}
+            className="inline-flex items-start gap-1.5 text-slate-500 hover:text-[#008751] transition-colors min-w-0 max-w-full"
+            title="View full report details"
+          >
+            <Icon name="clock" className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-[1px]" strokeWidth={2} />
+            <span className="break-words">{formatHeaderDateTime(report.createdAt)}</span>
+          </Link>
+
+          <div className="inline-flex items-start gap-1.5 text-slate-600 font-medium min-w-0 max-w-full">
+            <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0 mt-[1px]" strokeWidth={2} />
+            <span className="break-words [overflow-wrap:anywhere]">{areaName}</span>
+          </div>
+
+          <div className="inline-flex items-start gap-1.5 text-slate-500 min-w-0 max-w-full">
+            <Icon name={categoryMeta.icon} className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-[1px]" strokeWidth={2} />
+            <span className="break-words [overflow-wrap:anywhere]">{categoryMeta.label}</span>
+          </div>
+        </div>
+      </header>
 
       {/* Instagram Live Alert & Join Banner (Only while live stream is active without saved replay yet) */}
       {Boolean(report.isLive) && !report.videoUrl && (

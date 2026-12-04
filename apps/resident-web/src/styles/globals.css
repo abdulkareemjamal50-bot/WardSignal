@@ -488,6 +488,28 @@ html.dark .bg-green-100 {
   border-color: rgba(16, 185, 129, 0.34) !important;
 }
 
+/* Post Card Replay Badge & Moderation Delete Control in Dark Mode */
+html.dark .fix9ja-replay-pill {
+  background-color: #162B22 !important;
+  color: #CBD5E1 !important;
+  border-color: #264236 !important;
+}
+html.dark .fix9ja-replay-pill:hover {
+  background-color: #1D3A2D !important;
+  color: #34D399 !important;
+  border-color: rgba(16, 185, 129, 0.5) !important;
+}
+html.dark .fix9ja-post-delete-btn {
+  background-color: #162B22 !important;
+  border-color: #264236 !important;
+  color: #94A3B8 !important;
+}
+html.dark .fix9ja-post-delete-btn:hover {
+  background-color: rgba(239, 68, 68, 0.18) !important;
+  border-color: rgba(239, 68, 68, 0.4) !important;
+  color: #FCA5A5 !important;
+}
+
 /* Primary Headings & Dark Text -> Crisp Light Text */
 html.dark .text-slate-900,
 html.dark .text-slate-950,
