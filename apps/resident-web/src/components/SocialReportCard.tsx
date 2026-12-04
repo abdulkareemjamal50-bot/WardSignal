@@ -531,17 +531,17 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const isSavedReplay = !isActuallyLive && Boolean(report.videoUrl);
   const profileHref = isMyPost ? '/profile' : `/report/${report.id}`;
 
-  const renderAvatarContent = (bordered = false) =>
+  const renderAvatarContent = (sizeClass: string, bordered = false) =>
     showAvatarImage ? (
       <img
         src={effectiveReporterAvatar}
         alt={reporterName}
         onError={() => setAvatarLoadError(true)}
-        className={`w-11 h-11 rounded-full object-cover block ${bordered ? 'border-2 border-white' : ''}`}
+        className={`${sizeClass} rounded-full object-cover block ${bordered ? 'border-2 border-white' : ''}`}
       />
     ) : (
       <div
-        className={`w-11 h-11 rounded-full bg-[#147A52] text-white font-bold text-sm flex items-center justify-center select-none ${
+        className={`${sizeClass} rounded-full bg-[#147A52] text-white font-bold text-sm flex items-center justify-center select-none ${
           bordered ? 'border-2 border-white' : ''
         }`}
       >
@@ -551,8 +551,123 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
   return (
     <article className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden transition-all">
-      {/* 1. Structured, Responsive Civic-Social Post Header (Optimized 320px–440px Mobile Web & Desktop) */}
-      <header className="px-3.5 sm:px-5 pt-3.5 pb-3 border-b border-slate-100/90">
+      {/* 1A. Desktop Post Header (>= 640px) — Original Single-Row Layout Preserved */}
+      <div className="fix9ja-card-header-desktop hidden sm:flex px-5 py-3.5 items-start justify-between gap-3">
+        <div className="flex items-start space-x-3 min-w-0 flex-1">
+          {hasActiveStory ? (
+            <button
+              type="button"
+              onClick={onViewStory}
+              className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-1 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 group/story mt-0.5"
+              title={`Tap to view ${reporterName}'s active status update`}
+            >
+              {renderAvatarContent('w-10 h-10', true)}
+              <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#008751] border-2 border-white flex items-center justify-center shadow-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+              </span>
+            </button>
+          ) : (
+            <Link
+              href={profileHref}
+              className={`p-0.5 rounded-full shrink-0 mt-0.5 transition-opacity hover:opacity-90 ${
+                isActuallyLive ? 'border-2 border-red-600' : 'border border-slate-200'
+              }`}
+              title={isMyPost ? 'View your profile' : `View report by ${reporterName}`}
+            >
+              {renderAvatarContent('w-10 h-10', false)}
+            </Link>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
+              {hasActiveStory ? (
+                <button
+                  type="button"
+                  onClick={onViewStory}
+                  className="font-bold text-sm text-slate-900 hover:text-[#008751] transition-colors break-words leading-snug cursor-pointer text-left"
+                  title="View active status update"
+                >
+                  {reporterName}
+                </button>
+              ) : (
+                <Link
+                  href={profileHref}
+                  className="font-bold text-sm text-slate-900 hover:text-[#008751] transition-colors break-words leading-snug"
+                  title={isMyPost ? 'View your profile' : `View report by ${reporterName}`}
+                >
+                  {reporterName}
+                </Link>
+              )}
+
+              <Icon name="checkCircle" className="w-3.5 h-3.5 text-[#008751] shrink-0" strokeWidth={2.2} />
+
+              {isActuallyLive && (
+                <button
+                  type="button"
+                  onClick={() => setShowLiveRoom(true)}
+                  className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tracking-wide uppercase cursor-pointer"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  <span>Live</span>
+                </button>
+              )}
+              {isSavedReplay && (
+                <button
+                  type="button"
+                  onClick={() => setShowLiveRoom(true)}
+                  className="fix9ja-replay-pill inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold tracking-wide uppercase cursor-pointer"
+                >
+                  Replay
+                </button>
+              )}
+              <Link
+                href={`/report/${report.id}`}
+                className="text-xs text-slate-400 hover:text-[#008751] font-medium transition-colors"
+              >
+                &bull; {formatTimeAgo(report.createdAt)}
+              </Link>
+            </div>
+
+            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
+              <span className="inline-flex items-center space-x-1 text-slate-600 font-medium truncate">
+                <Icon name="pin" className="w-3.5 h-3.5 text-[#008751] shrink-0" />
+                <span className="truncate">{areaName}</span>
+              </span>
+              <span>&bull;</span>
+              <span className="inline-flex items-center space-x-1 text-slate-500 truncate">
+                <Icon name={categoryMeta.icon} className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">{categoryMeta.label}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Status Badge & Delete Control */}
+        <div className="flex items-center space-x-2 shrink-0">
+          <span
+            className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${statusInfo.pill}`}
+          >
+            <span className={`w-2 h-2 rounded-full ${statusInfo.dot}`} />
+            <span>{statusInfo.text}</span>
+          </span>
+
+          {canDelete && (
+            <button
+              type="button"
+              onClick={handleDeletePost}
+              disabled={isDeleting}
+              aria-label="Delete this community post"
+              title="Delete this community post"
+              className="fix9ja-post-delete-btn p-1.5 rounded-full text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
+            >
+              <Icon name="trash" className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 1B. Mobile Web Post Header (<= 639px via Media Query) — Optimized 320px–440px Responsive Layout */}
+      <header className="fix9ja-card-header-mobile block sm:hidden px-3.5 pt-3.5 pb-3 border-b border-slate-100/90">
         {/* Top Row: Circular Avatar + Full Name & Badges + Far-Right Delete Control */}
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -564,7 +679,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                 className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#008751] via-emerald-400 to-amber-400 ring-1 ring-[#008751]/40 hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 mt-0.5 group/story"
                 title={`Tap to view ${reporterName}'s active status update`}
               >
-                {renderAvatarContent(true)}
+                {renderAvatarContent('w-11 h-11', true)}
                 <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#008751] border-2 border-white flex items-center justify-center shadow-xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-white" />
                 </span>
@@ -579,7 +694,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                 }`}
                 title={isMyPost ? 'View your profile' : `View report by ${reporterName}`}
               >
-                {renderAvatarContent(false)}
+                {renderAvatarContent('w-11 h-11', false)}
               </Link>
             )}
 

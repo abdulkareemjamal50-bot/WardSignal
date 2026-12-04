@@ -488,6 +488,24 @@ html.dark .bg-green-100 {
   border-color: rgba(16, 185, 129, 0.34) !important;
 }
 
+/* Responsive Post Header Visibility via Explicit Media Queries (Mobile <= 639px vs Desktop >= 640px) */
+@media (max-width: 639px) {
+  .fix9ja-card-header-desktop {
+    display: none !important;
+  }
+  .fix9ja-card-header-mobile {
+    display: block !important;
+  }
+}
+@media (min-width: 640px) {
+  .fix9ja-card-header-desktop {
+    display: flex !important;
+  }
+  .fix9ja-card-header-mobile {
+    display: none !important;
+  }
+}
+
 /* Post Card Replay Badge & Moderation Delete Control in Dark Mode */
 html.dark .fix9ja-replay-pill {
   background-color: #162B22 !important;
