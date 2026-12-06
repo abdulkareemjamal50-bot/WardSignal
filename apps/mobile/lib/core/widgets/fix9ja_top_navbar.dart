@@ -4,10 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../constants/app_colors.dart';
 import '../routing/route_paths.dart';
 import '../services/audio_service_provider.dart';
-import 'fix9ja_account_menu_sheet.dart';
-import 'fix9ja_avatar.dart';
 import 'fix9ja_global_search_sheet.dart';
-import '../../features/auth/presentation/controllers/auth_controller.dart';
+import 'fix9ja_navigation_drawer.dart';
 import '../../features/notifications/presentation/controllers/notifications_controller.dart';
 
 /// Clean, compact, production-grade global top navbar shared across Fix9ja's
@@ -18,7 +16,7 @@ import '../../features/notifications/presentation/controllers/notifications_cont
 /// - RIGHT: Strictly 3 lightweight global actions:
 ///   1. Global Search (real backend-backed search sheet)
 ///   2. Notifications (live unread count badge -> existing NotificationsScreen)
-///   3. Profile / Account Menu (compact avatar -> Account & quick navigation sheet)
+///   3. Three-line Hamburger Menu (opens the Fix9ja Navigation Drawer, distinct from Profile)
 class Fix9jaTopNavbar extends ConsumerWidget implements PreferredSizeWidget {
   final String? title;
   final bool isFeed;
@@ -43,8 +41,6 @@ class Fix9jaTopNavbar extends ConsumerWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final authState = ref.watch(authNotifierProvider);
-    final user = authState.user;
     final unreadCount = ref.watch(
       notificationsProvider.select((s) => s.unreadCount),
     );
@@ -209,47 +205,24 @@ class Fix9jaTopNavbar extends ConsumerWidget implements PreferredSizeWidget {
           ),
         ),
 
-        // 3. Compact Profile / Account Menu Button
+        // 3. Recognizable Three-Line Hamburger Navigation Menu Icon (distinct from Profile avatar)
         Padding(
-          padding: const EdgeInsets.only(left: 2, right: 12),
-          child: Tooltip(
-            message: user != null
-                ? 'Account menu (${user.name ?? user.email})'
-                : 'Account menu',
-            child: Semantics(
-              button: true,
-              label: 'Account menu',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(22),
-                onTap: () {
-                  ref.read(audioServiceProvider).playClickSound();
-                  showFix9jaAccountMenuSheet(context);
-                },
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(1.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: user != null
-                              ? AppColors.primary.withValues(alpha: 0.45)
-                              : borderColor,
-                          width: 1.4,
-                        ),
-                      ),
-                      child: Fix9jaAvatar(
-                        avatar: user?.avatar,
-                        name: user?.name ?? 'Guest',
-                        radius: 14,
-                        showVerifiedBadge: false,
-                      ),
-                    ),
-                  ),
-                ),
+          padding: const EdgeInsets.only(right: 8),
+          child: Semantics(
+            button: true,
+            label: 'Open navigation menu',
+            child: IconButton(
+              tooltip: 'Open navigation menu',
+              icon: Icon(
+                Icons.menu_rounded,
+                size: 24,
+                color: iconColor,
               ),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              onPressed: () {
+                ref.read(audioServiceProvider).playClickSound();
+                openFix9jaNavigationDrawer(context);
+              },
             ),
           ),
         ),

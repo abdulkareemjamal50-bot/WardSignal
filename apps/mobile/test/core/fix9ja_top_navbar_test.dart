@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fix9ja/core/theme/app_theme.dart';
 import 'package:fix9ja/core/theme/theme_provider.dart';
+import 'package:fix9ja/core/widgets/fix9ja_navigation_drawer.dart';
 import 'package:fix9ja/core/widgets/fix9ja_top_navbar.dart';
+import 'package:fix9ja/features/profile/presentation/screens/profile_screen.dart';
 import 'package:fix9ja/features/auth/data/models/user_model.dart';
 import 'package:fix9ja/features/auth/domain/repositories/auth_repository.dart';
 import 'package:fix9ja/features/auth/presentation/controllers/auth_controller.dart';
@@ -288,6 +290,7 @@ Widget _buildHarness({
         child: child!,
       ),
       home: Scaffold(
+        endDrawer: const Fix9jaNavigationDrawer(),
         appBar: appBar,
         body: const SizedBox.expand(),
       ),
@@ -422,9 +425,147 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Account menu opens from avatar and switches Light/Dark/System theme cleanly',
+  testWidgets(
+      'Hamburger menu opens Fix9jaNavigationDrawer, verifies sections/RBAC, and switches Light/Dark/System theme cleanly',
       (tester) async {
-    tester.view.physicalSize = const Size(360, 740);
+    const staffUser = UserModel(
+      id: 'u-staff',
+      email: 'inspector@fix9ja.org',
+      role: 'STAFF',
+      name: 'Engr. Tunde Bakare',
+      isStaff: true,
+    );
+
+    final repo = _StubReportsRepo(sampleReports);
+
+    // 1. Test across 320px, 360px, 390px, and 440px in Light & Dark modes with increased font scaling
+    final matrix = [
+      (320.0, 640.0, ThemeMode.light, 1.35, longUser, false),
+      (360.0, 740.0, ThemeMode.dark, 1.35, longUser, false),
+      (390.0, 844.0, ThemeMode.light, 1.25, staffUser, true),
+      (440.0, 900.0, ThemeMode.dark, 1.4, staffUser, true),
+    ];
+
+    for (final cfg in matrix) {
+      tester.view.physicalSize = Size(cfg.$1, cfg.$2);
+      tester.view.devicePixelRatio = 1.0;
+
+      final container = ProviderContainer(
+        overrides: [
+          authNotifierProvider
+              .overrideWith((ref) => _StaticAuthNotifier(cfg.$5)),
+          notificationsProvider
+              .overrideWith((ref) => _StaticNotifNotifier(ref, 3)),
+          reportsRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: cfg.$3,
+            builder: (ctx, child) => MediaQuery(
+              data: MediaQuery.of(ctx).copyWith(
+                textScaler: TextScaler.linear(cfg.$4),
+              ),
+              child: child!,
+            ),
+            home: const Scaffold(
+              endDrawer: Fix9jaNavigationDrawer(),
+              appBar: Fix9jaTopNavbar(isFeed: true),
+              body: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Recognizable three-line hamburger icon opens drawer
+      expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+
+      // Brand header (NOT a user profile card)
+      expect(find.text('Building better communities together'), findsOneWidget);
+      expect(find.byTooltip('Close menu'), findsOneWidget);
+
+      // General section
+      expect(find.text('GENERAL'), findsOneWidget);
+      expect(find.text('Home / Feed'), findsOneWidget);
+      expect(find.text('Explore Community'), findsOneWidget);
+      expect(find.text('Community Map'), findsOneWidget);
+      expect(find.text('My Reports'), findsOneWidget);
+      expect(find.text('Notifications'), findsOneWidget);
+
+      // Role-based operations check: hidden for Residents, shown for Staff/Admin
+      if (cfg.$6) {
+        expect(find.text('Staff Operations Queue'), findsOneWidget);
+      } else {
+        expect(find.text('Staff Operations Queue'), findsNothing);
+      }
+
+      // Scroll down to verify My Account, Preferences, Support, Additional, and Sign Out
+      final drawerScrollable = find.descendant(
+        of: find.byType(Fix9jaNavigationDrawer),
+        matching: find.byType(Scrollable),
+      );
+      await tester.drag(drawerScrollable, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      expect(find.text('MY ACCOUNT'), findsOneWidget);
+      expect(find.text('My Profile'), findsOneWidget);
+      expect(find.text('Edit Profile'), findsOneWidget);
+      expect(find.text('PREFERENCES'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Appearance'), findsOneWidget);
+
+      // Switch theme to Dark from drawer Preferences section on 360px run
+      if (cfg.$1 == 360.0) {
+        await tester.tap(find.text('Dark'));
+        await tester.pumpAndSettle();
+        expect(container.read(themeModeProvider), ThemeMode.dark);
+      }
+
+      await tester.drag(drawerScrollable, const Offset(0, -520));
+      await tester.pumpAndSettle();
+      expect(find.text('SUPPORT'), findsOneWidget);
+      expect(find.text('Help Center'), findsOneWidget);
+      expect(find.text('Frequently Asked Questions (FAQ)'), findsOneWidget);
+      expect(find.text('Contact Support'), findsOneWidget);
+      expect(find.text('Fix9ja WhatsApp Support Desk'), findsOneWidget);
+      expect(find.text('About Fix9ja'), findsOneWidget);
+
+      await tester.drag(drawerScrollable, const Offset(0, -360));
+      await tester.pumpAndSettle();
+      expect(find.text('ADDITIONAL'), findsOneWidget);
+      expect(find.text('Privacy Policy'), findsOneWidget);
+      expect(find.text('Terms and Conditions'), findsOneWidget);
+      expect(find.text('Share Fix9ja'), findsOneWidget);
+      expect(find.text('Rate the App'), findsNothing);
+
+      // Pinned Sign Out footer always accessible
+      expect(find.text('Sign Out'), findsOneWidget);
+
+      // Close button dismisses drawer cleanly
+      await tester.tap(find.byTooltip('Close menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Building better communities together'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+    }
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+
+  testWidgets(
+      'ProfileScreen stays personal (identity, username, account info, personal posts) without duplicating drawer settings/FAQ/About',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -432,8 +573,10 @@ void main() {
     final repo = _StubReportsRepo(sampleReports);
     final container = ProviderContainer(
       overrides: [
-        authNotifierProvider.overrideWith((ref) => _StaticAuthNotifier(longUser)),
-        notificationsProvider.overrideWith((ref) => _StaticNotifNotifier(ref, 3)),
+        authNotifierProvider
+            .overrideWith((ref) => _StaticAuthNotifier(longUser)),
+        notificationsProvider
+            .overrideWith((ref) => _StaticNotifNotifier(ref, 1)),
         reportsRepositoryProvider.overrideWithValue(repo),
       ],
     );
@@ -445,34 +588,25 @@ void main() {
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          home: const Scaffold(
-            appBar: Fix9jaTopNavbar(isFeed: true),
-            body: SizedBox.expand(),
-          ),
+          home: const ProfileScreen(),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.byTooltip('Account menu (Olamide Oluwasegun-Adeniyi)'),
-    );
-    await tester.pumpAndSettle();
+    expect(find.textContaining('Olamide Oluwasegun-Adeniyi'), findsOneWidget);
+    expect(find.text('@olamide.oluwasegun.adeniyi'), findsWidgets);
+    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.text('ACCOUNT INFORMATION'), findsOneWidget);
+    expect(find.textContaining('MY POSTS & ACTIVITY'), findsOneWidget);
 
-    expect(find.text('Olamide Oluwasegun-Adeniyi'), findsOneWidget);
-    expect(find.text('Profile & Settings'), findsOneWidget);
-    expect(find.text('My Reports'), findsOneWidget);
-    expect(find.text('Go Live Broadcast'), findsOneWidget);
-    expect(find.text('Notifications'), findsOneWidget);
-    expect(find.text('Sign Out'), findsOneWidget);
-
-    // Switch theme to Dark from account menu
-    await tester.tap(find.text('Dark'));
-    await tester.pumpAndSettle();
-    expect(container.read(themeModeProvider), ThemeMode.dark);
+    // Must NOT duplicate drawer-level settings/support menus
+    expect(find.text('Appearance Theme'), findsNothing);
+    expect(find.text('About Fix9ja'), findsNothing);
+    expect(find.text('Help Center'), findsNothing);
+    expect(find.text('Frequently Asked Questions (FAQ)'), findsNothing);
     expect(tester.takeException(), isNull);
 
-    // Unmount and dispose container before FakeAsync pending-timer check
     await tester.pumpWidget(const SizedBox.shrink());
     container.dispose();
   });

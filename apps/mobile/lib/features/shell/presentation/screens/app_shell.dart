@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
+import '../../../../core/widgets/fix9ja_navigation_drawer.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 
 class AppShell extends ConsumerWidget {
@@ -30,6 +31,9 @@ class AppShell extends ConsumerWidget {
     final user = auth.user;
 
     return Scaffold(
+      key: fix9jaShellScaffoldKey,
+      endDrawer: const Fix9jaNavigationDrawer(),
+      endDrawerEnableOpenDragGesture: true,
       body: navigationShell,
       bottomNavigationBar: Container(
         decoration: BoxDecoration(

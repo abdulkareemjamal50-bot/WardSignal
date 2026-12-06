@@ -10,9 +10,12 @@ import '../../features/feed/presentation/screens/feed_screen.dart';
 import '../../features/explore/presentation/screens/explore_screen.dart';
 import '../../features/report_creation/presentation/screens/create_report_screen.dart';
 import '../../features/my_reports/presentation/screens/my_reports_screen.dart';
+import '../../features/profile/presentation/screens/edit_profile_screen.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/reports/presentation/screens/report_detail_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
+import '../../features/settings/presentation/screens/settings_screen.dart';
+import '../../features/settings/presentation/screens/support_info_screens.dart';
 import '../../features/staff/presentation/screens/staff_dashboard_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -77,6 +80,58 @@ final GoRouter appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       path: RoutePaths.staffQueue,
       builder: (context, state) => const StaffDashboardScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.editProfile,
+      builder: (context, state) => const EditProfileScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.settings,
+      builder: (context, state) => const SettingsScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.notificationPreferences,
+      builder: (context, state) => const SettingsScreen(notificationsOnly: true),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.privacySecurity,
+      builder: (context, state) => const PrivacySecurityScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.helpCenter,
+      builder: (context, state) => const HelpCenterScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.faq,
+      builder: (context, state) => const FaqScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.contactSupport,
+      builder: (context, state) => const ContactSupportScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.about,
+      builder: (context, state) => const AboutFix9jaScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.privacyPolicy,
+      builder: (context, state) =>
+          const LegalDocumentScreen(isPrivacyPolicy: true),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: RoutePaths.terms,
+      builder: (context, state) =>
+          const LegalDocumentScreen(isPrivacyPolicy: false),
     ),
     GoRoute(
       parentNavigatorKey: _rootNavigatorKey,

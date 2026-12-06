@@ -1,6 +1,11 @@
 class AppConfig {
   static const String appName = 'Fix9ja';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '2.4.0';
+  static const String webAppUrl = 'https://fix9ja-web.onrender.com';
+
+  /// Populate once Fix9ja has a verified public Play Store / App Store listing URL.
+  /// When empty, "Rate the App" is intentionally hidden from the navigation drawer.
+  static const String storeListingUrl = '';
 
   /// Build-time environment ('production' by default; pass --dart-define=ENV=development for local LAN dev)
   static const String environment = String.fromEnvironment(

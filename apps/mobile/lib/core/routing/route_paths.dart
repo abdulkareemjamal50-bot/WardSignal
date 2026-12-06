@@ -18,4 +18,15 @@ abstract class RoutePaths {
   static const String editProfile = '/app/profile/edit';
   static const String notifications = '/app/notifications';
   static const String staffQueue = '/app/staff/queue';
+
+  // Preferences, Support & Legal routes (opened from Hamburger Navigation Drawer)
+  static const String settings = '/app/settings';
+  static const String notificationPreferences = '/app/settings/notifications';
+  static const String privacySecurity = '/app/settings/privacy-security';
+  static const String helpCenter = '/app/support/help';
+  static const String faq = '/app/support/faq';
+  static const String contactSupport = '/app/support/contact';
+  static const String about = '/app/support/about';
+  static const String privacyPolicy = '/app/legal/privacy-policy';
+  static const String terms = '/app/legal/terms';
 }
