@@ -94,10 +94,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         ref
             .read(authNotifierProvider.notifier)
             .checkSession()
-            .timeout(const Duration(milliseconds: 850), onTimeout: () {})
+            .timeout(const Duration(milliseconds: 1500), onTimeout: () {})
             .catchError((_) {}),
-        // Brief brand beat so cold launch feels intentional without artificial sluggishness
-        Future.delayed(const Duration(milliseconds: 420)),
+        // Hold the branded splash screen long enough for the full entrance animation and clear brand visibility
+        Future.delayed(const Duration(milliseconds: 2600)),
       ]);
 
       final user = ref.read(authNotifierProvider).user;
@@ -130,7 +130,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFFFF),
+      backgroundColor: const Color(0xFF042618),
       body: Container(
         width: double.infinity,
         height: double.infinity,

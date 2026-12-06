@@ -164,7 +164,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final url = report.audioUrl?.trim() ?? '';
     return url.isNotEmpty &&
         !url.contains('dummy-data-null') &&
-        (url.startsWith('http') || url.startsWith('/') || url.startsWith('data:'));
+        (url.startsWith('http') ||
+            url.startsWith('/') ||
+            url.startsWith('data:') ||
+            url.startsWith('file://'));
   }
 
   void _openStatePicker(BuildContext context, String currentState) {

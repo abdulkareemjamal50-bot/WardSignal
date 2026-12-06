@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 import '../config/app_config.dart';
 import '../constants/app_colors.dart';
 
@@ -37,6 +39,11 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
   ];
 
   final AudioPlayer _player = AudioPlayer();
+  VideoPlayerController? _exoController;
+  bool _usingExoFallback = false;
+  File? _cachedLocalFile;
+  String? _cachedSourceKey;
+
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration>? _durSub;
   StreamSubscription<void>? _completeSub;
@@ -55,14 +62,17 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
     if (widget.initialDuration != null) {
       _duration = widget.initialDuration!;
     }
+    _configureAudioContext();
     _posSub = _player.onPositionChanged.listen((pos) {
-      if (mounted) setState(() => _position = pos);
+      if (mounted && !_usingExoFallback) setState(() => _position = pos);
     });
     _durSub = _player.onDurationChanged.listen((dur) {
-      if (mounted && dur.inMilliseconds > 0) setState(() => _duration = dur);
+      if (mounted && !_usingExoFallback && dur.inMilliseconds > 0) {
+        setState(() => _duration = dur);
+      }
     });
     _completeSub = _player.onPlayerComplete.listen((_) {
-      if (mounted) {
+      if (mounted && !_usingExoFallback) {
         setState(() {
           _isPlaying = false;
           _position = Duration.zero;
@@ -70,7 +80,7 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
       }
     });
     _stateSub = _player.onPlayerStateChanged.listen((st) {
-      if (!mounted) return;
+      if (!mounted || _usingExoFallback) return;
       final playing = st == PlayerState.playing;
       if (playing != _isPlaying) {
         setState(() => _isPlaying = playing);
@@ -78,11 +88,74 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
     });
   }
 
+  Future<void> _configureAudioContext() async {
+    try {
+      await _player.setReleaseMode(ReleaseMode.stop);
+      await _player.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            stayAwake: false,
+            contentType: AndroidContentType.speech,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {AVAudioSessionOptions.mixWithOthers},
+          ),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  void _onExoUpdated() {
+    final ctrl = _exoController;
+    if (!mounted || ctrl == null || !_usingExoFallback) return;
+    final val = ctrl.value;
+    if (val.hasError) {
+      setState(() {
+        _isPlaying = false;
+        _isLoading = false;
+        _hasError = true;
+      });
+      return;
+    }
+    final dur = val.duration;
+    final pos = val.position;
+    final completed = dur.inMilliseconds > 0 &&
+        pos.inMilliseconds >= (dur.inMilliseconds - 120) &&
+        !val.isPlaying;
+    setState(() {
+      if (dur.inMilliseconds > 0) _duration = dur;
+      _position = completed ? Duration.zero : pos;
+      _isPlaying = val.isPlaying;
+    });
+  }
+
+  Future<void> _disposeExo() async {
+    final old = _exoController;
+    _exoController = null;
+    if (old != null) {
+      old.removeListener(_onExoUpdated);
+      try {
+        await old.pause();
+      } catch (_) {}
+      try {
+        await old.dispose();
+      } catch (_) {}
+    }
+  }
+
   @override
   void didUpdateWidget(covariant Fix9jaVoiceNoteCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.audioSource != widget.audioSource) {
       _player.stop();
+      _disposeExo();
+      _cachedLocalFile = null;
+      _cachedSourceKey = null;
+      _usingExoFallback = false;
       setState(() {
         _isPlaying = false;
         _isLoading = false;
@@ -99,6 +172,7 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
     _durSub?.cancel();
     _completeSub?.cancel();
     _stateSub?.cancel();
+    _disposeExo();
     _player.dispose();
     super.dispose();
   }
@@ -110,16 +184,185 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
     return '$mins:$secs';
   }
 
+  String _detectAudioExt(Uint8List bytes, String mimeHint) {
+    final hint = mimeHint.toLowerCase();
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x1A &&
+        bytes[1] == 0x45 &&
+        bytes[2] == 0xDF &&
+        bytes[3] == 0xA3) {
+      return 'webm';
+    }
+    if (bytes.length >= 8 &&
+        bytes[4] == 0x66 &&
+        bytes[5] == 0x74 &&
+        bytes[6] == 0x79 &&
+        bytes[7] == 0x70) {
+      return 'm4a';
+    }
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46) {
+      return 'wav';
+    }
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x4F &&
+        bytes[1] == 0x67 &&
+        bytes[2] == 0x67 &&
+        bytes[3] == 0x53) {
+      return 'ogg';
+    }
+    if (hint.contains('webm')) return 'webm';
+    if (hint.contains('mp4') || hint.contains('m4a') || hint.contains('aac')) {
+      return 'm4a';
+    }
+    if (hint.contains('wav')) return 'wav';
+    if (hint.contains('ogg') || hint.contains('opus')) return 'ogg';
+    return 'mp3';
+  }
+
+  String _resolveNetworkUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('/')) {
+      return '${AppConfig.apiBaseUrl}$trimmed';
+    }
+    if (trimmed.startsWith('http://localhost:8000/') ||
+        trimmed.startsWith('http://127.0.0.1:8000/')) {
+      final parsed = Uri.tryParse(trimmed);
+      if (parsed != null) {
+        return '${AppConfig.apiBaseUrl}${parsed.path}';
+      }
+    }
+    return trimmed;
+  }
+
+  /// Resolves any voice source (HTTP/HTTPS URL, relative API path, data URI, or local file)
+  /// to a durable local file with an accurate container extension so Android decoders never fail.
+  Future<File?> _prepareLocalAudioFile(String rawSource) async {
+    final trimmed = rawSource.trim();
+    if (_cachedSourceKey == trimmed &&
+        _cachedLocalFile != null &&
+        await _cachedLocalFile!.exists() &&
+        await _cachedLocalFile!.length() > 0) {
+      return _cachedLocalFile;
+    }
+
+    // 1. Local device file
+    if (trimmed.startsWith('file://') ||
+        (!trimmed.startsWith('http://') &&
+            !trimmed.startsWith('https://') &&
+            !trimmed.startsWith('/api/') &&
+            !trimmed.startsWith('/media/') &&
+            !trimmed.startsWith('data:'))) {
+      final cleanPath = trimmed.startsWith('file://')
+          ? trimmed.replaceFirst('file://', '')
+          : trimmed;
+      final localFile = File(cleanPath);
+      if (await localFile.exists() && await localFile.length() > 0) {
+        _cachedSourceKey = trimmed;
+        _cachedLocalFile = localFile;
+        return localFile;
+      }
+    }
+
+    Uint8List? bytes;
+    String mimeHint = '';
+
+    // 2. Base64 data URI
+    if (trimmed.startsWith('data:') && trimmed.contains(',')) {
+      final commaIdx = trimmed.indexOf(',');
+      mimeHint = trimmed.substring(0, commaIdx);
+      final b64 = trimmed.substring(commaIdx + 1).replaceAll(RegExp(r'\s+'), '');
+      bytes = base64Decode(b64);
+    } else {
+      // 3. Remote URL or relative backend audio stream endpoint
+      final effectiveUrl = _resolveNetworkUrl(trimmed);
+      final uri = Uri.tryParse(effectiveUrl);
+      if (uri == null) return null;
+
+      final client = HttpClient();
+      client.connectionTimeout = const Duration(seconds: 15);
+      try {
+        final req = await client.getUrl(uri);
+        req.headers.set(HttpHeaders.acceptHeader, 'audio/*,*/*;q=0.8');
+        final resp = await req.close().timeout(const Duration(seconds: 25));
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          mimeHint = resp.headers.contentType?.mimeType ?? '';
+          final chunks = <int>[];
+          await for (final chunk in resp) {
+            chunks.addAll(chunk);
+          }
+          if (chunks.isNotEmpty) {
+            bytes = Uint8List.fromList(chunks);
+          }
+        }
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    if (bytes == null || bytes.isEmpty) return null;
+
+    final ext = _detectAudioExt(bytes, mimeHint);
+    final hash = trimmed.hashCode.toUnsigned(32).toRadixString(16);
+    final outFile = File('${Directory.systemTemp.path}/fix9ja_voice_$hash.$ext');
+    await outFile.writeAsBytes(bytes, flush: true);
+    _cachedSourceKey = trimmed;
+    _cachedLocalFile = outFile;
+    return outFile;
+  }
+
+  Future<void> _playWithExoFallback(File file) async {
+    await _disposeExo();
+    final ctrl = VideoPlayerController.file(file);
+    _exoController = ctrl;
+    _usingExoFallback = true;
+    await ctrl.initialize();
+    await ctrl.setVolume(1.0);
+    if (_playbackRate != 1.0) {
+      try {
+        await ctrl.setPlaybackSpeed(_playbackRate);
+      } catch (_) {}
+    }
+    ctrl.addListener(_onExoUpdated);
+    if (mounted && ctrl.value.duration.inMilliseconds > 0) {
+      setState(() => _duration = ctrl.value.duration);
+    }
+    await ctrl.play();
+  }
+
   Future<void> _togglePlayPause() async {
     if (_isLoading) return;
     try {
+      // Pause currently playing audio
       if (_isPlaying) {
-        await _player.pause();
+        if (_usingExoFallback && _exoController != null) {
+          await _exoController!.pause();
+        } else {
+          await _player.pause();
+        }
         if (mounted) setState(() => _isPlaying = false);
         return;
       }
 
-      if (_position > Duration.zero &&
+      // Resume paused ExoPlayer instance
+      if (_usingExoFallback &&
+          _exoController != null &&
+          _exoController!.value.isInitialized) {
+        if (_duration > Duration.zero &&
+            _position.inMilliseconds >= _duration.inMilliseconds - 150) {
+          await _exoController!.seekTo(Duration.zero);
+        }
+        await _exoController!.play();
+        if (mounted) setState(() => _isPlaying = true);
+        return;
+      }
+
+      // Resume paused AudioPlayer instance
+      if (!_usingExoFallback &&
+          _position > Duration.zero &&
           _duration > Duration.zero &&
           _position < _duration) {
         await _player.resume();
@@ -132,34 +375,49 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
         _hasError = false;
       });
 
-      final trimmed = widget.audioSource.trim();
-      Source source;
-      if (trimmed.startsWith('data:') && trimmed.contains(',')) {
-        final b64 = trimmed.split(',').last;
-        final bytes = base64Decode(b64);
-        source = BytesSource(bytes);
-      } else if (trimmed.startsWith('file://') ||
-          (!trimmed.startsWith('http://') &&
-              !trimmed.startsWith('https://') &&
-              !trimmed.startsWith('/api/') &&
-              !trimmed.startsWith('/media/') &&
-              File(trimmed).existsSync())) {
-        final cleanPath =
-            trimmed.startsWith('file://') ? trimmed.replaceFirst('file://', '') : trimmed;
-        source = DeviceFileSource(cleanPath);
+      final localFile = await _prepareLocalAudioFile(widget.audioSource);
+      if (!mounted) return;
+
+      if (localFile != null) {
+        final isWebm = localFile.path.toLowerCase().endsWith('.webm');
+        if (isWebm) {
+          // Android ExoPlayer decodes WebM/Opus (from Chrome web voice notes) reliably
+          await _playWithExoFallback(localFile);
+        } else {
+          try {
+            _usingExoFallback = false;
+            await _disposeExo();
+            await _player.stop();
+            await _player.play(DeviceFileSource(localFile.path), volume: 1.0);
+            if (_playbackRate != 1.0) {
+              try {
+                await _player.setPlaybackRate(_playbackRate);
+              } catch (_) {}
+            }
+          } catch (_) {
+            // Automatic fallback to ExoPlayer if MediaPlayer rejects container/codec
+            await _playWithExoFallback(localFile);
+          }
+        }
       } else {
-        final effectiveUrl = trimmed.startsWith('/')
-            ? '${AppConfig.apiBaseUrl}$trimmed'
-            : trimmed;
-        source = UrlSource(effectiveUrl);
+        // Last-resort direct network streaming attempt
+        final effectiveUrl = _resolveNetworkUrl(widget.audioSource);
+        _usingExoFallback = false;
+        await _disposeExo();
+        await _player.stop();
+        await _player.play(UrlSource(effectiveUrl), volume: 1.0);
+        if (_playbackRate != 1.0) {
+          try {
+            await _player.setPlaybackRate(_playbackRate);
+          } catch (_) {}
+        }
       }
 
-      await _player.setPlaybackRate(_playbackRate);
-      await _player.play(source);
       if (mounted) {
         setState(() {
           _isLoading = false;
           _isPlaying = true;
+          _hasError = false;
         });
       }
     } catch (_) {
@@ -179,7 +437,11 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
         : (_playbackRate == 1.5 ? 2.0 : 1.0);
     setState(() => _playbackRate = next);
     try {
-      await _player.setPlaybackRate(next);
+      if (_usingExoFallback && _exoController != null) {
+        await _exoController!.setPlaybackSpeed(next);
+      } else if (_isPlaying) {
+        await _player.setPlaybackRate(next);
+      }
     } catch (_) {}
   }
 
@@ -189,7 +451,11 @@ class _Fix9jaVoiceNoteCardState extends State<Fix9jaVoiceNoteCard> {
     final target = Duration(milliseconds: targetMs);
     setState(() => _position = target);
     try {
-      await _player.seek(target);
+      if (_usingExoFallback && _exoController != null) {
+        await _exoController!.seekTo(target);
+      } else {
+        await _player.seek(target);
+      }
     } catch (_) {}
   }
 
