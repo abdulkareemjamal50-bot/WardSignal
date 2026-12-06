@@ -5,8 +5,11 @@ import json
 import os
 import re
 import io
+import math
 import base64
 import subprocess
+import urllib.request
+import urllib.parse
 from datetime import timedelta
 from PIL import Image
 
@@ -386,11 +389,166 @@ def serialize_comment_obj(c, report_id):
     }
 
 
+_RAW_GPS_LABEL_RE = re.compile(
+    r'^(?:gps\s*pin(?:point)?\s*[:(]?\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+\)?|-?\d+\.\d+\s*,\s*-?\d+\.\d+)$',
+    re.IGNORECASE,
+)
+
+_REVERSE_GEOCODE_CACHE = {}
+
+_NIGERIAN_AREA_ANCHORS = [
+    ('Command, Alimosho, Lagos State', 6.6496, 3.3137),
+    ('Ipaja, Alimosho, Lagos State', 6.6152, 3.2750),
+    ('Agege, Lagos State', 6.6154, 3.3238),
+    ('Ogba, Ikeja, Lagos State', 6.6317, 3.3411),
+    ('Ikeja, Lagos State', 6.6018, 3.3515),
+    ('Oshodi, Lagos State', 6.5569, 3.3490),
+    ('Yaba, Lagos State', 6.5158, 3.3792),
+    ('Surulere, Lagos State', 6.4969, 3.3563),
+    ('Victoria Island, Lagos State', 6.4281, 3.4219),
+    ('Ikoyi, Lagos State', 6.4549, 3.4346),
+    ('Lekki, Lagos State', 6.4474, 3.4723),
+    ('Festac Town, Lagos State', 6.4664, 3.2835),
+    ('Ikorodu, Lagos State', 6.6194, 3.5105),
+    ('Apapa, Lagos State', 6.4488, 3.3590),
+    ('Badagry, Lagos State', 6.4316, 2.8876),
+    ('Epe, Lagos State', 6.5841, 3.9834),
+    ('Wuse, Abuja (FCT)', 9.0765, 7.4760),
+    ('Garki, Abuja (FCT)', 9.0331, 7.4913),
+    ('Gwarinpa, Abuja (FCT)', 9.1099, 7.4042),
+    ('Kubwa, Abuja (FCT)', 9.1538, 7.3220),
+    ('Abuja (FCT)', 9.0765, 7.3986),
+    ('Port Harcourt, Rivers State', 4.8156, 7.0498),
+    ('Kano, Kano State', 12.0022, 8.5920),
+    ('Ibadan, Oyo State', 7.3775, 3.9470),
+    ('Enugu, Enugu State', 6.4474, 7.5100),
+    ('Kaduna, Kaduna State', 10.5105, 7.4165),
+    ('Benin City, Edo State', 6.3350, 5.6037),
+    ('Warri, Delta State', 5.5544, 5.7932),
+    ('Asaba, Delta State', 6.1982, 6.7319),
+    ('Abeokuta, Ogun State', 7.1475, 3.3619),
+    ('Sango Ota, Ogun State', 6.6887, 3.2320),
+    ('Awka, Anambra State', 6.2209, 7.0722),
+    ('Onitsha, Anambra State', 6.1498, 6.7857),
+    ('Uyo, Akwa Ibom State', 5.0377, 7.9128),
+    ('Jos, Plateau State', 9.8965, 8.8583),
+    ('Ilorin, Kwara State', 8.4799, 4.5418),
+    ('Owerri, Imo State', 5.4836, 7.0333),
+]
+
+
+def _is_raw_gps_label(value):
+    if not value or not isinstance(value, str):
+        return False
+    return bool(_RAW_GPS_LABEL_RE.match(value.strip()))
+
+
+def _nearest_nigerian_area(lat, lng):
+    best_name = 'Nigeria Community'
+    best_dist = float('inf')
+    for name, a_lat, a_lng in _NIGERIAN_AREA_ANCHORS:
+        d = math.hypot(lat - a_lat, lng - a_lng)
+        if d < best_dist:
+            best_dist = d
+            best_name = name
+    return best_name
+
+
+def reverse_geocode_coords(lat, lng):
+    """Resolve GPS (lat, lng) into a real human-readable location name — never raw coordinates."""
+    try:
+        lat_f = float(lat)
+        lng_f = float(lng)
+    except Exception:
+        return 'Nigeria Community'
+
+    cache_key = (round(lat_f, 3), round(lng_f, 3))
+    if cache_key in _REVERSE_GEOCODE_CACHE:
+        return _REVERSE_GEOCODE_CACHE[cache_key]
+
+    resolved = None
+
+    # 1. Try OpenStreetMap Nominatim for exact street / neighbourhood / suburb / LGA / state
+    try:
+        qs = urllib.parse.urlencode({
+            'format': 'jsonv2',
+            'lat': f'{lat_f:.6f}',
+            'lon': f'{lng_f:.6f}',
+            'zoom': '16',
+            'addressdetails': '1',
+        })
+        req = urllib.request.Request(
+            f'https://nominatim.openstreetmap.org/reverse?{qs}',
+            headers={'User-Agent': 'Fix9jaCivicPlatform/2.0 (contact@fix9ja.org)'},
+        )
+        with urllib.request.urlopen(req, timeout=3.5) as resp:
+            payload = json.loads(resp.read().decode('utf-8'))
+            addr = payload.get('address') or {}
+            road = addr.get('road') or addr.get('neighbourhood') or addr.get('quarter')
+            suburb = addr.get('suburb') or addr.get('town') or addr.get('village') or addr.get('city_district')
+            city = addr.get('city') or addr.get('county') or addr.get('state_district')
+            state = addr.get('state')
+            parts = []
+            for p in (road, suburb, city, state):
+                if p and isinstance(p, str):
+                    clean_p = p.strip()
+                    if clean_p and clean_p.lower() not in [x.lower() for x in parts]:
+                        parts.append(clean_p)
+            if parts:
+                resolved = ', '.join(parts[:3])
+    except Exception:
+        pass
+
+    # 2. Fallback to BigDataCloud free reverse geocode API
+    if not resolved:
+        try:
+            qs = urllib.parse.urlencode({
+                'latitude': f'{lat_f:.6f}',
+                'longitude': f'{lng_f:.6f}',
+                'localityLanguage': 'en',
+            })
+            req = urllib.request.Request(
+                f'https://api.bigdatacloud.net/data/reverse-geocode-client?{qs}',
+                headers={'User-Agent': 'Fix9jaCivicPlatform/2.0'},
+            )
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                payload = json.loads(resp.read().decode('utf-8'))
+                parts = []
+                for p in (payload.get('locality'), payload.get('city'), payload.get('principalSubdivision')):
+                    if p and isinstance(p, str):
+                        clean_p = p.strip()
+                        if clean_p and clean_p.lower() not in [x.lower() for x in parts]:
+                            parts.append(clean_p)
+                if parts:
+                    resolved = ', '.join(parts[:3])
+        except Exception:
+            pass
+
+    # 3. Deterministic offline fallback (never returns raw GPS coordinates)
+    if not resolved or _is_raw_gps_label(resolved):
+        resolved = _nearest_nigerian_area(lat_f, lng_f)
+
+    if len(_REVERSE_GEOCODE_CACHE) > 2000:
+        _REVERSE_GEOCODE_CACHE.clear()
+    _REVERSE_GEOCODE_CACHE[cache_key] = resolved
+    return resolved
+
+
 def serialize_report(report, is_detail=False, request=None):
     loc = getattr(report, 'location', None)
     latitude = loc.latitude if loc else None
     longitude = loc.longitude if loc else None
     public_area = loc.public_area if loc else None
+
+    if (not public_area or _is_raw_gps_label(public_area)) and latitude is not None and longitude is not None:
+        resolved_area = reverse_geocode_coords(latitude, longitude)
+        if resolved_area:
+            public_area = resolved_area
+            if loc and loc.id:
+                try:
+                    GeoLocation.objects.filter(id=loc.id).update(public_area=resolved_area)
+                except Exception:
+                    pass
 
     images_qs = report.images.all()
     images_list = [{'id': str(img.id), 'url': resolve_media_url(img.url, request), 'reportId': str(report.id)} for img in images_qs]
@@ -788,11 +946,16 @@ class ReportListCreateView(APIView):
 
         lat_val = float(latitude) if latitude is not None and str(latitude).strip() != '' else 9.0765
         lng_val = float(longitude) if longitude is not None and str(longitude).strip() != '' else 7.3986
+        raw_public_area = public_area.strip() if public_area and isinstance(public_area, str) else ''
+        if not raw_public_area or _is_raw_gps_label(raw_public_area):
+            resolved_public_area = reverse_geocode_coords(lat_val, lng_val)
+        else:
+            resolved_public_area = raw_public_area
         GeoLocation.objects.create(
             report=report,
             latitude=lat_val,
             longitude=lng_val,
-            public_area=public_area.strip() if public_area else None
+            public_area=resolved_public_area
         )
 
         if isinstance(final_images, list):
@@ -816,7 +979,7 @@ class ReportListCreateView(APIView):
 
         # Notify all staff and administrators of new incoming report or live stream
         broadcaster_name = _resolve_real_user_name(request.user)
-        area_label = public_area.strip() if public_area and isinstance(public_area, str) and public_area.strip() else 'Nigeria Community'
+        area_label = resolved_public_area or 'Nigeria Community'
         staff_recipients = User.objects.filter(
             role__in=['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
         ).exclude(id=request.user.id)
@@ -891,9 +1054,9 @@ class ReportDetailDeleteView(APIView):
 
         user = request.user
         is_owner = bool(report.reporter_id and str(report.reporter_id) == str(user.id))
-        is_staff_or_admin = user.role in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
-        if not (is_owner or is_staff_or_admin):
-            return Response({'error': 'You can only delete your own uploaded posts or live videos.'}, status=status.HTTP_403_FORBIDDEN)
+        is_admin = user.role in ['ADMIN', 'SUPERADMIN'] or bool(getattr(user, 'is_superuser', False))
+        if not (is_owner or is_admin):
+            return Response({'error': 'Only the post author or an Administrator can delete this post.'}, status=status.HTTP_403_FORBIDDEN)
 
         report_id_str = str(report.id)
         report.delete()
@@ -1321,13 +1484,13 @@ class LiveMediaPatchView(APIView):
         if not report:
             return Response({'error': 'Live broadcast not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        # Enforce broadcaster ownership or staff/admin/moderator clearance
+        # Enforce broadcaster ownership or Admin clearance (Staff cannot moderate others' live sessions)
         user = request.user
         is_owner = bool(report.reporter_id and str(report.reporter_id) == str(user.id))
-        is_moderator = user.role in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
-        if not (is_owner or is_moderator):
+        is_admin = user.role in ['ADMIN', 'SUPERADMIN'] or bool(getattr(user, 'is_superuser', False))
+        if not (is_owner or is_admin):
             return Response(
-                {'error': 'Only the broadcaster or authorized staff/moderators can manage this live session.'},
+                {'error': 'Only the broadcaster or an Administrator can manage this live session.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -1491,9 +1654,9 @@ class ReportCommentDeleteView(APIView):
 
         user = request.user
         is_comment_owner = bool(comment.user_id and str(comment.user_id) == str(user.id))
-        is_staff_or_admin = user.role in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
-        if not (is_comment_owner or is_staff_or_admin):
-            return Response({'error': 'You can only delete your own comments.'}, status=status.HTTP_403_FORBIDDEN)
+        is_admin = user.role in ['ADMIN', 'SUPERADMIN'] or bool(getattr(user, 'is_superuser', False))
+        if not (is_comment_owner or is_admin):
+            return Response({'error': 'Only the comment author or an Administrator can delete this comment.'}, status=status.HTTP_403_FORBIDDEN)
 
         comment.delete()
 
@@ -1936,7 +2099,7 @@ class ReportSupportView(APIView):
         })
 
 class ReportMergeView(APIView):
-    permission_classes = [IsStaffOrAdmin]
+    permission_classes = [IsAdminUserRole]
 
     def post(self, request, id):
         target_id = request.data.get('targetReportId')
@@ -1965,6 +2128,19 @@ class ReportMergeView(APIView):
             'sourceReportId': str(id),
             'targetReportId': str(target.id)
         })
+
+class ReverseGeocodeView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        lat = request.query_params.get('lat') or request.query_params.get('latitude')
+        lng = request.query_params.get('lng') or request.query_params.get('longitude')
+        if lat is None or lng is None:
+            return Response({'error': 'lat and lng query parameters are required'}, status=status.HTTP_400_BAD_REQUEST)
+        location_name = reverse_geocode_coords(lat, lng)
+        return Response({'locationName': location_name})
+
 
 class ReportFlagView(APIView):
     permission_classes = [IsAuthenticatedCustom]

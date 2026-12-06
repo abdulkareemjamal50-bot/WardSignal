@@ -459,8 +459,8 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
-          report != null
-              ? '#${report.id.substring(0, report.id.length > 8 ? 8 : report.id.length)}'
+          report != null && report.isLive && (report.videoUrl == null || report.videoUrl!.trim().isEmpty)
+              ? 'Live Report'
               : 'Report Details',
         ),
         actions: [
@@ -471,7 +471,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
             ),
           if (report != null &&
               currentUser != null &&
-              (currentUser.id == report.reporterId || isStaff || currentUser.isAdminRole || currentUser.isStaffRole))
+              (currentUser.id == report.reporterId || currentUser.isAdminRole))
             IconButton(
               icon: const Icon(Icons.delete_outline_rounded,
                   color: AppColors.accentRed),
@@ -1306,7 +1306,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         ...report.comments.map(
                           (c) {
                             final isMyComment = currentUser != null &&
-                                (currentUser.id == c.userId || isStaff || currentUser.isAdminRole || currentUser.isStaffRole);
+                                (currentUser.id == c.userId || currentUser.isAdminRole);
                             final isLiked = _likedComments.contains(c.id);
 
                             return Container(

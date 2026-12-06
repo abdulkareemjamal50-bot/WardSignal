@@ -8,7 +8,7 @@ class IsAdminUserRole(permissions.BasePermission):
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
             return False
-        return request.user.role in ['ADMIN', 'SUPERADMIN']
+        return request.user.role in ['ADMIN', 'SUPERADMIN'] or bool(getattr(request.user, 'is_superuser', False))
 
 class IsStaffOrAdmin(permissions.BasePermission):
     def has_permission(self, request, view):

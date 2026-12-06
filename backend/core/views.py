@@ -397,7 +397,7 @@ class StaffListView(APIView):
         return Response({'staff': staff_list})
 
     def post(self, request):
-        if request.user.role != 'ADMIN':
+        if request.user.role not in ['ADMIN', 'SUPERADMIN'] and not getattr(request.user, 'is_superuser', False):
             return Response({'error': 'Anti-Fraud Security Policy: Only System Administrators are authorized to commission Staff.'}, status=status.HTTP_403_FORBIDDEN)
         return AdminCreateUserView().post(request)
 
@@ -527,6 +527,74 @@ class UserDeleteView(APIView):
         log_audit_event(request.user.id, 'USER_REMOVED_BY_ADMIN', str(id), {'removedEmail': target_email, 'removedRole': target_role})
 
         return Response({'message': f"Account {target_email} ({target_role}) has been permanently removed."})
+
+class AdminWarnUserView(APIView):
+    """Admin-only moderation action: issue an official hate-speech or community guidelines warning."""
+    permission_classes = [IsAdminUserRole]
+
+    def post(self, request, id):
+        if str(id) == str(request.user.id):
+            return Response({'error': 'You cannot issue a moderation warning to yourself.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        target = User.objects.filter(id=id).first()
+        if not target:
+            return Response({'error': 'User account not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        category = str(request.data.get('category') or 'HATE_SPEECH').strip().upper()
+        raw_reason = str(request.data.get('reason') or '').strip()
+        report_id = request.data.get('reportId')
+        comment_id = request.data.get('commentId')
+
+        if category == 'HATE_SPEECH':
+            title = 'Official Warning: Hate Speech Policy Violation'
+            default_msg = (
+                'An Administrator has issued an official warning regarding hate speech or abusive language '
+                'associated with your Fix9ja account. Please keep community discussions respectful. '
+                'Repeated violations may lead to permanent account removal.'
+            )
+        else:
+            title = 'Official Community Guidelines Warning'
+            default_msg = (
+                'An Administrator has issued an official moderation warning on your Fix9ja account '
+                'for violating community guidelines. Continued violations may lead to account removal.'
+            )
+
+        message = raw_reason if raw_reason else default_msg
+        linked_report = None
+        if report_id:
+            try:
+                linked_report = Report.objects.filter(id=report_id).first()
+            except Exception:
+                linked_report = None
+
+        notify_users(
+            [target],
+            'MODERATION_WARNING',
+            title,
+            message,
+            report=linked_report,
+            actor=request.user,
+        )
+
+        log_audit_event(
+            request.user.id,
+            'USER_WARNED_BY_ADMIN',
+            str(target.id),
+            {
+                'targetEmail': target.email,
+                'category': category,
+                'reason': message,
+                'reportId': str(report_id) if report_id else None,
+                'commentId': str(comment_id) if comment_id else None,
+                'warnedBy': str(request.user.id),
+            },
+        )
+
+        return Response({
+            'message': f"Moderation warning sent to {target.name or target.email}.",
+            'userId': str(target.id),
+            'category': category,
+        })
 
 def notify_users(recipients, notification_type, title, message, report=None, actor=None):
     try:

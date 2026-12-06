@@ -109,9 +109,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
   const staffNavItems: { label: string; path: string; icon: IconName }[] = [
     { label: 'Staff Dashboard', path: '/staff/dashboard', icon: 'map' },
     { label: 'All Reports', path: '/staff/reports', icon: 'inbox' },
-    { label: 'Moderation & Duplicates', path: '/staff/moderation', icon: 'layers' },
     { label: 'Analytics', path: '/staff/analytics', icon: 'chart' },
-    { label: 'Staff & Users', path: '/staff/team', icon: 'users' },
     { label: 'Platform Settings', path: '/staff/settings', icon: 'cog' }
   ];
 

@@ -22,10 +22,12 @@ from .views import (
     ReportSupportView,
     ReportMergeView,
     ReportFlagView,
-    ReportVerifyFixView
+    ReportVerifyFixView,
+    ReverseGeocodeView
 )
 
 urlpatterns = [
+    re_path(r'^reverse-geocode/?$', ReverseGeocodeView.as_view(), name='report-reverse-geocode'),
     re_path(r'^check-area/?$', CheckAreaReportsView.as_view(), name='report-check-area'),
     re_path(r'^live-alerts/?$', LiveAlertsView.as_view(), name='report-live-alerts'),
     re_path(r'^(?P<id>[^/]+)/live-join/?$', LiveJoinView.as_view(), name='report-live-join'),

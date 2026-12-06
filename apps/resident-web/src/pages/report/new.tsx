@@ -176,6 +176,8 @@ export default function NewReportPage() {
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
   const [voiceSeconds, setVoiceSeconds] = useState<number>(0);
   const [deviceStatusNote, setDeviceStatusNote] = useState<string>('');
+  const [playingPreviewVoice, setPlayingPreviewVoice] = useState<boolean>(false);
+  const previewVoiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<BlobPart[]>([]);
   const speechRecRef = useRef<any>(null);
@@ -846,6 +848,14 @@ export default function NewReportPage() {
         });
         liveReportIdRef.current = null;
         setCreatedReport(res.report);
+      if (res?.report && typeof window !== 'undefined') {
+        try {
+          const raw = localStorage.getItem('fix9ja_feed_cache_v1');
+          const prev = raw ? JSON.parse(raw) : [];
+          const list = Array.isArray(prev) ? prev.filter((r: any) => r?.id !== res.report.id) : [];
+          localStorage.setItem('fix9ja_feed_cache_v1', JSON.stringify([res.report, ...list].slice(0, 30)));
+        } catch {}
+      }
       } else {
         const res = await api.reports.create({
           title: finalTitle,
@@ -871,6 +881,14 @@ export default function NewReportPage() {
           }
         }
         setCreatedReport(res.report);
+      if (res?.report && typeof window !== 'undefined') {
+        try {
+          const raw = localStorage.getItem('fix9ja_feed_cache_v1');
+          const prev = raw ? JSON.parse(raw) : [];
+          const list = Array.isArray(prev) ? prev.filter((r: any) => r?.id !== res.report.id) : [];
+          localStorage.setItem('fix9ja_feed_cache_v1', JSON.stringify([res.report, ...list].slice(0, 30)));
+        } catch {}
+      }
       }
     } catch (err: any) {
       setError(err.response?.data?.error || 'Could not save live video post. Please try again.');
@@ -1141,32 +1159,81 @@ export default function NewReportPage() {
     });
   };
 
+  const resolveRealLocationName = async (lat: number, lng: number): Promise<string> => {
+    try {
+      const res = await api.reports.reverseGeocode(lat, lng);
+      if (res?.locationName && typeof res.locationName === 'string' && res.locationName.trim()) {
+        return res.locationName.trim();
+      }
+    } catch {}
+    try {
+      const resp = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(6)}&longitude=${lng.toFixed(6)}&localityLanguage=en`
+      );
+      if (resp.ok) {
+        const data = await resp.json();
+        const parts = [data?.locality, data?.city, data?.principalSubdivision]
+          .filter((p: any) => typeof p === 'string' && p.trim().length > 0)
+          .map((p: string) => p.trim());
+        const unique = Array.from(new Set(parts));
+        if (unique.length > 0) return unique.slice(0, 3).join(', ');
+      }
+    } catch {}
+    const anchors = [
+      { name: 'Command, Alimosho, Lagos State', lat: 6.6496, lng: 3.3137 },
+      { name: 'Ikeja, Lagos State', lat: 6.6018, lng: 3.3515 },
+      { name: 'Lekki, Lagos State', lat: 6.4474, lng: 3.4723 },
+      { name: 'Victoria Island, Lagos State', lat: 6.4281, lng: 3.4219 },
+      { name: 'Surulere, Lagos State', lat: 6.4969, lng: 3.3563 },
+      { name: 'Yaba, Lagos State', lat: 6.5158, lng: 3.3792 },
+      { name: 'Abuja (FCT)', lat: 9.0765, lng: 7.3986 },
+      { name: 'Port Harcourt, Rivers State', lat: 4.8156, lng: 7.0498 },
+      { name: 'Kano, Kano State', lat: 12.0022, lng: 8.592 },
+      { name: 'Ibadan, Oyo State', lat: 7.3775, lng: 3.947 },
+      { name: 'Enugu, Enugu State', lat: 6.4474, lng: 7.51 },
+      { name: 'Kaduna, Kaduna State', lat: 10.5105, lng: 7.4165 },
+      { name: 'Benin City, Edo State', lat: 6.335, lng: 5.6037 },
+      { name: 'Abeokuta, Ogun State', lat: 7.1475, lng: 3.3619 },
+    ];
+    let nearest = anchors[0];
+    let minDist = Infinity;
+    for (const a of anchors) {
+      const d = Math.hypot(lat - a.lat, lng - a.lng);
+      if (d < minDist) {
+        minDist = d;
+        nearest = a;
+      }
+    }
+    return nearest.name;
+  };
+
   const handleUseMyLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setLatitude('9.0765');
       setLongitude('7.3986');
-      if (!publicArea.trim()) setPublicArea('Nigeria Community');
+      if (!publicArea.trim()) setPublicArea('Abuja (FCT)');
       return;
     }
     setLocatingGps(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(pos.coords.latitude.toFixed(6));
-        setLongitude(pos.coords.longitude.toFixed(6));
-        if (!publicArea.trim()) {
-          setPublicArea(`GPS Pin (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
-        }
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setLatitude(lat.toFixed(6));
+        setLongitude(lng.toFixed(6));
+        const resolvedName = await resolveRealLocationName(lat, lng);
+        setPublicArea(resolvedName);
         setLocatingGps(false);
       },
       () => {
         setLatitude('9.0765');
         setLongitude('7.3986');
         if (!publicArea.trim()) {
-          setPublicArea('Nigeria Community');
+          setPublicArea('Abuja (FCT)');
         }
         setLocatingGps(false);
       },
-      { enableHighAccuracy: true, timeout: 6000 }
+      { enableHighAccuracy: true, timeout: 8000 }
     );
   };
 
@@ -1245,6 +1312,14 @@ export default function NewReportPage() {
         reporterName: user?.name || undefined
       });
       setCreatedReport(res.report);
+      if (res?.report && typeof window !== 'undefined') {
+        try {
+          const raw = localStorage.getItem('fix9ja_feed_cache_v1');
+          const prev = raw ? JSON.parse(raw) : [];
+          const list = Array.isArray(prev) ? prev.filter((r: any) => r?.id !== res.report.id) : [];
+          localStorage.setItem('fix9ja_feed_cache_v1', JSON.stringify([res.report, ...list].slice(0, 30)));
+        } catch {}
+      }
     } catch (err: any) {
       setError(err.response?.data?.error || 'Could not publish your post. Please try again.');
     } finally {
@@ -1756,16 +1831,72 @@ export default function NewReportPage() {
                   </div>
 
                   {audioUrl && (
-                    <div className="pt-3 flex flex-col items-center space-y-2">
-                      <span className="text-xs font-bold text-[#008751]">Attached Voice Note:</span>
-                      <audio src={audioUrl} controls className="h-9 w-full max-w-xs" />
-                      <button
-                        type="button"
-                        onClick={() => setAudioUrl('')}
-                        className="text-xs text-red-600 hover:underline"
-                      >
-                        Remove Voice Note
-                      </button>
+                    <div className="pt-3 w-full max-w-md mx-auto">
+                      <div className="rounded-2xl bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#047857] text-white p-4 border border-emerald-700/50 shadow-md">
+                        <audio
+                          ref={previewVoiceAudioRef}
+                          src={audioUrl}
+                          className="hidden"
+                          onPlay={() => setPlayingPreviewVoice(true)}
+                          onPause={() => setPlayingPreviewVoice(false)}
+                          onEnded={() => setPlayingPreviewVoice(false)}
+                        />
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-emerald-400/35 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200">
+                            <Icon name="mic" className="w-3 h-3 text-emerald-300" />
+                            <span>Attached Voice Note</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              previewVoiceAudioRef.current?.pause();
+                              setPlayingPreviewVoice(false);
+                              setAudioUrl('');
+                            }}
+                            className="text-[11px] font-bold text-emerald-200 hover:text-white underline cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const el = previewVoiceAudioRef.current;
+                              if (!el) return;
+                              if (playingPreviewVoice) {
+                                el.pause();
+                              } else {
+                                el.play().catch(() => {});
+                              }
+                            }}
+                            className="w-10 h-10 rounded-full bg-[#10B981] hover:bg-[#059669] text-white flex items-center justify-center shrink-0 shadow-md cursor-pointer"
+                            aria-label={playingPreviewVoice ? 'Pause voice preview' : 'Play voice preview'}
+                          >
+                            <Icon
+                              name={playingPreviewVoice ? 'pause' : 'play'}
+                              fill="currentColor"
+                              className="w-4 h-4"
+                            />
+                          </button>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-end space-x-1 h-6">
+                              {[35, 70, 50, 92, 60, 84, 42, 88, 66, 48, 80, 62, 94, 52, 74, 45].map((h, i) => (
+                                <span
+                                  key={i}
+                                  style={{ height: `${playingPreviewVoice ? Math.max(24, (h + i * 13) % 100) : h}%` }}
+                                  className={`flex-1 rounded-full transition-all duration-200 ${
+                                    playingPreviewVoice ? 'bg-emerald-300 animate-pulse' : 'bg-white/35'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <p className="text-[11px] text-emerald-100/85 mt-1 text-left">
+                              {playingPreviewVoice ? 'Playing voice note preview...' : 'Tap play to preview your voice note'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>

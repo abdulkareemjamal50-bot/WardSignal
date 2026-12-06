@@ -317,7 +317,12 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
   }
 
   Future<void> loadReports({bool forceRefresh = false}) async {
-    state = state.copyWith(isLoading: true, clearError: true);
+    // Only show full loading state on initial empty feed — never flash loading on reload or new post
+    if (state.reports.isEmpty) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    } else if (state.errorMessage != null) {
+      state = state.copyWith(clearError: true);
+    }
     try {
       // Auto-sync any queued offline reports seamlessly now that server is reachable
       final offlineQueue = _ref.read(offlineReportQueueProvider);
@@ -332,6 +337,14 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
         errorMessage: e.toString().replaceFirst('Exception: ', ''),
       );
     }
+  }
+
+  void prependReport(ReportModel report) {
+    final next = [
+      report,
+      ...state.reports.where((r) => r.id != report.id),
+    ];
+    state = state.copyWith(reports: next, isLoading: false, clearError: true);
   }
 
   Future<bool> addCommentInline(String reportId, String content) async {

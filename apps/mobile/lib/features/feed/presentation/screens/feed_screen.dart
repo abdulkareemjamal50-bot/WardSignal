@@ -1283,13 +1283,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final auth = ref.read(authNotifierProvider);
     final curUser = auth.user;
+    final isAdmin = curUser != null && (auth.isAdmin || curUser.isAdminRole);
     final canDelete = curUser != null &&
         (curUser.id == report.reporterId ||
             (curUser.email.toLowerCase() == (report.reporterEmail ?? '').toLowerCase()) ||
-            auth.isStaff ||
-            auth.isAdmin ||
-            curUser.isAdminRole ||
-            curUser.isStaffRole);
+            isAdmin);
+    final canWarnAuthor = isAdmin &&
+        report.reporterId.isNotEmpty &&
+        report.reporterId != curUser.id;
 
     showModalBottomSheet(
       context: context,
@@ -1350,6 +1351,33 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   _openShareSheet(context, report);
                 },
               ),
+              if (canWarnAuthor)
+                ListTile(
+                  leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706)),
+                  title: const Text(
+                    'Warn Author (Hate Speech)',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFD97706)),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      final dio = ref.read(dioClientProvider).dio;
+                      await dio.post(
+                        '/api/users/${report.reporterId}/warn/',
+                        data: {
+                          'category': 'HATE_SPEECH',
+                          'reportId': report.id,
+                        },
+                      );
+                      if (!context.mounted) return;
+                      showPhoneTopNotificationBanner(
+                        context,
+                        title: 'Warning Issued',
+                        message: 'Official hate-speech warning sent to ${report.reporterName ?? 'user'}.',
+                      );
+                    } catch (_) {}
+                  },
+                ),
               if (canDelete)
                 ListTile(
                   leading: const Icon(Icons.delete_outline_rounded, color: AppColors.accentRed),
@@ -1448,23 +1476,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     final isActuallyLive =
         report.isLive && (report.videoUrl == null || report.videoUrl!.trim().isEmpty);
-    final isSavedReplay =
-        !isActuallyLive && report.videoUrl != null && report.videoUrl!.trim().isNotEmpty;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: isDark ? AppColors.surfaceDark : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.035),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.045),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -1472,11 +1498,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Clean Civic-Social Author Header (Full display name, zero awkward clipping)
+          // 1. Instagram / Facebook Author Header
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
+            padding: const EdgeInsets.fromLTRB(14, 13, 10, 11),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 GestureDetector(
                   onTap: hasActiveStory
@@ -1494,23 +1520,34 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         }
                       : () => context.push('/app/report/${report.id}'),
                   child: Container(
-                    padding: const EdgeInsets.all(2),
+                    padding: const EdgeInsets.all(2.2),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isActuallyLive
-                            ? const Color(0xFFDC2626)
-                            : (hasActiveStory
-                                ? AppColors.primary
-                                : (isDark ? AppColors.borderDark : const Color(0xFFCBD5E1))),
-                        width: (isActuallyLive || hasActiveStory) ? 2 : 1,
-                      ),
+                      gradient: hasActiveStory
+                          ? const LinearGradient(
+                              colors: [Color(0xFF008751), Color(0xFF10B981), Color(0xFFF59E0B)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            )
+                          : LinearGradient(
+                              colors: [
+                                AppColors.primary.withValues(alpha: 0.45),
+                                const Color(0xFF10B981).withValues(alpha: 0.25),
+                              ],
+                            ),
                     ),
-                    child: Fix9jaAvatar(
-                      avatar: displayAvatar,
-                      name: displayReporterName,
-                      radius: 19,
-                      showVerifiedBadge: true,
+                    child: Container(
+                      padding: const EdgeInsets.all(1.5),
+                      decoration: BoxDecoration(
+                        color: isDark ? AppColors.surfaceDark : Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Fix9jaAvatar(
+                        avatar: displayAvatar,
+                        name: displayReporterName,
+                        radius: 18,
+                        showVerifiedBadge: true,
+                      ),
                     ),
                   ),
                 ),
@@ -1521,137 +1558,72 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Complete Display Name wraps cleanly (up to 2 lines) without awkward truncation
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: displayReporterName,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14.5,
-                                        height: 1.25,
-                                        letterSpacing: -0.15,
-                                        color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    const WidgetSpan(
-                                      alignment: PlaceholderAlignment.middle,
-                                      child: Padding(
-                                        padding: EdgeInsets.only(left: 4),
-                                        child: Icon(
-                                          Icons.verified_rounded,
-                                          size: 14.5,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                            Flexible(
+                              child: Text(
+                                displayReporterName,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  letterSpacing: -0.2,
+                                  color: isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A),
                                 ),
-                                maxLines: 2,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            IconButton(
-                              icon: Icon(
-                                Icons.more_horiz_rounded,
-                                size: 20,
-                                color: isDark ? AppColors.textSecondaryDark : const Color(0xFF64748B),
-                              ),
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.all(2),
-                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                              onPressed: () => _openPostMoreMenu(context, report),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        // Metadata & Status Row (overflow-safe Wrap)
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
+                            const SizedBox(width: 4),
+                            const Icon(Icons.verified_rounded, size: 14.5, color: AppColors.primary),
+                            const SizedBox(width: 5),
                             Text(
-                              _formatSocialTimeAgo(report.createdAt),
+                              '• ${_formatSocialTimeAgo(report.createdAt)}',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                                 color: isDark ? AppColors.textMutedDark : const Color(0xFF64748B),
                               ),
                             ),
-                            Text(
-                              '•',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: isDark ? AppColors.textMutedDark : const Color(0xFF94A3B8),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(Icons.location_on_rounded, size: 12, color: AppColors.primary),
+                            const SizedBox(width: 2.5),
+                            Flexible(
+                              child: Text(
+                                '${report.publicArea ?? 'Nigeria'} • ${report.categoryName ?? 'Civic'}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? AppColors.textSecondaryDark : const Color(0xFF64748B),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.location_on_outlined, size: 12, color: AppColors.primary),
-                                const SizedBox(width: 2),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 185),
-                                  child: Text(
-                                    report.publicArea ?? 'Nigeria',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Fix9jaStatusBadge(status: report.status),
-                            if (isActuallyLive)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFDC2626),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  'LIVE',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              )
-                            else if (isSavedReplay)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? AppColors.surfaceMutedDark
-                                      : const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  'REPLAY',
-                                  style: TextStyle(
-                                    color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
                           ],
                         ),
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: Fix9jaStatusBadge(status: report.status),
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.more_horiz_rounded,
+                    size: 20,
+                    color: isDark ? AppColors.textSecondaryDark : const Color(0xFF64748B),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(),
+                  onPressed: () => _openPostMoreMenu(context, report),
                 ),
               ],
             ),
@@ -2379,9 +2351,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ...visibleComments.map((c) {
                             final canDeleteComment = curUser != null &&
                                 (curUser.id == c.userId ||
-                                    auth.isStaff ||
-                                    curUser.isAdminRole ||
-                                    curUser.isStaffRole);
+                                    auth.isAdmin ||
+                                    curUser.isAdminRole);
                             return Container(
                               margin: const EdgeInsets.only(bottom: 6),
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

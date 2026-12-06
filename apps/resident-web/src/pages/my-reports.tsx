@@ -173,7 +173,9 @@ export default function MyReportsPage() {
                             <Link href={`/report/${r.id}`} className="font-bold text-slate-900 hover:text-[#008751] block truncate">
                               {r.title}
                             </Link>
-                            <span className="font-mono text-[10px] text-slate-400">#{r.id.slice(0, 8)}</span>
+                            <span className="text-[11px] text-slate-400 block truncate">
+                              {r.description || r.publicArea || 'Community report'}
+                            </span>
                           </div>
                         </div>
                       </td>

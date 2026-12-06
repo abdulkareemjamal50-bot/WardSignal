@@ -90,7 +90,16 @@ export default function ReportDetailPage() {
             <Link href="/" className="text-sm font-semibold text-[#008751] hover:underline">
               ← Back to Community Feed
             </Link>
-            <span className="text-xs text-slate-400 font-mono">Ref #{report.id.slice(0, 8)}</span>
+            <span className="text-xs font-semibold text-slate-500">
+              {report.categoryName || 'Civic Report'}
+              {report.createdAt
+                ? ` · ${new Date(report.createdAt).toLocaleDateString('en-NG', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}`
+                : ''}
+            </span>
           </div>
 
           {/* 3-Step Work Progress Bar with Vector Icons */}

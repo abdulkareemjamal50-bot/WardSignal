@@ -79,7 +79,7 @@ export default function StaffModerationPage() {
   const isResolved = selectedReport && ['RESOLVED', 'CLOSED'].includes(selectedReport.status);
 
   return (
-    <AgencyLayout title="Same-Area Incidents & Work Status — Fix9ja Staff">
+    <AgencyLayout title="Moderation & Same-Area Incidents — Fix9ja Admin" adminOnly={true}>
       <div className="space-y-6 max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">

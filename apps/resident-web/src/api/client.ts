@@ -465,6 +465,12 @@ export const api = {
       removeReportFromLocalBackup(id);
       const res = await apiClient.delete(`/api/reports/${id}/`);
       return res.data;
+    },
+    reverseGeocode: async (lat: number, lng: number) => {
+      const res = await apiClient.get('/api/reports/reverse-geocode/', {
+        params: { lat, lng }
+      });
+      return res.data;
     }
   },
   users: {
@@ -510,6 +516,13 @@ export const api = {
     },
     updateRole: async (id: string, role: string, departmentId?: string, position?: string) => {
       const res = await apiClient.patch(`/api/users/${id}/role/`, { role, departmentId, position });
+      return res.data;
+    },
+    warnUser: async (
+      id: string,
+      data?: { reason?: string; category?: string; reportId?: string; commentId?: string }
+    ) => {
+      const res = await apiClient.post(`/api/users/${id}/warn/`, data || { category: 'HATE_SPEECH' });
       return res.data;
     },
     deleteUser: async (id: string) => {

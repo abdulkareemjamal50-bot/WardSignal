@@ -459,13 +459,11 @@ class _LiveBroadcastStudioModalState
 
     if (updated != null) {
       _audioService.playSuccessSound();
-      final shortId =
-          updated.id.length > 8 ? updated.id.substring(0, 8) : updated.id;
       showPhoneTopNotificationBanner(
         context,
         title: 'Live Replay Saved to Feed',
         message:
-            'Your live replay (#$shortId) is permanently saved and playable on the community feed.',
+            'Your live replay "${updated.title}" is permanently saved and playable on the community feed.',
       );
       _liveController.resetSession();
       Navigator.of(context).pop();

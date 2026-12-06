@@ -259,8 +259,20 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     }
   };
 
-  // Recorded Voice Note State
+  // Recorded Voice Note State (custom green-only player — no native white audio bar)
   const [playingVoiceNote, setPlayingVoiceNote] = useState<boolean>(false);
+  const [voiceCurrentTime, setVoiceCurrentTime] = useState<number>(0);
+  const [voiceDuration, setVoiceDuration] = useState<number>(0);
+  const [voiceMuted, setVoiceMuted] = useState<boolean>(false);
+  const [warningSentTo, setWarningSentTo] = useState<string | null>(null);
+
+  const formatAudioTime = (secs: number): string => {
+    if (!Number.isFinite(secs) || secs < 0) return '0:00';
+    const total = Math.floor(secs);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
 
   // Share & Carousel State
   const [showShareMenu, setShowShareMenu] = useState<boolean>(false);
@@ -290,7 +302,47 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const statusInfo = getStatusBadge(report.status);
   const categoryMeta = getCategoryMeta(report.categoryName, report.categoryId);
   const imageUrls = extractImageUrls(report);
-  const areaName = report.publicArea || report.location?.publicArea || 'Nigerian Community';
+  const rawAreaName = report.publicArea || report.location?.publicArea || '';
+  const areaName = (() => {
+    const trimmed = typeof rawAreaName === 'string' ? rawAreaName.trim() : '';
+    const isRawGps = /^gps\s*pin\b/i.test(trimmed) || /^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(trimmed);
+    if (trimmed && !isRawGps) return trimmed;
+    const lat = Number(report.latitude ?? report.location?.latitude);
+    const lng = Number(report.longitude ?? report.location?.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+      const hubs = [
+        { name: 'Command / Alimosho, Lagos State', lat: 6.6496, lng: 3.3137 },
+        { name: 'Ikeja, Lagos State', lat: 6.6018, lng: 3.3515 },
+        { name: 'Lekki, Lagos State', lat: 6.4474, lng: 3.4723 },
+        { name: 'Victoria Island, Lagos State', lat: 6.4281, lng: 3.4219 },
+        { name: 'Surulere, Lagos State', lat: 6.4969, lng: 3.3563 },
+        { name: 'Yaba, Lagos State', lat: 6.5158, lng: 3.3792 },
+        { name: 'Abuja (FCT)', lat: 9.0765, lng: 7.3986 },
+        { name: 'Port Harcourt, Rivers State', lat: 4.8156, lng: 7.0498 },
+        { name: 'Kano, Kano State', lat: 12.0022, lng: 8.592 },
+        { name: 'Ibadan, Oyo State', lat: 7.3775, lng: 3.947 },
+        { name: 'Enugu, Enugu State', lat: 6.4474, lng: 7.51 },
+        { name: 'Kaduna, Kaduna State', lat: 10.5105, lng: 7.4165 },
+        { name: 'Benin City, Edo State', lat: 6.335, lng: 5.6037 },
+        { name: 'Abeokuta, Ogun State', lat: 7.1475, lng: 3.3619 },
+        { name: 'Uyo, Akwa Ibom State', lat: 5.0377, lng: 7.9128 },
+        { name: 'Owerri, Imo State', lat: 5.4836, lng: 7.0333 },
+        { name: 'Ilorin, Kwara State', lat: 8.4799, lng: 4.5418 },
+        { name: 'Jos, Plateau State', lat: 9.8965, lng: 8.8583 },
+      ];
+      let best = hubs[0];
+      let bestDist = Infinity;
+      for (const h of hubs) {
+        const d = Math.hypot(lat - h.lat, lng - h.lng);
+        if (d < bestDist) {
+          bestDist = d;
+          best = h;
+        }
+      }
+      return best.name;
+    }
+    return 'Nigerian Community';
+  })();
 
   const handleSelectReaction = async (reactionType: string) => {
     setShowReactionTray(false);
@@ -439,6 +491,25 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     }
   };
 
+  const handleToggleVoiceMute = () => {
+    if (!voiceNoteAudioRef.current) return;
+    const nextMuted = !voiceMuted;
+    voiceNoteAudioRef.current.muted = nextMuted;
+    setVoiceMuted(nextMuted);
+  };
+
+  const handleSeekVoiceNote = (barIndex: number, totalBars: number) => {
+    const audio = voiceNoteAudioRef.current;
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (barIndex + 0.5) / totalBars));
+    audio.currentTime = ratio * audio.duration;
+    setVoiceCurrentTime(audio.currentTime);
+    if (!playingVoiceNote) {
+      audio.play().catch(() => {});
+      setPlayingVoiceNote(true);
+    }
+  };
+
   const shareUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/report/${report.id}`
@@ -489,10 +560,35 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     setAvatarLoadError(false);
   }, [effectiveReporterAvatar]);
 
-  // Allow post/live-video owner as well as Staff and Admin to delete
-  const canDelete = Boolean(
-    user && (isMyPost || ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN'].includes(user.role))
-  );
+  const isAdmin = Boolean(user && ['ADMIN', 'SUPERADMIN'].includes(user.role));
+
+  // Only post owner OR Administrator can delete a post (Staff cannot moderate/delete others' posts)
+  const canDelete = Boolean(user && (isMyPost || isAdmin));
+
+  const handleWarnUserForHateSpeech = async (
+    targetUserId: string | undefined,
+    targetName: string,
+    commentId?: string
+  ) => {
+    if (!isAdmin || !targetUserId) return;
+    const reason = window.prompt(
+      `Send an official Hate Speech / Community Guidelines warning to ${targetName}:`,
+      'Community Guidelines Warning: Hate speech, harassment, or abusive content is strictly prohibited on Fix9ja. Continued violations may lead to account removal.'
+    );
+    if (reason === null) return;
+    try {
+      await api.users.warnUser(targetUserId, {
+        category: 'HATE_SPEECH',
+        reason: reason.trim() || undefined,
+        reportId: report.id,
+        commentId,
+      });
+      setWarningSentTo(targetName);
+      setTimeout(() => setWarningSentTo(null), 3500);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Could not send warning. Admin access is required.');
+    }
+  };
 
   const handleDeletePost = async () => {
     if (!window.confirm('Are you sure you want to delete this community post? This cannot be undone.')) {
@@ -651,6 +747,18 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             <span>{statusInfo.text}</span>
           </span>
 
+          {isAdmin && !isMyPost && report.reporterId && (
+            <button
+              type="button"
+              onClick={() => handleWarnUserForHateSpeech(report.reporterId, reporterName)}
+              aria-label="Send hate-speech warning to author"
+              title="Send Hate Speech Warning (Admin only)"
+              className="p-1.5 rounded-full text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+            >
+              <Icon name="alert" className="w-4 h-4" />
+            </button>
+          )}
+
           {canDelete && (
             <button
               type="button"
@@ -665,6 +773,19 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
           )}
         </div>
       </div>
+
+      {warningSentTo && (
+        <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>Official hate-speech moderation warning sent to {warningSentTo}.</span>
+          <button
+            type="button"
+            onClick={() => setWarningSentTo(null)}
+            className="text-amber-600 hover:text-amber-900 cursor-pointer"
+          >
+            <Icon name="x" className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* 1B. Mobile Web Post Header (<= 639px via Media Query) — Optimized 320px–440px Responsive Layout */}
       <header className="fix9ja-card-header-mobile block sm:hidden px-3.5 pt-3.5 pb-3 border-b border-slate-100/90">
@@ -768,18 +889,33 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             </div>
           </div>
 
-          {/* Delete / Moderation Button — Far Right, Authorized Users Only */}
-          {canDelete && (
-            <button
-              type="button"
-              onClick={handleDeletePost}
-              disabled={isDeleting}
-              aria-label="Delete this community post"
-              title="Delete this community post"
-              className="fix9ja-post-delete-btn w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 text-slate-400 bg-slate-100/80 border border-slate-200/80 hover:text-red-600 hover:border-red-300 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <Icon name="trash" className="w-4 h-4" />
-            </button>
+          {/* Admin Warn + Authorized Delete Controls — Far Right */}
+          {(canDelete || (isAdmin && !isMyPost && report.reporterId)) && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isAdmin && !isMyPost && report.reporterId && (
+                <button
+                  type="button"
+                  onClick={() => handleWarnUserForHateSpeech(report.reporterId, reporterName)}
+                  aria-label="Send hate-speech warning to author"
+                  title="Send Hate Speech Warning (Admin only)"
+                  className="w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 text-amber-600 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+                >
+                  <Icon name="alert" className="w-4 h-4" />
+                </button>
+              )}
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={handleDeletePost}
+                  disabled={isDeleting}
+                  aria-label="Delete this community post"
+                  title="Delete this community post"
+                  className="fix9ja-post-delete-btn w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 text-slate-400 bg-slate-100/80 border border-slate-200/80 hover:text-red-600 hover:border-red-300 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <Icon name="trash" className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -981,7 +1117,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
         )
       )}
 
-      {/* 3. Recorded Resident Voice Note Waveform Player (Standalone Civic Audio Stage OR Attached Strip) */}
+      {/* 3. Recorded Resident Voice Note Waveform Player (Custom Green-Only Design — Zero Native White Audio Bar) */}
       {report.audioUrl && (
         (() => {
           const resolvedAudioUrl =
@@ -989,106 +1125,178 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               ? `${API_BASE_URL}${report.audioUrl}`
               : report.audioUrl;
           const isStandaloneVoice = !report.videoUrl && !report.isLive && imageUrls.length === 0;
+          const progressRatio =
+            voiceDuration > 0 ? Math.min(1, Math.max(0, voiceCurrentTime / voiceDuration)) : 0;
+          const standaloneBars = [36, 72, 52, 94, 60, 86, 44, 92, 68, 48, 82, 64, 96, 54, 76, 42, 84, 58, 70, 46, 78, 50, 88, 62];
+          const attachedBars = [40, 75, 55, 95, 60, 85, 45, 90, 70, 50, 80, 65, 95, 55, 75, 45, 82, 60];
+
+          const hiddenAudioElement = (
+            <audio
+              ref={voiceNoteAudioRef}
+              src={resolvedAudioUrl}
+              preload="metadata"
+              className="hidden"
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0) setVoiceDuration(dur);
+              }}
+              onDurationChange={(e) => {
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0) setVoiceDuration(dur);
+              }}
+              onTimeUpdate={(e) => {
+                setVoiceCurrentTime(e.currentTarget.currentTime || 0);
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0 && voiceDuration === 0) {
+                  setVoiceDuration(dur);
+                }
+              }}
+              onEnded={() => {
+                setPlayingVoiceNote(false);
+                setVoiceCurrentTime(0);
+              }}
+              onPause={() => setPlayingVoiceNote(false)}
+              onPlay={() => setPlayingVoiceNote(true)}
+            />
+          );
+
           if (isStandaloneVoice) {
             return (
               <div className="px-5 py-5 bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#047857] text-white border-y border-emerald-900/40">
+                {hiddenAudioElement}
                 <div className="flex items-center justify-between gap-2 mb-3.5">
                   <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-emerald-400/40 text-[10px] font-extrabold uppercase tracking-wider text-emerald-200">
                     <Icon name="mic" className="w-3 h-3 text-emerald-300" />
                     <span>Civic Voice Report</span>
                   </span>
-                  <span className="text-[11px] font-semibold text-emerald-200/80 truncate">
-                    {report.reporterName || 'Resident'} • {areaName}
+                  <span className="text-[11px] font-semibold text-emerald-200/85 truncate">
+                    {reporterName} • {areaName}
                   </span>
                 </div>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
-                  <div className="flex items-center space-x-3 flex-1 min-w-0">
-                    <button
-                      type="button"
-                      onClick={handleToggleVoiceNote}
-                      className="w-12 h-12 rounded-full bg-[#10B981] hover:bg-[#059669] text-white flex items-center justify-center shrink-0 transition-all shadow-lg shadow-emerald-950/40"
-                      aria-label={playingVoiceNote ? 'Pause voice note' : 'Play voice note'}
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleVoiceNote}
+                    className="w-12 h-12 rounded-full bg-[#10B981] hover:bg-[#059669] text-white flex items-center justify-center shrink-0 transition-all shadow-lg shadow-emerald-950/40 cursor-pointer"
+                    aria-label={playingVoiceNote ? 'Pause voice note' : 'Play voice note'}
+                  >
+                    <Icon
+                      name={playingVoiceNote ? 'pause' : 'play'}
+                      fill="currentColor"
+                      className="w-5 h-5"
+                    />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className="flex items-end space-x-1 h-8 cursor-pointer select-none"
+                      role="slider"
+                      aria-label="Voice report playback progress"
+                      aria-valuemin={0}
+                      aria-valuemax={Math.round(voiceDuration)}
+                      aria-valuenow={Math.round(voiceCurrentTime)}
                     >
-                      <Icon
-                        name={playingVoiceNote ? 'pause' : 'play'}
-                        fill="currentColor"
-                        className="w-5 h-5"
-                      />
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-end space-x-1 h-7">
-                        {[36, 72, 52, 94, 60, 86, 44, 92, 68, 48, 82, 64, 96, 54, 76, 42, 84, 58, 70, 46].map((h, i) => (
-                          <span
+                      {standaloneBars.map((h, i) => {
+                        const isPlayed = progressRatio > 0 && i / standaloneBars.length <= progressRatio;
+                        return (
+                          <button
                             key={i}
-                            style={{ height: `${playingVoiceNote ? Math.max(22, (h + i * 13) % 100) : h}%` }}
-                            className={`flex-1 rounded-full transition-all duration-200 ${
-                              playingVoiceNote ? 'bg-emerald-300 animate-pulse' : 'bg-white/35'
+                            type="button"
+                            onClick={() => handleSeekVoiceNote(i, standaloneBars.length)}
+                            style={{ height: `${playingVoiceNote ? Math.max(24, (h + i * 13) % 100) : h}%` }}
+                            className={`flex-1 rounded-full transition-all duration-200 cursor-pointer ${
+                              isPlayed
+                                ? 'bg-emerald-300'
+                                : playingVoiceNote
+                                ? 'bg-emerald-200/60 animate-pulse'
+                                : 'bg-white/35 hover:bg-emerald-300/70'
                             }`}
+                            aria-label={`Seek to ${Math.round(((i + 0.5) / standaloneBars.length) * 100)}%`}
                           />
-                        ))}
-                      </div>
-                      <p className="text-[11px] font-medium text-emerald-100/80 mt-1.5">
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-2">
+                      <p className="text-[11px] font-medium text-emerald-100/85 truncate">
                         {playingVoiceNote ? 'Playing resident voice report...' : 'Tap play to listen to full voice report'}
                       </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] font-mono font-bold text-emerald-100 bg-black/20 border border-emerald-400/25 px-2 py-0.5 rounded-full">
+                          {formatAudioTime(voiceCurrentTime)}
+                          {voiceDuration > 0 ? ` / ${formatAudioTime(voiceDuration)}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleToggleVoiceMute}
+                          className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 border border-emerald-300/25 text-emerald-100 flex items-center justify-center transition-colors cursor-pointer"
+                          aria-label={voiceMuted ? 'Unmute voice report' : 'Mute voice report'}
+                          title={voiceMuted ? 'Unmute' : 'Mute'}
+                        >
+                          <Icon name={voiceMuted ? 'volumeMute' : 'volume'} className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                  <audio
-                    ref={voiceNoteAudioRef}
-                    src={resolvedAudioUrl}
-                    onEnded={() => setPlayingVoiceNote(false)}
-                    onPause={() => setPlayingVoiceNote(false)}
-                    onPlay={() => setPlayingVoiceNote(true)}
-                    controls
-                    preload="metadata"
-                    className="h-9 w-full sm:w-[210px] rounded-lg"
-                  />
                 </div>
               </div>
             );
           }
           return (
-            <div className="px-5 py-3 bg-emerald-50/70 dark:bg-emerald-950/35 border-b border-emerald-100 dark:border-emerald-900/40 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-              <div className="flex items-center space-x-3 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={handleToggleVoiceNote}
-                  className="w-9 h-9 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white flex items-center justify-center shrink-0 transition-colors shadow-xs"
-                  aria-label={playingVoiceNote ? 'Pause voice note' : 'Play voice note'}
-                >
-                  <Icon
-                    name={playingVoiceNote ? 'pause' : 'play'}
-                    fill="currentColor"
-                    className="w-4 h-4"
-                  />
-                </button>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-[#008751] dark:text-emerald-300 flex items-center space-x-1.5">
-                    <Icon name="mic" className="w-3.5 h-3.5" />
+            <div className="px-5 py-3.5 bg-gradient-to-r from-[#043628] via-[#064E3B] to-[#047857] text-white border-b border-emerald-900/40 flex items-center justify-between gap-3">
+              {hiddenAudioElement}
+              <button
+                type="button"
+                onClick={handleToggleVoiceNote}
+                className="w-10 h-10 rounded-full bg-[#10B981] hover:bg-[#059669] text-white flex items-center justify-center shrink-0 transition-colors shadow-md cursor-pointer"
+                aria-label={playingVoiceNote ? 'Pause voice note' : 'Play voice note'}
+              >
+                <Icon
+                  name={playingVoiceNote ? 'pause' : 'play'}
+                  fill="currentColor"
+                  className="w-4 h-4"
+                />
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-bold text-emerald-200 flex items-center space-x-1.5">
+                    <Icon name="mic" className="w-3.5 h-3.5 text-emerald-300" />
                     <span>Attached Voice Note</span>
                   </div>
-                  <div className="flex items-center space-x-1 mt-1 h-3">
-                    {[40, 75, 55, 95, 60, 85, 45, 90, 70, 50, 80, 65, 95, 55, 75, 45].map((h, i) => (
-                      <span
+                  <span className="text-[11px] font-mono font-bold text-emerald-100 bg-black/20 border border-emerald-400/25 px-2 py-0.5 rounded-full">
+                    {formatAudioTime(voiceCurrentTime)}
+                    {voiceDuration > 0 ? ` / ${formatAudioTime(voiceDuration)}` : ''}
+                  </span>
+                </div>
+                <div className="flex items-end space-x-1 mt-1.5 h-4">
+                  {attachedBars.map((h, i) => {
+                    const isPlayed = progressRatio > 0 && i / attachedBars.length <= progressRatio;
+                    return (
+                      <button
                         key={i}
+                        type="button"
+                        onClick={() => handleSeekVoiceNote(i, attachedBars.length)}
                         style={{ height: `${playingVoiceNote ? Math.max(25, (h + i * 11) % 100) : h}%` }}
-                        className={`w-1 rounded-full transition-all duration-200 ${
-                          playingVoiceNote ? 'bg-[#008751] animate-pulse' : 'bg-[#008751]/45'
+                        className={`flex-1 rounded-full transition-all duration-200 cursor-pointer ${
+                          isPlayed
+                            ? 'bg-emerald-300'
+                            : playingVoiceNote
+                            ? 'bg-emerald-200/60 animate-pulse'
+                            : 'bg-white/35 hover:bg-emerald-300/70'
                         }`}
+                        aria-label={`Seek to ${Math.round(((i + 0.5) / attachedBars.length) * 100)}%`}
                       />
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
               </div>
-              <audio
-                ref={voiceNoteAudioRef}
-                src={resolvedAudioUrl}
-                onEnded={() => setPlayingVoiceNote(false)}
-                onPause={() => setPlayingVoiceNote(false)}
-                onPlay={() => setPlayingVoiceNote(true)}
-                controls
-                preload="metadata"
-                className="h-8 w-full sm:w-auto sm:max-w-[220px]"
-              />
+              <button
+                type="button"
+                onClick={handleToggleVoiceMute}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-emerald-300/25 text-emerald-100 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                aria-label={voiceMuted ? 'Unmute voice note' : 'Mute voice note'}
+                title={voiceMuted ? 'Unmute' : 'Mute'}
+              >
+                <Icon name={voiceMuted ? 'volumeMute' : 'volume'} className="w-3.5 h-3.5" />
+              </button>
             </div>
           );
         })()
@@ -1457,8 +1665,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                       >
                         Reply
                       </button>
-                      {/* Delete comment: Admin / Moderator */}
-                      {Boolean(user && ['ADMIN', 'SUPERADMIN', 'MODERATOR'].includes(user.role)) && (
+                      {/* Delete comment: Comment author OR Admin ONLY (not Staff/Moderator) */}
+                      {Boolean(user && (isAdmin || (c.userId && user.id === c.userId))) && (
                         <button
                           type="button"
                           onClick={() => handleDeleteComment(c.id)}
@@ -1467,6 +1675,18 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                         >
                           <Icon name="trash" className="w-3 h-3" />
                           <span>Delete</span>
+                        </button>
+                      )}
+                      {/* Admin-only Hate Speech Warning on comment author */}
+                      {isAdmin && c.userId && c.userId !== user?.id && (
+                        <button
+                          type="button"
+                          onClick={() => handleWarnUserForHateSpeech(c.userId, cName, c.id)}
+                          className="text-amber-600 hover:text-amber-700 flex items-center space-x-1 cursor-pointer transition-colors"
+                          title="Send official hate-speech warning (Admin only)"
+                        >
+                          <Icon name="alert" className="w-3 h-3" />
+                          <span>Warn</span>
                         </button>
                       )}
                     </div>

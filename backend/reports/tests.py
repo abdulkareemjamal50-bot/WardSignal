@@ -421,3 +421,103 @@ class LiveBroadcastSystemTests(TestCase):
         self.assertEqual(comment_notif["actorName"], self.resident_b.name)
         self.assertEqual(comment_notif["actorAvatar"], "https://fix9ja.example/avatars/mary.jpg")
         self.assertIn("commented on your post", comment_notif["title"])
+
+    def test_admin_only_moderation_and_gps_location_name_resolution(self):
+        admin_user = User.objects.create_user(
+            email="admin-mod@fix9ja.org",
+            password="Password123!",
+            name="System Admin",
+            role="ADMIN",
+        )
+        staff_user = User.objects.create_user(
+            email="field-staff@fix9ja.org",
+            password="Password123!",
+            name="Field Officer",
+            role="STAFF",
+        )
+        client_a = self._client_for(self.resident_a)
+        client_b = self._client_for(self.resident_b)
+        client_staff = self._client_for(staff_user)
+        client_admin = self._client_for(admin_user)
+
+        # 1. Creating a report with raw GPS Pin text resolves to a real human-readable location name
+        create_res = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Deep road crater",
+                "description": "Urgent pothole repair needed",
+                "categoryId": str(self.category.id),
+                "publicArea": "GPS Pin (6.6496, 3.3137)",
+                "latitude": 6.6496,
+                "longitude": 3.3137,
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, 201)
+        resolved_area = create_res.data["report"]["publicArea"]
+        self.assertTrue(resolved_area)
+        self.assertNotIn("GPS Pin", resolved_area)
+        self.assertNotIn("6.6496", resolved_area)
+        report_id = create_res.data["report"]["id"]
+
+        # 2. Reverse geocode endpoint returns a real location name
+        geo_res = client_a.get("/api/reports/reverse-geocode/?lat=6.6496&lng=3.3137")
+        self.assertEqual(geo_res.status_code, 200)
+        self.assertNotIn("GPS Pin", geo_res.data["locationName"])
+
+        # 3. Resident B adds a comment; STAFF cannot delete it, cannot warn user, cannot remove user, cannot delete post
+        cm_res = client_b.post(
+            f"/api/reports/{report_id}/comments/",
+            {"content": "Offensive comment for moderation test"},
+            format="json",
+        )
+        self.assertEqual(cm_res.status_code, 201)
+        comment_id = cm_res.data["comment"]["id"]
+
+        self.assertEqual(
+            client_staff.delete(f"/api/reports/{report_id}/comments/{comment_id}/").status_code,
+            403,
+        )
+        self.assertEqual(
+            client_staff.post(
+                f"/api/users/{self.resident_b.id}/warn/",
+                {"category": "HATE_SPEECH"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client_staff.delete(f"/api/users/{self.resident_b.id}/").status_code,
+            403,
+        )
+        self.assertEqual(
+            client_staff.delete(f"/api/reports/{report_id}/").status_code,
+            403,
+        )
+
+        # 4. ADMIN CAN warn user for hate speech, delete comment, delete post, and remove user
+        warn_res = client_admin.post(
+            f"/api/users/{self.resident_b.id}/warn/",
+            {"category": "HATE_SPEECH", "reportId": report_id, "commentId": comment_id},
+            format="json",
+        )
+        self.assertEqual(warn_res.status_code, 200)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.resident_b,
+                type="MODERATION_WARNING",
+            ).exists()
+        )
+
+        self.assertEqual(
+            client_admin.delete(f"/api/reports/{report_id}/comments/{comment_id}/").status_code,
+            200,
+        )
+        self.assertEqual(
+            client_admin.delete(f"/api/reports/{report_id}/").status_code,
+            200,
+        )
+        self.assertEqual(
+            client_admin.delete(f"/api/users/{self.resident_b.id}/").status_code,
+            200,
+        )

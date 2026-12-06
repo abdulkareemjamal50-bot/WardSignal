@@ -189,6 +189,53 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
     return '$m:$s';
   }
 
+  String _fallbackLocationName(double lat, double lng) {
+    const anchors = <(String, double, double)>[
+      ('Command, Alimosho, Lagos State', 6.6496, 3.3137),
+      ('Ikeja, Lagos State', 6.6018, 3.3515),
+      ('Lekki, Lagos State', 6.4474, 3.4723),
+      ('Victoria Island, Lagos State', 6.4281, 3.4219),
+      ('Surulere, Lagos State', 6.4969, 3.3563),
+      ('Yaba, Lagos State', 6.5158, 3.3792),
+      ('Abuja (FCT)', 9.0765, 7.3986),
+      ('Port Harcourt, Rivers State', 4.8156, 7.0498),
+      ('Kano, Kano State', 12.0022, 8.5920),
+      ('Ibadan, Oyo State', 7.3775, 3.9470),
+      ('Enugu, Enugu State', 6.4474, 7.5100),
+      ('Kaduna, Kaduna State', 10.5105, 7.4165),
+      ('Benin City, Edo State', 6.3350, 5.6037),
+      ('Abeokuta, Ogun State', 7.1475, 3.3619),
+    ];
+    String best = anchors.first.$1;
+    double minDist = double.infinity;
+    for (final a in anchors) {
+      final dLat = lat - a.$2;
+      final dLng = lng - a.$3;
+      final dist = dLat * dLat + dLng * dLng;
+      if (dist < minDist) {
+        minDist = dist;
+        best = a.$1;
+      }
+    }
+    return best;
+  }
+
+  Future<String> _resolveLocationName(double lat, double lng) async {
+    try {
+      final dio = ref.read(dioClientProvider).dio;
+      final res = await dio.get(
+        '/api/reports/reverse-geocode/',
+        queryParameters: {'lat': lat, 'lng': lng},
+      );
+      final data = res.data;
+      if (data is Map && data['locationName'] is String) {
+        final name = (data['locationName'] as String).trim();
+        if (name.isNotEmpty) return name;
+      }
+    } catch (_) {}
+    return _fallbackLocationName(lat, lng);
+  }
+
   Future<void> _detectLocation() async {
     setState(() => _isDetectingLocation = true);
     try {
@@ -202,19 +249,20 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
           desiredAccuracy: LocationAccuracy.high,
           timeLimit: const Duration(seconds: 10),
         );
+        final resolvedName = await _resolveLocationName(pos.latitude, pos.longitude);
+        if (!mounted) return;
         setState(() {
           _latitude = pos.latitude;
           _longitude = pos.longitude;
+          _publicAreaController.text = resolvedName;
         });
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('GPS Tagged: ${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}')),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Location detected: $resolvedName')),
+        );
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Location permission was not granted. Using default Nigerian coordinates.')),
+            const SnackBar(content: Text('Location permission was not granted. Please enter your community name.')),
           );
         }
       }
@@ -683,7 +731,8 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         message: 'Report "${created.title}" has been dispatched to the municipal queue.',
       );
 
-      // Refresh feeds
+      // Immediately insert into feed without flashing a loading screen, then refresh quietly
+      ref.read(feedReportsProvider.notifier).prependReport(created);
       ref.read(feedReportsProvider.notifier).loadReports(forceRefresh: true);
       ref.read(myReportsProvider.notifier).loadMyReports(forceRefresh: true);
 
@@ -713,7 +762,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Reference #${created.id.substring(0, created.id.length > 8 ? 8 : created.id.length)} has been saved to the Fix9ja database.',
+                'Your report "${created.title}" has been published to the Fix9ja community feed.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
               ),
@@ -861,11 +910,21 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                   onPressed: _detectLocation,
                 ),
               ),
-              if (_latitude != null && _longitude != null) ...[
+              if (_latitude != null && _longitude != null && _publicAreaController.text.trim().isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Text(
-                  'GPS Pinpoint: ${_latitude!.toStringAsFixed(5)}, ${_longitude!.toStringAsFixed(5)}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600),
+                Row(
+                  children: [
+                    const Icon(Icons.location_on_rounded, size: 14, color: AppColors.primary),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'Location verified: ${_publicAreaController.text.trim()}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                 ),
               ],
               const SizedBox(height: 18),

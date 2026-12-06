@@ -126,11 +126,67 @@ function resolveNearestNigerianHub(lat: number, lng: number) {
   return { ...nearest, distanceKm: minKm };
 }
 
+const FEED_CACHE_KEY = 'fix9ja_feed_cache_v1';
+let memoryCachedFeedReports: any[] | null = null;
+let hasLoadedFeedOnce = false;
+
+function sanitizeReportForFeedCache(r: any) {
+  if (!r || typeof r !== 'object') return r;
+  const trimLargeData = (val: any) =>
+    typeof val === 'string' && val.startsWith('data:') && val.length > 60000 ? undefined : val;
+  return {
+    ...r,
+    coverImage: trimLargeData(r.coverImage),
+    videoUrl: trimLargeData(r.videoUrl),
+    audioUrl: trimLargeData(r.audioUrl),
+    images: Array.isArray(r.images)
+      ? r.images.map((img: any) =>
+          typeof img === 'string'
+            ? trimLargeData(img)
+            : img && typeof img === 'object'
+            ? { ...img, url: trimLargeData(img.url) }
+            : img
+        ).filter(Boolean)
+      : r.images,
+    imageUrls: Array.isArray(r.imageUrls)
+      ? r.imageUrls.map(trimLargeData).filter(Boolean)
+      : r.imageUrls,
+  };
+}
+
+function readCachedFeedReports(): any[] | null {
+  if (memoryCachedFeedReports && memoryCachedFeedReports.length > 0) {
+    return memoryCachedFeedReports;
+  }
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(FEED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      memoryCachedFeedReports = parsed;
+      hasLoadedFeedOnce = true;
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+function writeCachedFeedReports(items: any[]) {
+  memoryCachedFeedReports = items;
+  hasLoadedFeedOnce = true;
+  if (typeof window === 'undefined') return;
+  try {
+    const compact = items.slice(0, 30).map(sanitizeReportForFeedCache);
+    localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(compact));
+  } catch {}
+}
+
 export default function HomePage() {
   const { user } = useAuth();
   const { isDark } = useTheme();
-  const [reports, setReports] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [reports, setReports] = useState<any[]>(() => memoryCachedFeedReports || []);
+  const [loading, setLoading] = useState<boolean>(() => !hasLoadedFeedOnce && !(memoryCachedFeedReports && memoryCachedFeedReports.length > 0));
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [areaSearch, setAreaSearch] = useState('');
@@ -220,7 +276,9 @@ export default function HomePage() {
       const repData = await api.reports.list({ limit: 50 });
       if (Array.isArray(repData?.items)) {
         setReports(repData.items);
+        writeCachedFeedReports(repData.items);
       }
+      hasLoadedFeedOnce = true;
       setLoading(false);
     } catch (err) {
       if (!isRetry) {
@@ -230,6 +288,7 @@ export default function HomePage() {
         return;
       }
       console.error('Failed to load community feed after retry; preserving existing feed state.', err);
+      hasLoadedFeedOnce = true;
       setLoading(false);
     }
   };
@@ -238,6 +297,11 @@ export default function HomePage() {
   const knownLiveIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    const cached = readCachedFeedReports();
+    if (cached && cached.length > 0) {
+      setReports(cached);
+      setLoading(false);
+    }
     loadReports();
   }, []);
 
@@ -828,7 +892,7 @@ export default function HomePage() {
               </div>
 
               {/* 5. Social Feed Posts */}
-              {loading ? (
+              {loading && reports.length === 0 ? (
                 <div className="bg-white border border-slate-200/90 rounded-3xl p-12 text-center text-sm text-slate-500">
                   Loading community feed...
                 </div>
@@ -861,7 +925,13 @@ export default function HomePage() {
                         report={report}
                         hasActiveStory={matchedStoryIndex >= 0}
                         onViewStory={() => setExternalStoryIndex(matchedStoryIndex)}
-                        onDelete={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
+                        onDelete={(id) =>
+                          setReports((prev) => {
+                            const next = prev.filter((r) => r.id !== id);
+                            writeCachedFeedReports(next);
+                            return next;
+                          })
+                        }
                       />
                     );
                   })}

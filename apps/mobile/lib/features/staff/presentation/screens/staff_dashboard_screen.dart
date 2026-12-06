@@ -53,7 +53,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Ticket #${_shortId(report.id)} updated to ${newStatus.replaceAll("_", " ")}',
+                '"${report.title}" updated to ${newStatus.replaceAll("_", " ")}',
               ),
               backgroundColor: AppColors.primary,
             ),
@@ -70,7 +70,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
       icon: Icons.campaign_rounded,
       accent: AppColors.primary,
       title: 'Official Public Update',
-      subtitle: 'Ticket #${_shortId(report.id)} • ${report.title}',
+      subtitle: '${report.categoryName ?? 'Civic Report'} • ${report.title}',
       badgeLabel: 'Official Public Broadcast',
       hint: 'Write an official update for the citizen and community...',
       buttonLabel: 'Publish Public Update',
@@ -114,11 +114,11 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
       icon: Icons.lock_outline_rounded,
       accent: const Color(0xFFD97706),
       title: 'Internal Staff Notes',
-      subtitle: 'Ticket #${_shortId(report.id)} • ${report.title}',
+      subtitle: '${report.categoryName ?? 'Civic Report'} • ${report.title}',
       badgeLabel: 'Restricted • Staff & Agency Only',
       hint: 'Write an internal note (e.g. site measurements, equipment needed, contractor updates)...',
       buttonLabel: 'Save Internal Note',
-      historyLabel: 'Internal Internal Note Log',
+      historyLabel: 'Internal Staff Note Log',
       quickTemplates: const [
         'Verified defect on site; measurements logged for field crew.',
         'Escalated to Works Supervisor for priority equipment dispatch.',
@@ -152,7 +152,18 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
     );
   }
 
-  String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
+  String _formatSeverityLabel(String? severity) {
+    switch ((severity ?? 'MEDIUM').toUpperCase()) {
+      case 'CRITICAL':
+        return 'CRITICAL';
+      case 'HIGH':
+        return 'HIGH';
+      case 'LOW':
+        return 'LOW';
+      default:
+        return 'MEDIUM';
+    }
+  }
 
   String? _lastAnnouncedNotifId;
 
@@ -297,7 +308,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                 onChanged: (val) => queueNotifier.setSearchQuery(val),
                 style: TextStyle(fontSize: 13.5, color: AppColors.textPrimaryLight),
                 decoration: InputDecoration(
-                  hintText: 'Search ticket #ID, defect, community, or reporter...',
+                  hintText: 'Search issue, category, community, or reporter...',
                   hintStyle: TextStyle(fontSize: 13, color: AppColors.textMutedLight),
                   prefixIcon: Icon(Icons.search_rounded, size: 20, color: AppColors.textMutedLight),
                   suffixIcon: queueState.searchQuery.isNotEmpty
@@ -410,7 +421,7 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Top metadata bar: Reference ID + Category + Status Badge
+                  // Top metadata bar: Severity + Category + Status Badge
                   Row(
                     children: [
                       Container(
@@ -420,10 +431,11 @@ class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          '#${_shortId(rep.id)}',
+                          _formatSeverityLabel(rep.severity),
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.w800,
+                            letterSpacing: 0.3,
                             color: AppColors.textPrimaryLight,
                           ),
                         ),

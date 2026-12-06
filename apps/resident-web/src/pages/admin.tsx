@@ -171,6 +171,28 @@ export default function AgencyAdminPage() {
     }
   };
 
+  const handleWarnUser = async (targetUser: any) => {
+    if (targetUser.id === user?.id) {
+      showToast('You cannot send a moderation warning to your own account.', true);
+      return;
+    }
+    const reason = window.prompt(
+      `Send an official Hate Speech / Community Guidelines warning to ${targetUser.name || targetUser.email}:`,
+      'Community Guidelines Warning: Hate speech, harassment, or abusive language is strictly prohibited on Fix9ja. Continued violations may lead to permanent account removal.'
+    );
+    if (reason === null) return;
+
+    try {
+      await api.users.warnUser(targetUser.id, {
+        category: 'HATE_SPEECH',
+        reason: reason.trim() || undefined
+      });
+      showToast(`Official hate-speech warning sent to ${targetUser.name || targetUser.email}.`);
+    } catch (err: any) {
+      showToast(err.response?.data?.error || 'Failed to send moderation warning', true);
+    }
+  };
+
   const handleChangeRole = async (targetUserId: string, updatedRole: string) => {
     try {
       await api.users.updateRole(targetUserId, updatedRole, newDeptId || undefined);
@@ -595,12 +617,20 @@ export default function AgencyAdminPage() {
                       </td>
                       <td className="px-4 py-4 text-right space-x-2">
                         {st.id !== user?.id ? (
-                          <button
-                            onClick={() => handleDeleteUser(st)}
-                            className="h-8 px-3 rounded-lg bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751]/30 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
-                          >
-                            Remove Staff
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleWarnUser(st)}
+                              className="h-8 px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
+                            >
+                              Warn (Hate Speech)
+                            </button>
+                            <button
+                              onClick={() => handleDeleteUser(st)}
+                              className="h-8 px-3 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
+                            >
+                              Remove Staff
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full font-bold">
                             Current Admin
@@ -689,12 +719,20 @@ export default function AgencyAdminPage() {
                         </select>
                       </td>
                       <td className="px-4 py-4 text-right">
-                        <button
-                          onClick={() => handleDeleteUser(resUser)}
-                          className="h-8 px-3 rounded-lg bg-white hover:bg-emerald-50 text-[#008751] border border-[#008751]/30 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
-                        >
-                          Remove User
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleWarnUser(resUser)}
+                            className="h-8 px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
+                          >
+                            Warn (Hate Speech)
+                          </button>
+                          <button
+                            onClick={() => handleDeleteUser(resUser)}
+                            className="h-8 px-3 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 font-bold text-[11px] inline-flex items-center justify-center whitespace-nowrap transition-all shadow-2xs"
+                          >
+                            Remove User
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
