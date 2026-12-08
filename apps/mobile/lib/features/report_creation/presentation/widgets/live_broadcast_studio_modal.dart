@@ -121,6 +121,9 @@ class _LiveBroadcastStudioModalState
       cameraDescription,
       ResolutionPreset.medium,
       enableAudio: enableAudio,
+      fps: 24,
+      videoBitrate: 900000,
+      audioBitrate: 64000,
     );
 
     try {
@@ -261,6 +264,9 @@ class _LiveBroadcastStudioModalState
         targetDesc,
         ResolutionPreset.medium,
         enableAudio: enableAudio,
+        fps: 24,
+        videoBitrate: 900000,
+        audioBitrate: 64000,
       );
       await nextCtrl.initialize();
 
@@ -297,10 +303,10 @@ class _LiveBroadcastStudioModalState
 
   void _startFrameCaptureLoop() {
     _frameCaptureTimer?.cancel();
-    // 700ms continuous capture loop balances smooth live preview with minimal egress/CPU
-    // while local camera video records at full native FPS for the saved MP4 replay.
+    // 1000ms live preview capture loop keeps live monitoring responsive with ~65% less
+    // upload bandwidth while local hardware H.264 records at full 24 FPS for the replay MP4.
     _frameCaptureTimer = Timer.periodic(
-      const Duration(milliseconds: 700),
+      const Duration(milliseconds: 1000),
       (_) => _captureCurrentFrame(),
     );
   }
@@ -315,7 +321,7 @@ class _LiveBroadcastStudioModalState
       if (renderObj is! RenderRepaintBoundary || renderObj.debugNeedsPaint) {
         return;
       }
-      final image = await renderObj.toImage(pixelRatio: 0.28);
+      final image = await renderObj.toImage(pixelRatio: 0.20);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (byteData == null || _isDisposed) return;

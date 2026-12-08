@@ -12,7 +12,7 @@ abstract class IReportsRemoteDataSource {
     String? reporterId,
     String? reporterEmail,
     String? departmentId,
-    int limit = 50,
+    int limit = 20,
     int offset = 0,
   });
   Future<ReportModel> getReportDetails(String id);
@@ -93,7 +93,7 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
     String? reporterId,
     String? reporterEmail,
     String? departmentId,
-    int limit = 50,
+    int limit = 20,
     int offset = 0,
   }) async {
     try {

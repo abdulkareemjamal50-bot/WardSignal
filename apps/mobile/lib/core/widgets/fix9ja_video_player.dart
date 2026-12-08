@@ -13,6 +13,7 @@ import '../constants/app_colors.dart';
 import '../constants/app_radius.dart';
 import '../services/audio_service.dart';
 import '../services/audio_service_provider.dart';
+import '../services/replay_disk_cache.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/reports/domain/repositories/reports_repository.dart';
 import '../../features/reports/presentation/controllers/report_detail_controller.dart';
@@ -208,7 +209,12 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
         }
       } else {
         final netUrl = _normalizeNetworkUrl(raw);
-        ctrl = VideoPlayerController.networkUrl(Uri.parse(netUrl));
+        final cachedFile = await ReplayDiskCache.resolvePlayableFileOrNull(netUrl);
+        if (cachedFile != null && cachedFile.existsSync()) {
+          ctrl = VideoPlayerController.file(cachedFile);
+        } else {
+          ctrl = VideoPlayerController.networkUrl(Uri.parse(netUrl));
+        }
       }
 
       _controller = ctrl;
@@ -999,7 +1005,12 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
         }
         ctrl = VideoPlayerController.file(tempFile);
       } else {
-        ctrl = VideoPlayerController.networkUrl(Uri.parse(normalized));
+        final cachedFile = await ReplayDiskCache.resolvePlayableFileOrNull(normalized);
+        if (cachedFile != null && cachedFile.existsSync()) {
+          ctrl = VideoPlayerController.file(cachedFile);
+        } else {
+          ctrl = VideoPlayerController.networkUrl(Uri.parse(normalized));
+        }
       }
 
       await ctrl.initialize();

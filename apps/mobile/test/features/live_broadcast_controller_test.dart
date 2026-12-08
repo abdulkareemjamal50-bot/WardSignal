@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:fix9ja/core/services/replay_disk_cache.dart';
 import 'package:fix9ja/features/auth/data/models/user_model.dart';
 import 'package:fix9ja/features/auth/domain/repositories/auth_repository.dart';
 import 'package:fix9ja/features/auth/presentation/controllers/auth_controller.dart';
@@ -420,6 +421,15 @@ void main() {
       expect(fakeRepo.uploadReplayCount, 1);
       expect(fakeRepo.lastUploadedFilePaths, [segmentFile.path]);
 
+      // Calling finalize or retry again after SAVED must NOT re-upload!
+      final dupFinalize = await controller.finalizeAndSaveBroadcast(
+        lastSegmentPath: segmentFile.path,
+      );
+      final dupRetry = await controller.retryReplayUpload();
+      expect(dupFinalize, isTrue);
+      expect(dupRetry, isTrue);
+      expect(fakeRepo.uploadReplayCount, 1);
+
       final updated = await controller.saveReplayMetadata(
         title: 'Flooded Street Replay',
         description: 'Recorded live in Ikeja',
@@ -478,6 +488,91 @@ void main() {
       expect(retryOk, isTrue);
       expect(controller.currentState.phase, LiveBroadcastPhase.saved);
       expect(controller.currentState.savedReport?.hasVerifiedReplay, isTrue);
+    },
+  );
+
+  test(
+    'ReplayDiskCache downloads compact replay once (0 bytes on reopen) and skips full download for large videos',
+    () async {
+      final cacheRoot = await Directory.systemTemp.createTemp('fix9ja_replay_cache_test');
+      final payload = List<int>.generate(4096, (i) => i % 251);
+      int compactHeadCount = 0;
+      int compactGetCount = 0;
+      int largeHeadCount = 0;
+      int largeGetCount = 0;
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) async {
+        if (req.uri.path == '/compact.mp4') {
+          if (req.method == 'HEAD') {
+            compactHeadCount++;
+            req.response.statusCode = 200;
+            req.response.headers.contentLength = payload.length;
+            await req.response.close();
+          } else {
+            compactGetCount++;
+            req.response.statusCode = 200;
+            req.response.headers.contentLength = payload.length;
+            req.response.add(payload);
+            await req.response.close();
+          }
+        } else if (req.uri.path == '/large.mp4') {
+          if (req.method == 'HEAD') {
+            largeHeadCount++;
+            req.response.statusCode = 200;
+            req.response.headers.contentLength = 20 * 1024 * 1024; // 20 MB > 8 MB threshold
+            await req.response.close();
+          } else {
+            largeGetCount++;
+            req.response.statusCode = 200;
+            await req.response.close();
+          }
+        } else {
+          req.response.statusCode = 404;
+          await req.response.close();
+        }
+      });
+
+      addTearDown(() async {
+        await server.close(force: true);
+        try {
+          if (await cacheRoot.exists()) {
+            await cacheRoot.delete(recursive: true);
+          }
+        } catch (_) {}
+      });
+
+      final compactUrl = 'http://127.0.0.1:${server.port}/compact.mp4';
+      final largeUrl = 'http://127.0.0.1:${server.port}/large.mp4';
+
+      // First play: downloads once to local disk cache
+      final firstFile = await ReplayDiskCache.resolvePlayableFileOrNull(
+        compactUrl,
+        overrideDir: cacheRoot,
+      );
+      expect(firstFile, isNotNull);
+      expect(await firstFile!.length(), payload.length);
+      expect(compactHeadCount, 1);
+      expect(compactGetCount, 1);
+
+      // Reopen / app restart: 0 additional HEAD or GET requests!
+      final secondFile = await ReplayDiskCache.resolvePlayableFileOrNull(
+        compactUrl,
+        overrideDir: cacheRoot,
+      );
+      expect(secondFile, isNotNull);
+      expect(secondFile!.path, firstFile.path);
+      expect(compactHeadCount, 1);
+      expect(compactGetCount, 1);
+
+      // Large replay (> 8 MB): returns null so player streams with HTTP 206 byte-range (0 full GETs)
+      final largeResult = await ReplayDiskCache.resolvePlayableFileOrNull(
+        largeUrl,
+        overrideDir: cacheRoot,
+      );
+      expect(largeResult, isNull);
+      expect(largeHeadCount, 1);
+      expect(largeGetCount, 0);
     },
   );
 }

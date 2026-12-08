@@ -133,18 +133,31 @@ function createSafeMediaRecorder(stream: MediaStream, kind: 'video' | 'audio'): 
           'audio/ogg'
         ];
 
+  const bitrateOpts: MediaRecorderOptions =
+    kind === 'video'
+      ? { videoBitsPerSecond: 800000, audioBitsPerSecond: 64000 }
+      : { audioBitsPerSecond: 64000 };
+
   for (const mime of candidates) {
     try {
       if (MediaRecorder.isTypeSupported(mime)) {
-        return new MediaRecorder(stream, { mimeType: mime });
+        try {
+          return new MediaRecorder(stream, { mimeType: mime, ...bitrateOpts });
+        } catch {
+          return new MediaRecorder(stream, { mimeType: mime });
+        }
       }
     } catch {}
   }
 
   try {
-    return new MediaRecorder(stream);
+    return new MediaRecorder(stream, bitrateOpts);
   } catch {
-    return null;
+    try {
+      return new MediaRecorder(stream);
+    } catch {
+      return null;
+    }
   }
 }
 

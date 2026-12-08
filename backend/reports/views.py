@@ -36,7 +36,7 @@ from .video_storage import (
     upload_and_verify_replay,
 )
 from core.models import User, StaffProfile, AuditLog
-from core.media_cache import REPORT_MEDIA_CACHE
+from core.media_cache import REPORT_MEDIA_CACHE, etag_matches
 from core.permissions import IsAuthenticatedCustom, IsStaffOrAdmin, IsAdminUserRole
 from core.authentication import WardSignalJWTAuthentication, resolve_user_from_payload_or_headers
 from core.views import avatar_summary_expression, notify_users, resolve_user_avatar_url
@@ -1123,6 +1123,38 @@ def _lightweight_reports_queryset(include_staff_notes=False, include_history=Tru
     )
 
 
+def _optimize_report_photo_data_uri(raw_img):
+    """
+    Compresses newly uploaded base64 report photos (max 1280px, JPEG quality 78)
+    before saving to PostgreSQL so phone camera photos do not bloat DB storage
+    or future egress. Leaves URLs and non-data strings untouched.
+    """
+    if not raw_img or not isinstance(raw_img, str):
+        return raw_img
+    trimmed = raw_img.strip()
+    if not trimmed.startswith('data:image/') or ',' not in trimmed:
+        return trimmed
+    try:
+        _, b64_part = trimmed.split(',', 1)
+        raw_bytes = base64.b64decode(b64_part)
+        if len(raw_bytes) <= 90 * 1024:
+            return trimmed
+        im = Image.open(io.BytesIO(raw_bytes))
+        if im.mode not in ('RGB', 'L'):
+            im = im.convert('RGB')
+        max_dim = 1280
+        if max(im.size) > max_dim:
+            im.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format='JPEG', quality=78, optimize=True)
+        optimized = buf.getvalue()
+        if optimized and len(optimized) < len(raw_bytes):
+            return 'data:image/jpeg;base64,' + base64.b64encode(optimized).decode('ascii')
+    except Exception as exc:
+        logger.warning("Report photo optimize fallback: %s", exc)
+    return trimmed
+
+
 class ReportListCreateView(APIView):
     def get_permissions(self):
         if self.request.method == 'POST':
@@ -1410,7 +1442,7 @@ class ReportListCreateView(APIView):
         if isinstance(final_images, list):
             for img in final_images:
                 if img and isinstance(img, str):
-                    ReportImage.objects.create(report=report, url=img)
+                    ReportImage.objects.create(report=report, url=_optimize_report_photo_data_uri(img))
 
         ReportStatusHistory.objects.create(
             report=report,
@@ -1942,7 +1974,7 @@ class LiveFrameView(APIView):
                     return resp_304
             except (TypeError, ValueError):
                 pass
-        if request.META.get('HTTP_IF_NONE_MATCH') == etag:
+        if etag_matches(request.META.get('HTTP_IF_NONE_MATCH'), etag):
             resp_304 = HttpResponse(status=304)
             resp_304['ETag'] = etag
             resp_304['X-Live-Seq'] = str(current_seq)
@@ -1968,11 +2000,11 @@ class LiveFrameView(APIView):
                 _, b64_part = frame_data_url.split(',', 1)
                 raw_bytes = base64.b64decode(b64_part)
                 im = Image.open(io.BytesIO(raw_bytes)).convert('RGB')
-                if im.width > 640:
-                    ratio = 640.0 / float(im.width)
-                    im = im.resize((640, max(1, int(im.height * ratio))), Image.Resampling.BILINEAR)
+                if im.width > 480:
+                    ratio = 480.0 / float(im.width)
+                    im = im.resize((480, max(1, int(im.height * ratio))), Image.Resampling.BILINEAR)
                 buf = io.BytesIO()
-                im.save(buf, format='JPEG', quality=68, optimize=True)
+                im.save(buf, format='JPEG', quality=55, optimize=True)
                 jpeg_bytes = buf.getvalue()
                 compact_data_url = 'data:image/jpeg;base64,' + base64.b64encode(jpeg_bytes).decode('ascii')
             except Exception:
@@ -2267,28 +2299,31 @@ class ReportImageStreamView(APIView):
             if not img_bytes:
                 return HttpResponse(status=404)
 
-            if variant == 'feed' and len(img_bytes) > 120 * 1024:
-                try:
-                    im = Image.open(io.BytesIO(img_bytes))
-                    if im.mode not in ('RGB', 'L'):
-                        im = im.convert('RGB')
-                    max_dim = 1080
-                    if max(im.size) > max_dim:
-                        im.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-                    buf = io.BytesIO()
-                    im.save(buf, format='JPEG', quality=80, optimize=True)
-                    optimized = buf.getvalue()
-                    if optimized and len(optimized) < len(img_bytes):
-                        img_bytes = optimized
-                        content_type = 'image/jpeg'
-                except Exception as opt_err:
-                    logger.warning("Feed image optimize fallback: %s", opt_err)
+            if variant in ('feed', 'thumb'):
+                target_dim = 360 if variant == 'thumb' else 800
+                target_quality = 68 if variant == 'thumb' else 72
+                size_threshold = 20 * 1024 if variant == 'thumb' else 45 * 1024
+                if len(img_bytes) > size_threshold:
+                    try:
+                        im = Image.open(io.BytesIO(img_bytes))
+                        if im.mode not in ('RGB', 'L'):
+                            im = im.convert('RGB')
+                        if max(im.size) > target_dim:
+                            im.thumbnail((target_dim, target_dim), Image.Resampling.LANCZOS)
+                        buf = io.BytesIO()
+                        im.save(buf, format='JPEG', quality=target_quality, optimize=True)
+                        optimized = buf.getvalue()
+                        if optimized and len(optimized) < len(img_bytes):
+                            img_bytes = optimized
+                            content_type = 'image/jpeg'
+                    except Exception as opt_err:
+                        logger.warning("Feed image optimize fallback: %s", opt_err)
 
             etag = f'"{hashlib.md5(img_bytes).hexdigest()}"'
             REPORT_MEDIA_CACHE.set(cache_key, img_bytes, content_type, etag)
 
         cache_control = 'public, max-age=604800, immutable'
-        if request.META.get('HTTP_IF_NONE_MATCH') == etag:
+        if etag_matches(request.META.get('HTTP_IF_NONE_MATCH'), etag):
             resp = HttpResponse(status=304)
             resp['ETag'] = etag
             resp['Cache-Control'] = cache_control

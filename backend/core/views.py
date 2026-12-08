@@ -18,7 +18,7 @@ from django.db.models import Case, Count, F, Q, TextField, Value, When
 from django.db.models.functions import Concat, Substr
 from django.contrib.auth import authenticate
 from .models import User, StaffProfile, AuditLog, Notification, DeviceToken
-from .media_cache import AVATAR_MEDIA_CACHE
+from .media_cache import AVATAR_MEDIA_CACHE, etag_matches
 from reports.models import Report, Department, ReportComment, ReportReaction
 from .serializers import UserSerializer, AuditLogSerializer
 from .authentication import WardSignalJWTAuthentication, generate_jwt_token
@@ -802,7 +802,7 @@ class UserAvatarStreamView(APIView):
             etag = f'"{hashlib.md5(img_bytes).hexdigest()}"'
             AVATAR_MEDIA_CACHE.set(cache_key, img_bytes, content_type, etag)
 
-        if request.META.get('HTTP_IF_NONE_MATCH') == etag:
+        if etag_matches(request.META.get('HTTP_IF_NONE_MATCH'), etag):
             resp = HttpResponse(status=304)
             resp['ETag'] = etag
             resp['Cache-Control'] = cache_control

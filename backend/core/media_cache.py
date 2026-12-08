@@ -60,3 +60,30 @@ class BoundedBinaryLRUCache:
 # Shared bounded caches sized safely for Render 512 MB instances (20 MB total ceiling)
 AVATAR_MEDIA_CACHE = BoundedBinaryLRUCache(max_total_bytes=4 * 1024 * 1024, max_item_bytes=512 * 1024)
 REPORT_MEDIA_CACHE = BoundedBinaryLRUCache(max_total_bytes=16 * 1024 * 1024, max_item_bytes=3 * 1024 * 1024)
+
+
+def etag_matches(if_none_match_header: str | None, current_etag: str | None) -> bool:
+    """
+    RFC 7232 weak-ETag comparison so conditional `If-None-Match` requests still
+    return HTTP 304 Not Modified even when reverse proxies or GZip middleware
+    convert strong ETags (`"abc"`) into weak ETags (`W/"abc"`).
+    """
+    if not if_none_match_header or not current_etag:
+        return False
+
+    def _normalize(tag: str) -> str:
+        t = tag.strip()
+        if t.startswith('W/') or t.startswith('w/'):
+            t = t[2:].strip()
+        return t
+
+    target = _normalize(current_etag)
+    if not target:
+        return False
+
+    for candidate in if_none_match_header.split(','):
+        norm = _normalize(candidate)
+        if norm == '*' or norm == target:
+            return True
+    return False
+

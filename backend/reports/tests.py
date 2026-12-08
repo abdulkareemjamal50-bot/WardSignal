@@ -869,9 +869,17 @@ class LiveBroadcastSystemTests(TestCase):
             r2 = client_b.get(img_path)
             self.assertEqual(r2.status_code, 200)
             self.assertEqual(len(ctx_img.captured_queries), 0)
-        # ETag 304 check
+        # ETag 304 check (both strong and proxy-weakened W/"..." ETags!)
         r3 = client_b.get(img_path, HTTP_IF_NONE_MATCH=r1["ETag"])
         self.assertEqual(r3.status_code, 304)
+        r3_weak = client_b.get(img_path, HTTP_IF_NONE_MATCH=f'W/{r1["ETag"]}')
+        self.assertEqual(r3_weak.status_code, 304)
+        self.assertEqual(len(r3_weak.content), 0)
+
+        # Thumbnail variant check (`?variant=thumb`)
+        r_thumb = client_b.get(f"/api/reports/{rep.id}/images/{img_obj.id}/?variant=thumb")
+        self.assertEqual(r_thumb.status_code, 200)
+        self.assertIn("immutable", r_thumb["Cache-Control"])
 
         avatar_path = f"/api/users/{self.resident_a.id}/avatar/?v=1234abcd"
         a1 = client_b.get(avatar_path)
@@ -881,6 +889,9 @@ class LiveBroadcastSystemTests(TestCase):
             a2 = client_b.get(avatar_path)
             self.assertEqual(a2.status_code, 200)
             self.assertEqual(len(ctx_av.captured_queries), 0)
+        a3_weak = client_b.get(avatar_path, HTTP_IF_NONE_MATCH=f'W/{a1["ETag"]}')
+        self.assertEqual(a3_weak.status_code, 304)
+        self.assertEqual(len(a3_weak.content), 0)
 
         # 3. Verify LiveFrameView deduplicates unchanged sequence with 304 Not Modified (0 bytes)
         push_r = client_a.post(f"/api/reports/{rep.id}/live-frame/", {"frameDataUrl": b64_img}, format="json")

@@ -401,6 +401,12 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
     String? lastSegmentPath,
     bool discard = false,
   }) async {
+    // Prevent repeated replay upload attempts after verified completion
+    if (!discard &&
+        state.phase == LiveBroadcastPhase.saved &&
+        (state.savedReport?.hasVerifiedReplay ?? false)) {
+      return true;
+    }
     if (_isFinalizingLock) return false;
     _isFinalizingLock = true;
     _stopTimers();
