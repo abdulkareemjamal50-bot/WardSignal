@@ -159,6 +159,58 @@ class FirebaseAuthenticationIntegrationTests(TestCase):
         )
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["user"]["id"], str(self.existing_resident.id))
+        self.assertTrue(res.data["token"])
+
+        # Session restoration via /api/auth/me/
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {res.data['token']}")
+        me_res = self.client.get("/api/auth/me/")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.data["user"]["email"], "existing.resident@gmail.com")
+
+    @patch("core.firebase_auth.verify_firebase_id_token")
+    def test_staff_authentication_and_relogin_preserve_role(self, mock_verify):
+        staff_user = User.objects.create_user(
+            email="field.staff@fix9ja.org",
+            password="StaffPassword123!",
+            name="Field Staff",
+            role="STAFF",
+            is_staff=True,
+        )
+
+        # 1. Email/password login for STAFF
+        pw_res = self.client.post(
+            "/api/auth/login/",
+            {"email": "field.staff@fix9ja.org", "password": "StaffPassword123!"},
+            format="json",
+        )
+        self.assertEqual(pw_res.status_code, 200)
+        self.assertEqual(pw_res.data["user"]["role"], "STAFF")
+
+        # 2. Simulate logout + Google sign-in for same STAFF account (no role downgrade, no duplicate)
+        self.client.credentials()
+        mock_verify.return_value = {
+            "uid": "firebase-uid-staff-1",
+            "email": "field.staff@fix9ja.org",
+            "name": "Field Staff",
+            "picture": "",
+            "email_verified": True,
+            "provider": "google.com",
+        }
+        g_res = self.client.post(
+            "/api/auth/firebase/",
+            {"idToken": "valid.mocked.staff.token"},
+            format="json",
+        )
+        self.assertEqual(g_res.status_code, 200)
+        self.assertEqual(g_res.data["user"]["id"], str(staff_user.id))
+        self.assertEqual(g_res.data["user"]["role"], "STAFF")
+        self.assertEqual(User.objects.filter(email__iexact="field.staff@fix9ja.org").count(), 1)
+
+        # 3. Verify /api/auth/me/ succeeds with restored token
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {g_res.data['token']}")
+        me_res = self.client.get("/api/auth/me/")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.data["user"]["role"], "STAFF")
 
 
 class ExternalNotificationGracefulFallbackTests(TestCase):

@@ -242,6 +242,11 @@ class ReportModel extends Equatable {
   final String? videoUrl;
   final String? audioUrl;
   final bool isLive;
+  final String replayStatus;
+  final String? replayError;
+  final int? videoSizeBytes;
+  final int? videoDurationSeconds;
+  final int peakViewers;
   final String? reporterName;
   final String? reporterEmail;
   final String? reporterAvatar;
@@ -278,6 +283,11 @@ class ReportModel extends Equatable {
     this.videoUrl,
     this.audioUrl,
     this.isLive = false,
+    this.replayStatus = 'NONE',
+    this.replayError,
+    this.videoSizeBytes,
+    this.videoDurationSeconds,
+    this.peakViewers = 0,
     this.reporterName,
     this.reporterEmail,
     this.reporterAvatar,
@@ -381,6 +391,24 @@ class ReportModel extends Equatable {
       videoUrl: json['videoUrl']?.toString(),
       audioUrl: json['audioUrl']?.toString(),
       isLive: json['isLive'] == 1 || json['isLive'] == true,
+      replayStatus: () {
+        final rawStatus = json['replayStatus']?.toString().trim().toUpperCase();
+        if (rawStatus != null && rawStatus.isNotEmpty) return rawStatus;
+        final isLiveVal = json['isLive'] == 1 || json['isLive'] == true;
+        if (isLiveVal) return 'RECORDING';
+        final vid = json['videoUrl']?.toString().trim() ?? '';
+        return vid.isNotEmpty ? 'SAVED' : 'NONE';
+      }(),
+      replayError: json['replayError']?.toString(),
+      videoSizeBytes: json['videoSizeBytes'] is int
+          ? json['videoSizeBytes'] as int
+          : int.tryParse(json['videoSizeBytes']?.toString() ?? ''),
+      videoDurationSeconds: json['videoDurationSeconds'] is int
+          ? json['videoDurationSeconds'] as int
+          : int.tryParse(json['videoDurationSeconds']?.toString() ?? ''),
+      peakViewers: json['peakViewers'] is int
+          ? json['peakViewers'] as int
+          : (int.tryParse(json['peakViewers']?.toString() ?? '0') ?? 0),
       reporterName: ReportCommentModel._resolveCleanName(json['reporterName'], json['reporterEmail']),
       reporterEmail: json['reporterEmail']?.toString(),
       reporterAvatar: json['reporterAvatar']?.toString(),
@@ -408,6 +436,16 @@ class ReportModel extends Equatable {
     );
   }
 
+  bool get hasVerifiedReplay =>
+      !isLive &&
+      replayStatus == 'SAVED' &&
+      videoUrl != null &&
+      videoUrl!.trim().isNotEmpty;
+
+  bool get isReplayProcessing => !isLive && replayStatus == 'PROCESSING';
+
+  bool get isReplayFailed => !isLive && replayStatus == 'FAILED';
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -428,6 +466,11 @@ class ReportModel extends Equatable {
       'videoUrl': videoUrl,
       'audioUrl': audioUrl,
       'isLive': isLive ? 1 : 0,
+      'replayStatus': replayStatus,
+      'replayError': replayError,
+      'videoSizeBytes': videoSizeBytes,
+      'videoDurationSeconds': videoDurationSeconds,
+      'peakViewers': peakViewers,
       'reporterName': reporterName,
       'reporterEmail': reporterEmail,
       'reporterAvatar': reporterAvatar,
@@ -465,6 +508,11 @@ class ReportModel extends Equatable {
     String? videoUrl,
     String? audioUrl,
     bool? isLive,
+    String? replayStatus,
+    String? replayError,
+    int? videoSizeBytes,
+    int? videoDurationSeconds,
+    int? peakViewers,
     String? reporterName,
     String? reporterEmail,
     String? reporterAvatar,
@@ -501,6 +549,11 @@ class ReportModel extends Equatable {
       videoUrl: videoUrl ?? this.videoUrl,
       audioUrl: audioUrl ?? this.audioUrl,
       isLive: isLive ?? this.isLive,
+      replayStatus: replayStatus ?? this.replayStatus,
+      replayError: replayError ?? this.replayError,
+      videoSizeBytes: videoSizeBytes ?? this.videoSizeBytes,
+      videoDurationSeconds: videoDurationSeconds ?? this.videoDurationSeconds,
+      peakViewers: peakViewers ?? this.peakViewers,
       reporterName: reporterName ?? this.reporterName,
       reporterEmail: reporterEmail ?? this.reporterEmail,
       reporterAvatar: reporterAvatar ?? this.reporterAvatar,

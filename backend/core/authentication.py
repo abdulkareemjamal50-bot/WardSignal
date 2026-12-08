@@ -2,11 +2,31 @@ import jwt
 import os
 import uuid
 from django.conf import settings
+from django.db.models import Case, F, TextField, Value, When
+from django.db.models.functions import Concat, Substr
 from rest_framework import authentication
 from rest_framework import exceptions
 from django.contrib.auth import get_user_model
 
 JWT_SECRET = os.environ.get('JWT_SECRET', 'wardsignal-secret')
+_DB_AVATAR_PREFIX = '__DB_AVATAR__:'
+
+
+def _auth_user_queryset(User):
+    """
+    Loads the authenticated user WITHOUT transferring base64 `core_user.avatar`
+    blobs over Supabase PostgreSQL egress on every authenticated API request.
+    """
+    return User.objects.annotate(
+        avatar_summary=Case(
+            When(
+                avatar__startswith='data:image/',
+                then=Concat(Value(_DB_AVATAR_PREFIX), Substr('avatar', 1, 64)),
+            ),
+            default=F('avatar'),
+            output_field=TextField(),
+        )
+    ).defer('avatar')
 
 
 def generate_jwt_token(user_or_id, role=None, email=None, name=None):
@@ -76,15 +96,16 @@ def resolve_user_from_payload_or_headers(payload, request=None):
     )
 
     user = None
+    user_qs = _auth_user_queryset(User)
     if user_id:
         try:
-            user = User.objects.filter(id=user_id).first()
+            user = user_qs.filter(id=user_id).first()
         except Exception:
             user = None
 
     if not user and email:
         clean_email = str(email).lower().strip()
-        user = User.objects.filter(email__iexact=clean_email).first()
+        user = user_qs.filter(email__iexact=clean_email).first()
         if not user and '@' in clean_email:
             # Automatically restore the authenticated user row after ephemeral container reset
             try:
@@ -100,7 +121,7 @@ def resolve_user_from_payload_or_headers(payload, request=None):
                         pass
                 user = User.objects.create(**create_kwargs)
             except Exception:
-                user = User.objects.filter(email__iexact=clean_email).first()
+                user = user_qs.filter(email__iexact=clean_email).first()
 
     # If user exists but their name was empty and we have their real name from header/token, sync it
     if user and name and isinstance(name, str) and name.strip():

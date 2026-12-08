@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/dio_client.dart';
 import '../models/user_model.dart';
 
@@ -26,6 +28,66 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
 
   AuthRemoteDataSource(this._dioClient);
 
+  static Options _freshAuthRequestOptions() {
+    // Use a fresh TLS connection for authentication exchanges so returning
+    // from native Android Google Sign-In picker never writes onto a stale
+    // Cloudflare/carrier-NAT keep-alive socket.
+    return Options(
+      persistentConnection: false,
+      headers: const {'Connection': 'close'},
+    );
+  }
+
+  Map<String, dynamic> _parseAuthResponse(dynamic rawData) {
+    if (rawData is! Map) {
+      throw const ServerFailure(
+        'Unexpected authentication response from Fix9ja server. Please try again.',
+      );
+    }
+    final data = Map<String, dynamic>.from(rawData);
+    final token = data['token']?.toString().trim() ?? '';
+    if (token.isEmpty) {
+      throw const AuthFailure(
+        'Fix9ja server did not return a valid session token. Please try again.',
+      );
+    }
+
+    final rawUser = data['user'];
+    if (rawUser is! Map) {
+      throw const ServerFailure(
+        'Fix9ja server did not return user account details. Please try again.',
+      );
+    }
+
+    final user = UserModel.fromJson(Map<String, dynamic>.from(rawUser));
+    if (user.id.isEmpty && user.email.isEmpty) {
+      throw const ServerFailure(
+        'Incomplete user profile returned by Fix9ja server. Please try again.',
+      );
+    }
+
+    return {
+      'token': token,
+      'user': user,
+    };
+  }
+
+  UserModel _parseUserResponse(dynamic rawData) {
+    if (rawData is! Map) {
+      throw const ServerFailure(
+        'Unexpected profile response from Fix9ja server.',
+      );
+    }
+    final data = Map<String, dynamic>.from(rawData);
+    final rawUser = data['user'] ?? data;
+    if (rawUser is! Map) {
+      throw const ServerFailure(
+        'Invalid user payload received from Fix9ja server.',
+      );
+    }
+    return UserModel.fromJson(Map<String, dynamic>.from(rawUser));
+  }
+
   @override
   Future<Map<String, dynamic>> login(String email, String password) async {
     try {
@@ -35,17 +97,10 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
           'email': email.trim(),
           'password': password,
         },
+        options: _freshAuthRequestOptions(),
       );
 
-      final data = response.data as Map<String, dynamic>;
-      final token = data['token']?.toString() ?? '';
-      final userJson = data['user'] as Map<String, dynamic>;
-      final user = UserModel.fromJson(userJson);
-
-      return {
-        'token': token,
-        'user': user,
-      };
+      return _parseAuthResponse(response.data);
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }
@@ -57,17 +112,10 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
       final response = await _dioClient.dio.post(
         '/api/auth/firebase/',
         data: {'idToken': idToken},
+        options: _freshAuthRequestOptions(),
       );
 
-      final data = response.data as Map<String, dynamic>;
-      final token = data['token']?.toString() ?? '';
-      final userJson = data['user'] as Map<String, dynamic>;
-      final user = UserModel.fromJson(userJson);
-
-      return {
-        'token': token,
-        'user': user,
-      };
+      return _parseAuthResponse(response.data);
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }
@@ -92,17 +140,10 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
           'community': community?.trim() ?? 'Fix9ja Nigerian Civic Network',
           'role': 'RESIDENT',
         },
+        options: _freshAuthRequestOptions(),
       );
 
-      final data = response.data as Map<String, dynamic>;
-      final token = data['token']?.toString() ?? '';
-      final userJson = data['user'] as Map<String, dynamic>;
-      final user = UserModel.fromJson(userJson);
-
-      return {
-        'token': token,
-        'user': user,
-      };
+      return _parseAuthResponse(response.data);
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }
@@ -112,9 +153,7 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
   Future<UserModel> getCurrentUser() async {
     try {
       final response = await _dioClient.dio.get('/api/auth/me/');
-      final data = response.data as Map<String, dynamic>;
-      final userJson = (data['user'] ?? data) as Map<String, dynamic>;
-      return UserModel.fromJson(userJson);
+      return _parseUserResponse(response.data);
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }
@@ -141,9 +180,7 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
         data: payload,
       );
 
-      final data = response.data as Map<String, dynamic>;
-      final userJson = (data['user'] ?? data) as Map<String, dynamic>;
-      return UserModel.fromJson(userJson);
+      return _parseUserResponse(response.data);
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }

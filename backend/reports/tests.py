@@ -1,5 +1,6 @@
 import base64
 import io
+import re
 from PIL import Image
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -521,3 +522,437 @@ class LiveBroadcastSystemTests(TestCase):
             client_admin.delete(f"/api/users/{self.resident_b.id}/").status_code,
             200,
         )
+
+    def test_feed_pagination_media_urls_gzip_and_avatar_streaming(self):
+        # Set base64 avatar on resident_a to confirm feed uses cacheable HTTP avatar URL
+        self.resident_a.avatar = _make_sample_jpeg_data_uri()
+        self.resident_a.save(update_fields=["avatar"])
+
+        client_a = self._client_for(self.resident_a)
+        sample_img = _make_sample_jpeg_data_uri()
+
+        # Create 3 reports with base64 images
+        created_ids = []
+        for idx in range(3):
+            res = client_a.post(
+                "/api/reports/",
+                {
+                    "title": f"Feed Optimization Report {idx}",
+                    "description": f"Testing lightweight feed payload #{idx} " + ("detail " * 20),
+                    "categoryId": str(self.category.id),
+                    "publicArea": "Ikeja, Lagos State",
+                    "images": [sample_img],
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, 201, res.data)
+            created_ids.append(res.data["report"]["id"])
+
+        # 1. Pagination: limit=2, offset=0 returns 2 items, total=3, hasMore=True
+        page1 = client_a.get("/api/reports/?limit=2&offset=0", HTTP_ACCEPT_ENCODING="gzip")
+        self.assertEqual(page1.status_code, 200)
+        self.assertEqual(len(page1.data["items"]), 2)
+        self.assertEqual(page1.data["total"], 3)
+        self.assertEqual(page1.data["limit"], 2)
+        self.assertEqual(page1.data["offset"], 0)
+        self.assertTrue(page1.data["hasMore"])
+        self.assertEqual(page1.get("Content-Encoding"), "gzip")
+
+        # 2. Verify NO inline base64 data:image/ blobs leak into feed list response
+        first_item = page1.data["items"][0]
+        self.assertTrue(first_item["coverImage"].startswith("http"))
+        self.assertIn("/api/reports/", first_item["coverImage"])
+        self.assertIn("/images/", first_item["coverImage"])
+        self.assertNotIn("data:image/", first_item["coverImage"])
+        self.assertTrue(first_item["reporterAvatar"].startswith("http"))
+        self.assertIn(f"/api/users/{self.resident_a.id}/avatar/", first_item["reporterAvatar"])
+
+        # 3. Fetch the binary report image URL + verify ETag 304 caching
+        img_path = first_item["coverImage"].split("testserver", 1)[-1]
+        img_res = client_a.get(img_path)
+        self.assertEqual(img_res.status_code, 200)
+        self.assertTrue(img_res["Content-Type"].startswith("image/"))
+        self.assertGreater(len(img_res.content), 20)
+        self.assertIn("ETag", img_res)
+
+        img_304 = client_a.get(img_path, HTTP_IF_NONE_MATCH=img_res["ETag"])
+        self.assertEqual(img_304.status_code, 304)
+
+        # 4. Fetch the binary user avatar URL + verify ETag 304 caching
+        avatar_path = first_item["reporterAvatar"].split("testserver", 1)[-1]
+        av_res = client_a.get(avatar_path)
+        self.assertEqual(av_res.status_code, 200)
+        self.assertTrue(av_res["Content-Type"].startswith("image/"))
+        av_304 = client_a.get(avatar_path, HTTP_IF_NONE_MATCH=av_res["ETag"])
+        self.assertEqual(av_304.status_code, 304)
+
+        # 5. Second page: offset=2 returns remaining 1 item and hasMore=False
+        page2 = client_a.get("/api/reports/?limit=2&offset=2")
+        self.assertEqual(page2.status_code, 200)
+        self.assertEqual(len(page2.data["items"]), 1)
+        self.assertFalse(page2.data["hasMore"])
+
+        # 6. Invalid/huge limit query params are safely clamped without 500
+        clamped = client_a.get("/api/reports/?limit=9999&offset=-5")
+        self.assertEqual(clamped.status_code, 200)
+        self.assertEqual(clamped.data["limit"], 50)
+        self.assertEqual(clamped.data["offset"], 0)
+
+    def test_persistent_replay_lifecycle_supabase_upload_range_recovery_and_moderation(self):
+        from unittest.mock import MagicMock, patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from reports.views import LIVE_ROOM_FRAMES, LIVE_ROOM_VIEWERS
+
+        admin_user = User.objects.create_user(
+            email="live-admin@fix9ja.org",
+            password="Password123!",
+            name="Live Admin",
+            role="ADMIN",
+        )
+        staff_user = User.objects.create_user(
+            email="live-staff@fix9ja.org",
+            password="Password123!",
+            name="Live Staff",
+            role="STAFF",
+        )
+
+        client_a = self._client_for(self.resident_a)
+        client_b = self._client_for(self.resident_b)
+        client_staff = self._client_for(staff_user)
+        client_admin = self._client_for(admin_user)
+
+        # Valid ISO-BMFF MP4 byte sequence (ftyp + moov + mdat payload)
+        mp4_bytes = (
+            b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+            b"\x00\x00\x00\x08moov\x00\x00\x01\x00mdat" + (b"\x42" * 4096)
+        )
+
+        # 1. Start live broadcast -> isLive=True, replayStatus=RECORDING
+        start_res = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Live Flooding on Broad Street",
+                "description": "Real-time flood level broadcast",
+                "categoryId": str(self.category.id),
+                "publicArea": "Lagos Island, Lagos State",
+                "isLive": True,
+            },
+            format="json",
+        )
+        self.assertEqual(start_res.status_code, 201)
+        rep = start_res.data["report"]
+        rep_id = rep["id"]
+        self.assertEqual(rep["isLive"], 1)
+        self.assertEqual(rep["replayStatus"], "RECORDING")
+
+        # 2. Viewer joins, reacts, and comments -> peakViewers tracked
+        join_res = client_b.post(f"/api/reports/{rep_id}/live-join/", {"viewerName": "Mary"}, format="json")
+        self.assertEqual(join_res.status_code, 200)
+        self.assertEqual(join_res.data["viewersCount"], 1)
+        self.assertEqual(join_res.data["peakViewers"], 1)
+
+        client_b.post(f"/api/reports/{rep_id}/react/", {"reactionType": "LOVE"}, format="json")
+        client_b.post(f"/api/reports/{rep_id}/comments/", {"content": "Please stay safe!"}, format="json")
+
+        # 3. End live broadcast -> isLive=False immediately, replayStatus=PROCESSING; duplicate end-live is safe
+        end_res_1 = client_a.post(
+            f"/api/reports/{rep_id}/end-live/",
+            {"expectingReplay": True, "durationSeconds": 42},
+            format="json",
+        )
+        self.assertEqual(end_res_1.status_code, 200)
+        self.assertFalse(end_res_1.data["alreadyEnded"])
+        self.assertEqual(end_res_1.data["report"]["isLive"], 0)
+        self.assertEqual(end_res_1.data["report"]["replayStatus"], "PROCESSING")
+        self.assertEqual(end_res_1.data["report"]["peakViewers"], 1)
+
+        end_res_2 = client_a.post(
+            f"/api/reports/{rep_id}/end-live/",
+            {"expectingReplay": True},
+            format="json",
+        )
+        self.assertEqual(end_res_2.status_code, 200)
+        self.assertTrue(end_res_2.data["alreadyEnded"])
+
+        # Active live alerts must no longer contain the ended broadcast
+        alerts = client_b.get("/api/reports/live-alerts/").data["alerts"]
+        self.assertFalse(any(a["id"] == rep_id for a in alerts))
+
+        # 4. In production without persistent storage configured, upload MUST fail cleanly (never fake SAVED!)
+        with override_settings(IS_PRODUCTION=True, SUPABASE_URL="", SUPABASE_SERVICE_ROLE_KEY="", CLOUDINARY_CLOUD_NAME=""):
+            fail_file = SimpleUploadedFile("live.mp4", mp4_bytes, content_type="video/mp4")
+            fail_res = client_a.post(
+                f"/api/reports/{rep_id}/replay-upload/",
+                {"video": fail_file, "durationSeconds": "42"},
+                format="multipart",
+            )
+            self.assertEqual(fail_res.status_code, 503)
+            self.assertEqual(fail_res.data["replayStatus"], "FAILED")
+            self.assertFalse(fail_res.data["report"]["hasReplay"])
+
+        # 5. Upload MP4 to Supabase Storage (mocked POST + HEAD verification) -> verified SAVED!
+        mock_post_resp = MagicMock(status_code=200)
+        mock_head_resp = MagicMock(status_code=200, headers={"Content-Length": str(len(mp4_bytes))})
+        with override_settings(
+            IS_PRODUCTION=True,
+            SUPABASE_URL="https://demo-project.supabase.co",
+            SUPABASE_SERVICE_ROLE_KEY="test-service-role-key",
+            SUPABASE_VIDEO_BUCKET="fix9ja-replays",
+            SUPABASE_STORAGE_PUBLIC=True,
+        ):
+            with patch("reports.video_storage.requests.post", return_value=mock_post_resp) as m_post, \
+                 patch("reports.video_storage.requests.head", return_value=mock_head_resp) as m_head:
+                ok_file = SimpleUploadedFile("live_replay.mp4", mp4_bytes, content_type="video/mp4")
+                up_res = client_a.post(
+                    f"/api/reports/{rep_id}/replay-upload/",
+                    {"video": ok_file, "durationSeconds": "42"},
+                    format="multipart",
+                )
+                self.assertEqual(up_res.status_code, 200, up_res.data)
+                self.assertEqual(up_res.data["replayStatus"], "SAVED")
+                saved_rep = up_res.data["report"]
+                self.assertTrue(saved_rep["hasReplay"])
+                self.assertEqual(saved_rep["videoStorageProvider"], "supabase")
+                self.assertIn("https://demo-project.supabase.co/storage/v1/object/public/fix9ja-replays/replays/", saved_rep["videoUrl"])
+                self.assertEqual(saved_rep["videoSizeBytes"], len(mp4_bytes))
+                self.assertEqual(saved_rep["videoDurationSeconds"], 42)
+                self.assertEqual(saved_rep["peakViewers"], 1)
+                self.assertEqual(saved_rep["commentsCount"], 1)
+                self.assertGreaterEqual(saved_rep["reactionsCount"], 1)
+                m_post.assert_called_once()
+                m_head.assert_called_once()
+
+        # Simulate backend restart (clear in-memory dicts) -> replay URL & comments still intact from PostgreSQL
+        LIVE_ROOM_VIEWERS.clear()
+        LIVE_ROOM_FRAMES.clear()
+        after_restart = client_b.get(f"/api/reports/{rep_id}/").data["report"]
+        self.assertTrue(after_restart["hasReplay"])
+        self.assertEqual(after_restart["replayStatus"], "SAVED")
+        self.assertEqual(after_restart["commentsCount"], 1)
+
+        # 6. Second live by same user -> local_dev upload & HTTP 206 Range + HEAD seeking test
+        start2 = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Second Broadcast by Same User",
+                "description": "Testing local_dev multipart + HTTP 206 seeking",
+                "categoryId": str(self.category.id),
+                "publicArea": "Ikeja, Lagos State",
+                "isLive": True,
+            },
+            format="json",
+        )
+        self.assertEqual(start2.status_code, 201)
+        rep2_id = start2.data["report"]["id"]
+
+        # Non-owner STAFF cannot end or upload replay for another user's live
+        self.assertEqual(client_staff.post(f"/api/reports/{rep2_id}/end-live/", {}, format="json").status_code, 403)
+
+        # ADMIN CAN end another user's live broadcast (moderation)
+        self.assertEqual(
+            client_admin.post(f"/api/reports/{rep2_id}/end-live/", {"expectingReplay": True}, format="json").status_code,
+            200,
+        )
+
+        # Broadcaster uploads MP4 using local_dev storage (non-prod) and second user seeks via HTTP 206 Range
+        local_file = SimpleUploadedFile("second_live.mp4", mp4_bytes, content_type="video/mp4")
+        up2 = client_a.post(
+            f"/api/reports/{rep2_id}/replay-upload/",
+            {"video": local_file, "durationSeconds": "15"},
+            format="multipart",
+        )
+        self.assertEqual(up2.status_code, 200, up2.data)
+        self.assertEqual(up2.data["replayStatus"], "SAVED")
+
+        head_vid = client_b.head(f"/api/reports/{rep2_id}/video/")
+        self.assertEqual(head_vid.status_code, 200)
+        self.assertEqual(head_vid["Accept-Ranges"], "bytes")
+
+        range_vid = client_b.get(f"/api/reports/{rep2_id}/video/", HTTP_RANGE="bytes=0-255")
+        self.assertEqual(range_vid.status_code, 206)
+        self.assertEqual(range_vid["Content-Range"], f"bytes 0-255/{len(mp4_bytes)}")
+        self.assertEqual(len(range_vid.content), 256)
+
+        # First saved replay MUST still be intact and untouched after second broadcast
+        first_still_ok = client_b.get(f"/api/reports/{rep_id}/").data["report"]
+        self.assertTrue(first_still_ok["hasReplay"])
+
+        # 7. Historical broken /media/videos/ 404 record must NEVER advertise hasReplay=True
+        broken_legacy = Report.objects.create(
+            title="Historical Ephemeral Disk Replay",
+            description="Recorded before persistent cloud storage",
+            reporter=self.resident_a,
+            category=self.category,
+            is_live=False,
+            video_url="/media/videos/live_does_not_exist_999.mp4",
+        )
+        broken_detail = client_b.get(f"/api/reports/{broken_legacy.id}/").data["report"]
+        self.assertFalse(broken_detail["hasReplay"])
+        self.assertEqual(broken_detail["replayStatus"], "FAILED")
+        self.assertIsNone(broken_detail["videoUrl"])
+        self.assertTrue(broken_detail["replayError"])
+
+        # Clean up local_dev file via explicit admin delete
+        self.assertEqual(client_admin.delete(f"/api/reports/{rep2_id}/").status_code, 200)
+
+    def test_egress_deferred_blobs_lru_cache_frame_dedup_and_single_replay_idempotency(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from unittest.mock import patch
+        from core.media_cache import AVATAR_MEDIA_CACHE, REPORT_MEDIA_CACHE
+        from core.models import Notification
+        from reports.models import ReportImage, ReportComment
+
+        AVATAR_MEDIA_CACHE.clear()
+        REPORT_MEDIA_CACHE.clear()
+
+        # Store real base64 avatar + photo + audio + absolute dead Render /media/videos/ URL
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), color=(0, 135, 81)).save(buf, format="JPEG", quality=80)
+        b64_img = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+        self.resident_a.avatar = b64_img
+        self.resident_a.save(update_fields=["avatar"])
+
+        rep = Report.objects.create(
+            title="Egress Audit Live",
+            description="Checking deferred blobs and caching",
+            reporter=self.resident_a,
+            category=self.category,
+            is_live=True,
+            replay_status="RECORDING",
+            audio_url="data:audio/mp4;base64," + base64.b64encode(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64).decode("ascii"),
+        )
+        img_obj = ReportImage.objects.create(report=rep, url=b64_img)
+        ReportComment.objects.create(report=rep, user=self.resident_a, user_name=self.resident_a.name, content="Live check")
+        Notification.objects.create(
+            recipient=self.resident_b,
+            actor=self.resident_a,
+            report=rep,
+            type="NEW_REPORT",
+            title="LIVE",
+            message="Resident A is live",
+        )
+
+        client_a = self._client_for(self.resident_a)
+        client_b = self._client_for(self.resident_b)
+
+        # 1. Verify feed, detail, live-state, live-alerts, and notifications NEVER pull raw base64 blobs
+        for path in [
+            "/api/reports/?limit=20",
+            f"/api/reports/{rep.id}/",
+            f"/api/reports/{rep.id}/live-state/?omitFrame=1",
+            "/api/reports/live-alerts/",
+            "/api/users/notifications/",
+        ]:
+            with CaptureQueriesContext(connection) as ctx:
+                resp = client_b.get(path)
+                self.assertEqual(resp.status_code, 200, f"{path} failed: {resp.data}")
+            # Ensure no query selects raw `reports_reportimage`.`url` or `core_user`.`avatar`
+            # outside SQL `CASE`/`SUBSTR` summarization
+            for q in ctx.captured_queries:
+                sql_stripped = re.sub(r'SUBSTR\([^)]+\)', '', q["sql"])
+                self.assertNotIn('"reports_reportimage"."url",', sql_stripped, f"Un-deferred image url on {path}")
+                self.assertNotIn('"core_user"."avatar",', sql_stripped, f"Un-deferred user avatar on {path}")
+                self.assertNotIn('"reports_report"."video_url",', sql_stripped, f"Un-deferred video_url on {path}")
+                self.assertNotIn('"reports_report"."audio_url",', sql_stripped, f"Un-deferred audio_url on {path}")
+
+        # 2. Verify LRU cache serves repeat image & avatar fetches with ZERO DB queries + immutable Cache-Control
+        img_path = f"/api/reports/{rep.id}/images/{img_obj.id}/?variant=feed"
+        r1 = client_b.get(img_path)
+        self.assertEqual(r1.status_code, 200)
+        self.assertIn("immutable", r1["Cache-Control"])
+        with CaptureQueriesContext(connection) as ctx_img:
+            r2 = client_b.get(img_path)
+            self.assertEqual(r2.status_code, 200)
+            self.assertEqual(len(ctx_img.captured_queries), 0)
+        # ETag 304 check
+        r3 = client_b.get(img_path, HTTP_IF_NONE_MATCH=r1["ETag"])
+        self.assertEqual(r3.status_code, 304)
+
+        avatar_path = f"/api/users/{self.resident_a.id}/avatar/?v=1234abcd"
+        a1 = client_b.get(avatar_path)
+        self.assertEqual(a1.status_code, 200)
+        self.assertIn("immutable", a1["Cache-Control"])
+        with CaptureQueriesContext(connection) as ctx_av:
+            a2 = client_b.get(avatar_path)
+            self.assertEqual(a2.status_code, 200)
+            self.assertEqual(len(ctx_av.captured_queries), 0)
+
+        # 3. Verify LiveFrameView deduplicates unchanged sequence with 304 Not Modified (0 bytes)
+        push_r = client_a.post(f"/api/reports/{rep.id}/live-frame/", {"frameDataUrl": b64_img}, format="json")
+        self.assertEqual(push_r.status_code, 200)
+        seq = push_r.data["seq"]
+        f_first = client_b.get(f"/api/reports/{rep.id}/live-frame/")
+        self.assertEqual(f_first.status_code, 200)
+        self.assertEqual(f_first["X-Live-Seq"], str(seq))
+        f_dup = client_b.get(f"/api/reports/{rep.id}/live-frame/?afterSeq={seq}")
+        self.assertEqual(f_dup.status_code, 304)
+        self.assertEqual(len(f_dup.content), 0)
+
+        # 4. Verify single-replay idempotency + Supabase Smart CDN Cache-Control + deterministic key
+        mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + (b"\x22" * 1024)
+        post_calls = []
+
+        class _FakeResp:
+            def __init__(self, status_code=200, headers=None):
+                self.status_code = status_code
+                self.headers = headers or {}
+                self.text = "ok"
+
+            def json(self):
+                return {"Key": "fix9ja-replays/ok"}
+
+        def _fake_post(url, headers=None, data=None, **kwargs):
+            post_calls.append((url, headers))
+            return _FakeResp(200)
+
+        def _fake_head(url, **kwargs):
+            return _FakeResp(200, {"Content-Length": str(len(mp4_bytes))})
+
+        with override_settings(
+            IS_PRODUCTION=True,
+            SUPABASE_URL="https://demo.supabase.co",
+            SUPABASE_SERVICE_ROLE_KEY="srv-secret",
+            SUPABASE_VIDEO_BUCKET="fix9ja-replays",
+            SUPABASE_STORAGE_PUBLIC=True,
+        ):
+            with patch("reports.video_storage.requests.post", side_effect=_fake_post), \
+                 patch("reports.video_storage.requests.head", side_effect=_fake_head):
+                up1 = client_a.post(
+                    f"/api/reports/{rep.id}/replay-upload/",
+                    {"video": SimpleUploadedFile("r1.mp4", mp4_bytes, content_type="video/mp4")},
+                    format="multipart",
+                )
+                self.assertEqual(up1.status_code, 200, up1.data)
+                self.assertEqual(len(post_calls), 1)
+                self.assertIn(f"/replays/{rep.id}/replay.mp4", post_calls[0][0])
+                self.assertEqual(post_calls[0][1]["Cache-Control"], "max-age=31536000")
+
+                # Second upload retry must be idempotent (0 extra Supabase uploads!)
+                up2 = client_a.post(
+                    f"/api/reports/{rep.id}/replay-upload/",
+                    {"video": SimpleUploadedFile("r2.mp4", mp4_bytes, content_type="video/mp4")},
+                    format="multipart",
+                )
+                self.assertEqual(up2.status_code, 200, up2.data)
+                self.assertTrue(up2.data.get("alreadySaved"))
+                self.assertEqual(len(post_calls), 1)
+
+        # 5. Verify absolute Render /media/videos/ URL pointing to missing disk file is honestly FAILED
+        abs_dead = Report.objects.create(
+            title="Absolute Dead Render Replay",
+            description="Legacy absolute URL",
+            reporter=self.resident_a,
+            category=self.category,
+            is_live=False,
+            video_url="https://fix9ja-mobile.onrender.com/media/videos/live_504f10ab-missing.mp4",
+        )
+        dead_detail = client_b.get(f"/api/reports/{abs_dead.id}/").data["report"]
+        self.assertFalse(dead_detail["hasReplay"])
+        self.assertEqual(dead_detail["replayStatus"], "FAILED")
+        self.assertIsNone(dead_detail["videoUrl"])
+

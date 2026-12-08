@@ -620,12 +620,16 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
 
                       // Live Broadcast / Video Evidence Player
                       if (report.isLive ||
+                          report.isReplayProcessing ||
+                          report.isReplayFailed ||
                           (report.videoUrl != null &&
                               report.videoUrl!.trim().isNotEmpty)) ...[
                         Fix9jaVideoPlayer(
                           videoUrl: report.videoUrl ?? '',
                           coverImageUrl: report.coverImage,
                           isLive: report.isLive,
+                          replayStatus: report.replayStatus,
+                          replayError: report.replayError,
                           height: 245,
                           reportId: report.id,
                           title: report.title,

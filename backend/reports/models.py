@@ -46,6 +46,14 @@ class Report(models.Model):
         ('REOPENED', 'Reopened'),
     )
 
+    REPLAY_STATUS_CHOICES = (
+        ('NONE', 'None'),
+        ('RECORDING', 'Recording'),
+        ('PROCESSING', 'Processing'),
+        ('SAVED', 'Saved'),
+        ('FAILED', 'Failed'),
+    )
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     title = models.CharField(max_length=500)
     description = models.TextField()
@@ -60,6 +68,17 @@ class Report(models.Model):
     video_url = models.TextField(null=True, blank=True)
     audio_url = models.TextField(null=True, blank=True)
     is_live = models.BooleanField(default=False)
+
+    # Durable replay lifecycle & persistent object-storage metadata
+    replay_status = models.CharField(max_length=24, choices=REPLAY_STATUS_CHOICES, default='NONE', db_index=True)
+    video_storage_provider = models.CharField(max_length=32, null=True, blank=True)
+    video_storage_key = models.CharField(max_length=512, null=True, blank=True)
+    video_size_bytes = models.BigIntegerField(null=True, blank=True)
+    video_duration_seconds = models.IntegerField(null=True, blank=True)
+    video_mime_type = models.CharField(max_length=64, null=True, blank=True)
+    replay_error = models.TextField(null=True, blank=True)
+    peak_viewers = models.IntegerField(default=0)
+    live_ended_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)

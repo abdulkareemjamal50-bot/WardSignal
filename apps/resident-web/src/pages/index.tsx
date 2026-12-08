@@ -309,6 +309,7 @@ export default function HomePage() {
   useEffect(() => {
     let active = true;
     const pollLiveAlerts = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await api.reports.getLiveAlerts();
         if (!active || !Array.isArray(res?.alerts)) return;
@@ -323,7 +324,7 @@ export default function HomePage() {
       } catch {}
     };
     pollLiveAlerts();
-    const timer = setInterval(pollLiveAlerts, 10000);
+    const timer = setInterval(pollLiveAlerts, 25000);
     return () => {
       active = false;
       clearInterval(timer);

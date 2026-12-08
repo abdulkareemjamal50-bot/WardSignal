@@ -263,6 +263,38 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }
 
   @override
+  Future<ReportModel> endLiveBroadcast(
+    String reportId, {
+    bool expectingReplay = false,
+    int? durationSeconds,
+  }) async {
+    return await _remoteDataSource.endLiveBroadcast(
+      reportId,
+      expectingReplay: expectingReplay,
+      durationSeconds: durationSeconds,
+    );
+  }
+
+  @override
+  Future<ReportModel> uploadReplayVideo(
+    String reportId, {
+    required List<String> filePaths,
+    int? durationSeconds,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+  }) async {
+    return await _remoteDataSource.uploadReplayVideo(
+      reportId,
+      filePaths: filePaths,
+      durationSeconds: durationSeconds,
+      title: title,
+      description: description,
+      onProgress: onProgress,
+    );
+  }
+
+  @override
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,

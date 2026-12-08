@@ -53,6 +53,19 @@ abstract class IReportsRemoteDataSource {
   Future<Map<String, dynamic>> getStats();
   Future<void> pushLiveFrame(String reportId, String frameDataUrl);
   Future<List<int>?> fetchLiveFrameBytes(String reportId, {int? seq});
+  Future<ReportModel> endLiveBroadcast(
+    String reportId, {
+    bool expectingReplay = false,
+    int? durationSeconds,
+  });
+  Future<ReportModel> uploadReplayVideo(
+    String reportId, {
+    required List<String> filePaths,
+    int? durationSeconds,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+  });
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,
@@ -381,10 +394,12 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
       final response = await _dioClient.dio.get<List<int>>(
         '/api/reports/$reportId/live-frame/',
         queryParameters: {
-          if (seq != null) 'seq': seq,
-          '_t': DateTime.now().millisecondsSinceEpoch,
+          if (seq != null && seq > 0) 'afterSeq': seq,
         },
-        options: Options(responseType: ResponseType.bytes),
+        options: Options(
+          responseType: ResponseType.bytes,
+          validateStatus: (code) => code != null && (code == 200 || code == 204 || code == 304),
+        ),
       );
       if (response.statusCode == 200 && response.data != null && response.data!.isNotEmpty) {
         return response.data;
@@ -392,6 +407,91 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  @override
+  Future<ReportModel> endLiveBroadcast(
+    String reportId, {
+    bool expectingReplay = false,
+    int? durationSeconds,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        '/api/reports/$reportId/end-live/',
+        data: {
+          'expectingReplay': expectingReplay,
+          if (durationSeconds != null) 'durationSeconds': durationSeconds,
+        },
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final reportJson = Map<String, dynamic>.from((data['report'] ?? data) as Map);
+      return ReportModel.fromJson(reportJson);
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<ReportModel> uploadReplayVideo(
+    String reportId, {
+    required List<String> filePaths,
+    int? durationSeconds,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+  }) async {
+    try {
+      final formMap = <String, dynamic>{
+        if (durationSeconds != null) 'durationSeconds': durationSeconds.toString(),
+        if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        if (description != null && description.trim().isNotEmpty) 'description': description.trim(),
+      };
+
+      if (filePaths.length == 1) {
+        final p = filePaths.first;
+        final filename = p.split(RegExp(r'[/\\]')).last;
+        formMap['video'] = await MultipartFile.fromFile(
+          p,
+          filename: filename.isNotEmpty ? filename : 'live_$reportId.mp4',
+          contentType: DioMediaType('video', filename.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4'),
+        );
+      } else {
+        final parts = <MultipartFile>[];
+        for (int i = 0; i < filePaths.length; i++) {
+          final p = filePaths[i];
+          final filename = p.split(RegExp(r'[/\\]')).last;
+          parts.add(
+            await MultipartFile.fromFile(
+              p,
+              filename: filename.isNotEmpty ? filename : 'seg_${reportId}_$i.mp4',
+              contentType: DioMediaType('video', filename.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4'),
+            ),
+          );
+        }
+        formMap['segments'] = parts;
+      }
+
+      final formData = FormData.fromMap(formMap);
+      final response = await _dioClient.dio.post(
+        '/api/reports/$reportId/replay-upload/',
+        data: formData,
+        onSendProgress: (sent, total) {
+          if (onProgress != null && total > 0) {
+            onProgress((sent / total).clamp(0.0, 1.0));
+          }
+        },
+        options: Options(
+          contentType: 'multipart/form-data',
+          sendTimeout: const Duration(seconds: 180),
+          receiveTimeout: const Duration(seconds: 180),
+        ),
+      );
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final reportJson = Map<String, dynamic>.from((data['report'] ?? data) as Map);
+      return ReportModel.fromJson(reportJson);
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
     }
   }
 
@@ -435,6 +535,7 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
       final response = await _dioClient.dio.get(
         '/api/reports/$reportId/live-state/',
         queryParameters: {
+          'omitFrame': '1',
           if (viewerId != null) 'viewerId': viewerId,
           if (guestId != null) 'guestId': guestId,
         },

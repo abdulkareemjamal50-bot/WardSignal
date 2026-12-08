@@ -1456,6 +1456,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     final totalEngagement = report.supportCount + report.reactionsCount;
     final hasMedia = report.isLive ||
+        report.isReplayProcessing ||
         (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty) ||
         (report.coverImage != null && report.coverImage!.isNotEmpty);
 
@@ -1647,11 +1648,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  if (isActuallyLive || (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty))
+                  if (isActuallyLive ||
+                      report.isReplayProcessing ||
+                      (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty))
                     Fix9jaVideoPlayer(
                       videoUrl: report.videoUrl ?? '',
                       coverImageUrl: report.coverImage,
                       isLive: isActuallyLive,
+                      replayStatus: report.replayStatus,
+                      replayError: report.replayError,
                       height: 265,
                       reportId: report.id,
                       title: report.title,

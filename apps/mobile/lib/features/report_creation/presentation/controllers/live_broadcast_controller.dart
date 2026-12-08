@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../reports/data/models/report_model.dart';
 import '../../../reports/domain/repositories/reports_repository.dart';
@@ -31,6 +32,7 @@ class LiveBroadcastState {
   final String? finalVideoPath;
   final String durationStr;
   final String fileSizeStr;
+  final double uploadProgress;
   final ReportModel? savedReport;
   final String? errorMessage;
 
@@ -47,6 +49,7 @@ class LiveBroadcastState {
     this.finalVideoPath,
     this.durationStr = '00:00',
     this.fileSizeStr = '0 MB',
+    this.uploadProgress = 0.0,
     this.savedReport,
     this.errorMessage,
   });
@@ -72,6 +75,7 @@ class LiveBroadcastState {
     bool clearFinalVideoPath = false,
     String? durationStr,
     String? fileSizeStr,
+    double? uploadProgress,
     ReportModel? savedReport,
     bool clearSavedReport = false,
     String? errorMessage,
@@ -90,6 +94,7 @@ class LiveBroadcastState {
       finalVideoPath: clearFinalVideoPath ? null : (finalVideoPath ?? this.finalVideoPath),
       durationStr: durationStr ?? this.durationStr,
       fileSizeStr: fileSizeStr ?? this.fileSizeStr,
+      uploadProgress: uploadProgress ?? this.uploadProgress,
       savedReport: clearSavedReport ? null : (savedReport ?? this.savedReport),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -215,7 +220,7 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
 
   void _startStatePolling(String reportId) {
     _statePollTimer?.cancel();
-    _statePollTimer = Timer.periodic(const Duration(milliseconds: 1200), (t) async {
+    _statePollTimer = Timer.periodic(const Duration(milliseconds: 3000), (t) async {
       if (!state.isBroadcasting || state.activeReportId != reportId) {
         t.cancel();
         return;
@@ -233,14 +238,20 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
               .toList();
         }
 
-        // If an admin/moderator ended this live remotely, reflect immediately
+        // If an admin/moderator ended this live remotely, reflect truthfully
         if (liveData['isLive'] == false && state.phase == LiveBroadcastPhase.live) {
           _stopTimers();
+          final hasVerifiedRemoteReplay = liveData['hasReplay'] == true;
           state = state.copyWith(
-            phase: LiveBroadcastPhase.saved,
+            phase: hasVerifiedRemoteReplay
+                ? LiveBroadcastPhase.saved
+                : LiveBroadcastPhase.saveFailed,
             activeViewers: 0,
             reactionsCount: rxCount,
             liveComments: parsedComments,
+            errorMessage: hasVerifiedRemoteReplay
+                ? null
+                : 'This live broadcast was ended remotely before a replay was uploaded.',
           );
           return;
         }
@@ -289,9 +300,103 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
     _statePollTimer = null;
   }
 
+  static const String _pendingReplayPrefsKey = 'fix9ja_pending_replay_upload_v1';
+
+  Future<void> _savePendingReplay({
+    required String reportId,
+    required List<String> filePaths,
+    required int durationSeconds,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _pendingReplayPrefsKey,
+        jsonEncode({
+          'reportId': reportId,
+          'filePaths': filePaths,
+          'durationSeconds': durationSeconds,
+          'savedAt': DateTime.now().toIso8601String(),
+        }),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _clearPendingReplay() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_pendingReplayPrefsKey);
+    } catch (_) {}
+  }
+
+  /// Recovers and uploads an interrupted replay if local recorded segments
+  /// survived an app restart or network outage.
+  Future<bool> recoverPendingReplay() async {
+    if (_isFinalizingLock || state.isBroadcasting) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_pendingReplayPrefsKey);
+      if (raw == null || raw.isEmpty) return false;
+      final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final reportId = decoded['reportId']?.toString() ?? '';
+      final durationSeconds = (decoded['durationSeconds'] as num?)?.toInt() ?? 0;
+      final filePaths = ((decoded['filePaths'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .where((p) => File(p).existsSync())
+          .toList();
+      if (reportId.isEmpty || filePaths.isEmpty) {
+        await _clearPendingReplay();
+        return false;
+      }
+
+      state = state.copyWith(
+        phase: LiveBroadcastPhase.savingReplay,
+        activeReportId: reportId,
+        recordedSegments: filePaths,
+        finalVideoPath: filePaths.last,
+        secondsElapsed: durationSeconds,
+        uploadProgress: 0.0,
+        clearError: true,
+      );
+
+      final updated = await _repository.uploadReplayVideo(
+        reportId,
+        filePaths: filePaths,
+        durationSeconds: durationSeconds,
+        onProgress: (p) {
+          if (mounted) {
+            state = state.copyWith(uploadProgress: p);
+          }
+        },
+      );
+      if (!updated.hasVerifiedReplay) {
+        state = state.copyWith(
+          phase: LiveBroadcastPhase.saveFailed,
+          errorMessage: updated.replayError ??
+              'Replay upload could not be verified in persistent storage.',
+        );
+        return false;
+      }
+
+      await _clearPendingReplay();
+      state = state.copyWith(
+        phase: LiveBroadcastPhase.saved,
+        savedReport: updated,
+        uploadProgress: 1.0,
+        clearError: true,
+      );
+      _refreshFeedsSafely();
+      return true;
+    } catch (e) {
+      debugPrint('LiveBroadcastController.recoverPendingReplay error: $e');
+      return false;
+    }
+  }
+
   /// Finalizes the live session safely outside any widget lifecycle.
-  /// Always marks `isLive = false` on the backend and uploads the recorded
-  /// replay video (including all segments if the broadcaster flipped cameras).
+  /// 1. Immediately ends `isLive=false` on the server (removing LIVE badges everywhere).
+  /// 2. Uploads recorded binary MP4 file(s) via streaming multipart upload.
+  /// 3. ONLY marks `LiveBroadcastPhase.saved` after verified persistent storage confirmation.
+  /// Never marks a missing or failed video as saved.
   Future<bool> finalizeAndSaveBroadcast({
     String? lastSegmentPath,
     bool discard = false,
@@ -309,8 +414,9 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
       }
 
       final activeId = state.activeReportId;
-      final minutes = (state.secondsElapsed ~/ 60).toString().padLeft(2, '0');
-      final seconds = (state.secondsElapsed % 60).toString().padLeft(2, '0');
+      final durationSeconds = state.secondsElapsed;
+      final minutes = (durationSeconds ~/ 60).toString().padLeft(2, '0');
+      final seconds = (durationSeconds % 60).toString().padLeft(2, '0');
       final durationStr = '$minutes:$seconds';
 
       int totalBytes = 0;
@@ -333,10 +439,15 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
           phase: LiveBroadcastPhase.ending,
           activeViewers: 0,
         );
+        await _clearPendingReplay();
         if (activeId != null) {
           try {
             // Always end live state cleanly on server so no stale LIVE badge remains
-            await _repository.updateLiveMedia(activeId, isLive: false);
+            await _repository.endLiveBroadcast(
+              activeId,
+              expectingReplay: false,
+              durationSeconds: durationSeconds,
+            );
             await _repository.deleteReport(activeId);
           } catch (_) {
             try {
@@ -354,6 +465,8 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
         return true;
       }
 
+      final existingPaths = existingFiles.map((f) => f.path).toList();
+
       state = state.copyWith(
         phase: LiveBroadcastPhase.savingReplay,
         activeViewers: 0,
@@ -361,36 +474,83 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
         finalVideoPath: primaryPath,
         durationStr: durationStr,
         fileSizeStr: '$sizeMb MB',
+        uploadProgress: 0.0,
         clearError: true,
       );
 
+      // Step 1: End active live state IMMEDIATELY so LIVE badges vanish right away
+      if (activeId != null) {
+        try {
+          await _repository.endLiveBroadcast(
+            activeId,
+            expectingReplay: existingPaths.isNotEmpty,
+            durationSeconds: durationSeconds,
+          );
+          _refreshFeedsSafely();
+        } catch (_) {
+          // Best-effort fallback for older backends
+          try {
+            await _repository.updateLiveMedia(activeId, isLive: false);
+          } catch (_) {}
+        }
+      }
+
+      // Step 2: Refuse to mark SAVED if no actual video bytes were recorded
+      if (existingPaths.isEmpty) {
+        await _clearPendingReplay();
+        state = state.copyWith(
+          phase: LiveBroadcastPhase.saveFailed,
+          errorMessage:
+              'No video footage was recorded. Your live broadcast has ended without a saved replay.',
+        );
+        return false;
+      }
+
       if (activeId == null) {
-        // Local-only recording (e.g. unauthenticated or native fallback)
-        state = state.copyWith(phase: LiveBroadcastPhase.saved);
+        // Local-only recording fallback (e.g. native picker before report creation)
+        state = state.copyWith(
+          phase: LiveBroadcastPhase.saved,
+          uploadProgress: 1.0,
+        );
         return true;
       }
 
-      String? primaryVideoDataUrl;
-      final List<String> encodedSegments = [];
-      for (final f in existingFiles) {
-        final bytes = await f.readAsBytes();
-        final dataUrl = 'data:video/mp4;base64,${base64Encode(bytes)}';
-        encodedSegments.add(dataUrl);
-      }
-      if (encodedSegments.isNotEmpty) {
-        primaryVideoDataUrl = encodedSegments.last;
-      }
-
-      final updated = await _repository.updateLiveMedia(
-        activeId,
-        videoUrl: primaryVideoDataUrl,
-        videoSegments: encodedSegments.length > 1 ? encodedSegments : null,
-        isLive: false,
+      // Persist pending upload paths so interruptions/crashes can recover the recording
+      await _savePendingReplay(
+        reportId: activeId,
+        filePaths: existingPaths,
+        durationSeconds: durationSeconds,
       );
 
+      // Step 3: Stream raw binary MP4 segment(s) via multipart upload to persistent storage
+      final updated = await _repository.uploadReplayVideo(
+        activeId,
+        filePaths: existingPaths,
+        durationSeconds: durationSeconds,
+        onProgress: (p) {
+          if (mounted) {
+            state = state.copyWith(uploadProgress: p);
+          }
+        },
+      );
+
+      // Step 4: ONLY mark SAVED when backend confirms verified persistent storage URL
+      if (!updated.hasVerifiedReplay) {
+        state = state.copyWith(
+          phase: LiveBroadcastPhase.saveFailed,
+          savedReport: updated,
+          errorMessage: updated.replayError ??
+              'Replay video could not be verified in persistent storage. Tap Retry to upload again.',
+        );
+        _refreshFeedsSafely();
+        return false;
+      }
+
+      await _clearPendingReplay();
       state = state.copyWith(
         phase: LiveBroadcastPhase.saved,
         savedReport: updated,
+        uploadProgress: 1.0,
         clearError: true,
       );
 
@@ -398,17 +558,25 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
       return true;
     } catch (e) {
       debugPrint('LiveBroadcastController.finalizeAndSaveBroadcast error: $e');
-      // Even if media upload failed, attempt to mark isLive=false so no stale LIVE stays active
+      // Even if media upload failed, ensure isLive=false so no stale LIVE stays active
       final activeId = state.activeReportId;
       if (activeId != null) {
         try {
-          await _repository.updateLiveMedia(activeId, isLive: false);
+          await _repository.endLiveBroadcast(activeId, expectingReplay: true);
           _refreshFeedsSafely();
-        } catch (_) {}
+        } catch (_) {
+          try {
+            await _repository.updateLiveMedia(activeId, isLive: false);
+            _refreshFeedsSafely();
+          } catch (_) {}
+        }
       }
+      final errText = e.toString().replaceFirst('Exception: ', '').trim();
       state = state.copyWith(
         phase: LiveBroadcastPhase.saveFailed,
-        errorMessage: 'Upload interrupted. Tap Retry to finish saving your replay.',
+        errorMessage: errText.isNotEmpty
+            ? errText
+            : 'Replay upload interrupted. Your recording is safe on this device — tap Retry to upload.',
       );
       return false;
     } finally {

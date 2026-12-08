@@ -297,9 +297,10 @@ class _LiveBroadcastStudioModalState
 
   void _startFrameCaptureLoop() {
     _frameCaptureTimer?.cancel();
-    // 350ms continuous capture loop with backpressure handled inside LiveBroadcastController
+    // 700ms continuous capture loop balances smooth live preview with minimal egress/CPU
+    // while local camera video records at full native FPS for the saved MP4 replay.
     _frameCaptureTimer = Timer.periodic(
-      const Duration(milliseconds: 350),
+      const Duration(milliseconds: 700),
       (_) => _captureCurrentFrame(),
     );
   }
@@ -1041,41 +1042,50 @@ class _LiveBroadcastStudioModalState
   }
 
   Widget _buildFinalizingOverlay(LiveBroadcastState liveState) {
+    final pct = (liveState.uploadProgress * 100).round().clamp(0, 100);
+    final hasProgress = liveState.uploadProgress > 0 && liveState.uploadProgress < 1.0;
+
     return Container(
       height: MediaQuery.of(context).size.height * 0.94,
       decoration: const BoxDecoration(
         color: Color(0xFF0F172A),
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: const Center(
+      child: Center(
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: 48,
-                height: 48,
+                width: 52,
+                height: 52,
                 child: CircularProgressIndicator(
-                  color: Color(0xFF10B981),
+                  value: hasProgress ? liveState.uploadProgress : null,
+                  color: const Color(0xFF10B981),
+                  backgroundColor: Colors.white12,
                   strokeWidth: 3.5,
                 ),
               ),
-              SizedBox(height: 20),
+              const SizedBox(height: 20),
               Text(
-                'Finalizing & Saving Live Replay...',
+                hasProgress
+                    ? 'Uploading Live Replay ($pct%)...'
+                    : 'Finalizing & Verifying Live Replay...',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               Text(
-                'Closing live room, transcoding replay video, and persisting to Fix9ja servers.',
+                liveState.fileSizeStr != '0 MB' && liveState.fileSizeStr != '0.0 MB'
+                    ? 'Broadcast ended cleanly. Uploading ${liveState.fileSizeStr} MP4 to persistent storage and verifying playback.'
+                    : 'Closing live room, finalizing MP4 recording, and verifying persistent storage.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white60, fontSize: 13),
+                style: const TextStyle(color: Colors.white60, fontSize: 13),
               ),
             ],
           ),

@@ -234,6 +234,25 @@ class _StubReportsRepo implements IReportsRepository {
       null;
 
   @override
+  Future<ReportModel> endLiveBroadcast(
+    String reportId, {
+    bool expectingReplay = false,
+    int? durationSeconds,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<ReportModel> uploadReplayVideo(
+    String reportId, {
+    required List<String> filePaths,
+    int? durationSeconds,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,

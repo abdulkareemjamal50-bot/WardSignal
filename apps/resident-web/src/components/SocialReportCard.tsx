@@ -280,6 +280,8 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [activeImageIdx, setActiveImageIdx] = useState<number>(0);
   const [showLiveRoom, setShowLiveRoom] = useState<boolean>(false);
   const [avatarLoadError, setAvatarLoadError] = useState<boolean>(false);
+  const [videoPlaybackError, setVideoPlaybackError] = useState<boolean>(false);
+  const [videoRetryNonce, setVideoRetryNonce] = useState<number>(0);
 
   useEffect(() => {
     if (showShareMenu) {
@@ -623,8 +625,11 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
     return null;
   }
 
+  const replayStatus = String(report.replayStatus || '').toUpperCase();
   const isActuallyLive = Boolean(report.isLive) && !report.videoUrl;
-  const isSavedReplay = !isActuallyLive && Boolean(report.videoUrl);
+  const isProcessingReplay = !isActuallyLive && replayStatus === 'PROCESSING';
+  const isFailedReplay = !isActuallyLive && replayStatus === 'FAILED';
+  const isSavedReplay = !isActuallyLive && !isProcessingReplay && !isFailedReplay && Boolean(report.videoUrl);
   const profileHref = isMyPost ? '/profile' : `/report/${report.id}`;
 
   const renderAvatarContent = (sizeClass: string, bordered = false) =>
@@ -971,15 +976,25 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
         </div>
       )}
 
-      {/* 2. Media Showcase: Video Stream (Live / 5-Min Video) OR Photo Carousel */}
-      {report.videoUrl ? (
+      {/* 2. Media Showcase: Video Stream (Live / Saved Replay / Processing / Error) OR Photo Carousel */}
+      {isProcessingReplay ? (
+        <div className="relative bg-slate-950 w-full min-h-[220px] flex flex-col items-center justify-center p-6 text-center text-white">
+          <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin mb-3" />
+          <p className="text-sm font-bold text-white">Processing Live Replay...</p>
+          <p className="text-xs text-slate-400 mt-1 max-w-sm">
+            Finalizing MP4 recording and saving to persistent cloud storage.
+          </p>
+        </div>
+      ) : report.videoUrl && !videoPlaybackError && !isFailedReplay ? (
         <div className="relative bg-slate-950 w-full group">
           <video
+            key={`${report.id}-vid-${videoRetryNonce}`}
             src={report.videoUrl.startsWith('/') ? `${API_BASE_URL}${report.videoUrl}` : report.videoUrl}
             poster={imageUrls[0]?.startsWith('/') ? `${API_BASE_URL}${imageUrls[0]}` : imageUrls[0]}
             controls
             playsInline
-            preload="metadata"
+            preload="none"
+            onError={() => setVideoPlaybackError(true)}
             className="w-full max-h-[500px] object-contain mx-auto bg-black"
           />
           <div className="absolute top-3.5 left-3.5 right-3.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
@@ -1010,6 +1025,26 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               <span>{Boolean(report.isLive) ? 'Watch Live Theater' : 'Fullscreen Replay'}</span>
             </button>
           </div>
+        </div>
+      ) : (videoPlaybackError || (isFailedReplay && imageUrls.length === 0)) ? (
+        <div className="relative bg-slate-950 w-full min-h-[200px] flex flex-col items-center justify-center p-6 text-center text-white">
+          <Icon name="video" className="w-8 h-8 text-slate-400 mb-2" />
+          <p className="text-sm font-bold text-white">Replay Video Unavailable</p>
+          <p className="text-xs text-slate-400 mt-1 max-w-sm">
+            {report.replayError || 'Could not load this replay video. Please check your connection and try again.'}
+          </p>
+          {report.videoUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                setVideoPlaybackError(false);
+                setVideoRetryNonce((n) => n + 1);
+              }}
+              className="mt-3 px-4 py-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-bold cursor-pointer"
+            >
+              Retry Playback
+            </button>
+          )}
         </div>
       ) : Boolean(report.isLive) ? (
         <div

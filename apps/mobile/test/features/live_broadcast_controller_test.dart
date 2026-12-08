@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fix9ja/features/auth/data/models/user_model.dart';
 import 'package:fix9ja/features/auth/domain/repositories/auth_repository.dart';
 import 'package:fix9ja/features/auth/presentation/controllers/auth_controller.dart';
@@ -68,10 +69,13 @@ class _FakeAuthNotifier extends AuthNotifier {
 
 class _FakeReportsRepository implements IReportsRepository {
   int createCount = 0;
+  int endLiveCount = 0;
+  int uploadReplayCount = 0;
   int updateLiveMediaCount = 0;
   bool lastIsLive = true;
-  String? lastVideoUrl;
-  List<String>? lastVideoSegments;
+  bool failNextUpload = false;
+  bool returnUnverifiedReplay = false;
+  List<String> lastUploadedFilePaths = const [];
 
   @override
   Future<List<CategoryModel>> getCategories({bool forceRefresh = false}) async {
@@ -108,7 +112,73 @@ class _FakeReportsRepository implements IReportsRepository {
       reporterId: userId ?? 'user-1',
       categoryId: categoryId,
       isLive: isLive,
+      replayStatus: isLive ? 'RECORDING' : 'NONE',
       publicArea: publicArea,
+    );
+  }
+
+  @override
+  Future<ReportModel> endLiveBroadcast(
+    String reportId, {
+    bool expectingReplay = false,
+    int? durationSeconds,
+  }) async {
+    endLiveCount++;
+    lastIsLive = false;
+    return ReportModel(
+      id: reportId,
+      title: 'Live Broadcast',
+      description: 'Ended',
+      severity: 'HIGH',
+      status: 'SUBMITTED',
+      reporterId: 'user-1',
+      isLive: false,
+      replayStatus: expectingReplay ? 'PROCESSING' : 'FAILED',
+      videoDurationSeconds: durationSeconds,
+    );
+  }
+
+  @override
+  Future<ReportModel> uploadReplayVideo(
+    String reportId, {
+    required List<String> filePaths,
+    int? durationSeconds,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+  }) async {
+    uploadReplayCount++;
+    lastUploadedFilePaths = List<String>.from(filePaths);
+    onProgress?.call(0.5);
+    if (failNextUpload) {
+      failNextUpload = false;
+      throw Exception('Network interrupted while uploading replay');
+    }
+    onProgress?.call(1.0);
+    if (returnUnverifiedReplay) {
+      return ReportModel(
+        id: reportId,
+        title: title ?? 'Saved Live Broadcast',
+        description: description ?? 'Unverified',
+        severity: 'HIGH',
+        status: 'SUBMITTED',
+        reporterId: 'user-1',
+        isLive: false,
+        replayStatus: 'FAILED',
+        replayError: 'Persistent storage verification failed.',
+      );
+    }
+    return ReportModel(
+      id: reportId,
+      title: title ?? 'Saved Live Broadcast',
+      description: description ?? 'Saved replay',
+      severity: 'HIGH',
+      status: 'SUBMITTED',
+      reporterId: 'user-1',
+      isLive: false,
+      replayStatus: 'SAVED',
+      videoUrl: 'https://demo.supabase.co/storage/v1/object/public/fix9ja-replays/replays/$reportId/live.mp4',
+      videoDurationSeconds: durationSeconds,
     );
   }
 
@@ -124,8 +194,6 @@ class _FakeReportsRepository implements IReportsRepository {
   }) async {
     updateLiveMediaCount++;
     if (isLive != null) lastIsLive = isLive;
-    if (videoUrl != null) lastVideoUrl = videoUrl;
-    if (videoSegments != null) lastVideoSegments = videoSegments;
     return ReportModel(
       id: reportId,
       title: title ?? 'Saved Live Broadcast',
@@ -134,7 +202,8 @@ class _FakeReportsRepository implements IReportsRepository {
       status: 'SUBMITTED',
       reporterId: 'user-1',
       isLive: isLive ?? false,
-      videoUrl: '/api/reports/$reportId/video/',
+      replayStatus: 'SAVED',
+      videoUrl: 'https://demo.supabase.co/storage/v1/object/public/fix9ja-replays/replays/$reportId/live.mp4',
     );
   }
 
@@ -281,13 +350,32 @@ class _FakeReportsRepository implements IReportsRepository {
 }
 
 void main() {
+  late Directory hiveDir;
+
+  setUpAll(() async {
+    hiveDir = await Directory.systemTemp.createTemp('fix9ja_live_hive');
+    Hive.init(hiveDir.path);
+  });
+
+  tearDownAll(() async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await Hive.close();
+    try {
+      if (await hiveDir.exists()) {
+        await hiveDir.delete(recursive: true);
+      }
+    } catch (_) {}
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test(
-    'LiveBroadcastController finalizes and persists replay cleanly independent of widget lifecycle',
+    'LiveBroadcastController ends live immediately, uploads MP4 via multipart, and verifies SAVED',
     () async {
       final tempDir = await Directory.systemTemp.createTemp('fix9ja_live_test');
-      Hive.init(tempDir.path);
       addTearDown(() async {
-        await Hive.close();
         try {
           if (await tempDir.exists()) {
             await tempDir.delete(recursive: true);
@@ -306,7 +394,6 @@ void main() {
 
       final controller = container.read(liveBroadcastProvider.notifier);
 
-      // Start live session
       final reportId = await controller.startSession(
         locationTag: 'Ikeja, Lagos',
         categoryName: 'Roads & Craters',
@@ -315,32 +402,82 @@ void main() {
       expect(controller.currentState.phase, LiveBroadcastPhase.live);
       expect(fakeRepo.createCount, 1);
 
-      // Simulate recorded video segment file
       final segmentFile = File('${tempDir.path}/segment1.mp4');
       await segmentFile.writeAsBytes(
         List<int>.generate(256, (i) => i % 256),
       );
       controller.addRecordedSegment(segmentFile.path);
 
-      // Finalize without any modal widget mounted (verifies zero WidgetRef / TextEditingController crash)
       final saved = await controller.finalizeAndSaveBroadcast(
         lastSegmentPath: segmentFile.path,
       );
 
       expect(saved, isTrue);
       expect(controller.currentState.phase, LiveBroadcastPhase.saved);
+      expect(controller.currentState.uploadProgress, 1.0);
       expect(fakeRepo.lastIsLive, isFalse);
-      expect(fakeRepo.updateLiveMediaCount, 1);
-      expect(fakeRepo.lastVideoUrl, isNotNull);
-      expect(fakeRepo.lastVideoUrl!.startsWith('data:video/mp4;base64,'), isTrue);
+      expect(fakeRepo.endLiveCount, 1);
+      expect(fakeRepo.uploadReplayCount, 1);
+      expect(fakeRepo.lastUploadedFilePaths, [segmentFile.path]);
 
-      // Update replay metadata without any widget mounted
       final updated = await controller.saveReplayMetadata(
         title: 'Flooded Street Replay',
         description: 'Recorded live in Ikeja',
       );
       expect(updated, isNotNull);
-      expect(fakeRepo.updateLiveMediaCount, 2);
+      expect(fakeRepo.updateLiveMediaCount, 1);
+    },
+  );
+
+  test(
+    'Never marks SAVED when no video was recorded or when upload is interrupted, and supports retry',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp('fix9ja_live_retry');
+      addTearDown(() async {
+        try {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        } catch (_) {}
+      });
+
+      final fakeRepo = _FakeReportsRepository();
+      final container = ProviderContainer(
+        overrides: [
+          reportsRepositoryProvider.overrideWithValue(fakeRepo),
+          authNotifierProvider.overrideWith((ref) => _FakeAuthNotifier()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(liveBroadcastProvider.notifier);
+      await controller.startSession(
+        locationTag: 'Abuja FCT',
+        categoryName: 'Roads & Craters',
+      );
+
+      // 1. Missing video file must fail cleanly, never mark SAVED
+      final emptyResult = await controller.finalizeAndSaveBroadcast();
+      expect(emptyResult, isFalse);
+      expect(controller.currentState.phase, LiveBroadcastPhase.saveFailed);
+      expect(fakeRepo.lastIsLive, isFalse);
+
+      // 2. Network interruption during upload -> saveFailed, retryReplayUpload succeeds!
+      final segFile = File('${tempDir.path}/recorded.mp4');
+      await segFile.writeAsBytes(List<int>.generate(512, (i) => i % 251));
+      controller.addRecordedSegment(segFile.path);
+      fakeRepo.failNextUpload = true;
+
+      final firstAttempt = await controller.finalizeAndSaveBroadcast(
+        lastSegmentPath: segFile.path,
+      );
+      expect(firstAttempt, isFalse);
+      expect(controller.currentState.phase, LiveBroadcastPhase.saveFailed);
+
+      final retryOk = await controller.retryReplayUpload();
+      expect(retryOk, isTrue);
+      expect(controller.currentState.phase, LiveBroadcastPhase.saved);
+      expect(controller.currentState.savedReport?.hasVerifiedReplay, isTrue);
     },
   );
 }

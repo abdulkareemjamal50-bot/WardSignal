@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -22,6 +23,8 @@ class Fix9jaVideoPlayer extends StatefulWidget {
   final String videoUrl;
   final String? coverImageUrl;
   final bool isLive;
+  final String replayStatus;
+  final String? replayError;
   final double height;
   final bool autoPlay;
   final String? reportId;
@@ -36,6 +39,8 @@ class Fix9jaVideoPlayer extends StatefulWidget {
     required this.videoUrl,
     this.coverImageUrl,
     this.isLive = false,
+    this.replayStatus = 'NONE',
+    this.replayError,
     this.height = 215,
     this.autoPlay = false,
     this.reportId,
@@ -80,19 +85,31 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
   bool _initialized = false;
   bool _hasError = false;
   bool _isMuted = false;
+  bool _hasRequestedPlayback = false;
 
   @override
   void initState() {
     super.initState();
-    _initVideo();
+    // Egress optimization: never eagerly download replay MP4s on feed scroll.
+    // Only auto-initialize when autoPlay is explicitly requested.
+    if (widget.autoPlay && !widget.isLive && widget.videoUrl.trim().isNotEmpty) {
+      _hasRequestedPlayback = true;
+      _initVideo(playWhenReady: true);
+    }
   }
 
   @override
   void didUpdateWidget(covariant Fix9jaVideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.videoUrl != widget.videoUrl) {
+    if (oldWidget.videoUrl != widget.videoUrl ||
+        oldWidget.replayStatus != widget.replayStatus) {
       _disposeController();
-      _initVideo();
+      if (widget.autoPlay && !widget.isLive && widget.videoUrl.trim().isNotEmpty) {
+        _hasRequestedPlayback = true;
+        _initVideo(playWhenReady: true);
+      } else {
+        _hasRequestedPlayback = false;
+      }
     }
   }
 
@@ -102,6 +119,20 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
     _initialized = false;
     _hasError = false;
     ctrl?.dispose();
+  }
+
+  void _startLazyPlayback() {
+    if (_hasRequestedPlayback && _initialized && _controller != null) {
+      _controller!.play();
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _hasRequestedPlayback = true;
+        _hasError = false;
+      });
+    }
+    _initVideo(playWhenReady: true);
   }
 
   @override
@@ -122,8 +153,23 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
     return trimmed;
   }
 
-  Future<void> _initVideo() async {
+  bool get _isProcessingState =>
+      !widget.isLive && widget.replayStatus.toUpperCase() == 'PROCESSING';
+
+  bool get _isFailedState =>
+      !widget.isLive && widget.replayStatus.toUpperCase() == 'FAILED';
+
+  Future<void> _initVideo({bool playWhenReady = false}) async {
     final raw = widget.videoUrl.trim();
+    if (_isProcessingState) {
+      if (mounted) {
+        setState(() {
+          _initialized = false;
+          _hasError = false;
+        });
+      }
+      return;
+    }
     if (raw.isEmpty) {
       if (widget.isLive) {
         // Active live broadcast before saved replay MP4 exists — show live room entry card
@@ -167,7 +213,7 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
 
       _controller = ctrl;
       await ctrl.initialize();
-      await ctrl.setLooping(true);
+      await ctrl.setLooping(false);
       ctrl.addListener(() {
         if (mounted) setState(() {});
       });
@@ -177,7 +223,7 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
           _initialized = true;
           _hasError = false;
         });
-        if (widget.autoPlay) {
+        if (widget.autoPlay || playWhenReady) {
           ctrl.play();
         }
       }
@@ -324,11 +370,12 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                     if (widget.coverImageUrl != null &&
                         widget.coverImageUrl!.trim().isNotEmpty &&
                         (widget.coverImageUrl!.trim().startsWith('http') ||
-                            widget.coverImageUrl!.trim().startsWith('/media/')))
-                      Image.network(
-                        _normalizeNetworkUrl(widget.coverImageUrl!),
+                            widget.coverImageUrl!.trim().startsWith('/media/') ||
+                            widget.coverImageUrl!.trim().startsWith('/api/')))
+                      CachedNetworkImage(
+                        imageUrl: _normalizeNetworkUrl(widget.coverImageUrl!),
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(color: const Color(0xFF090D16)),
+                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF090D16)),
                       )
                     else
                       Container(
@@ -384,25 +431,153 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                   ],
                 ),
               )
-            else if (_hasError)
+            else if (_isProcessingState)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Color(0xFF10B981),
+                        ),
+                      ),
+                      SizedBox(height: 10),
+                      Text(
+                        'Processing Live Replay...',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Finalizing MP4 recording to persistent storage.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (_isFailedState || _hasError)
               Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.videocam_off_rounded, color: Colors.white54, size: 32),
+                      const SizedBox(height: 6),
+                      Text(
+                        (widget.replayError != null && widget.replayError!.trim().isNotEmpty)
+                            ? widget.replayError!.trim()
+                            : (widget.videoUrl.trim().isEmpty
+                                ? 'Replay video is unavailable for this broadcast.'
+                                : 'Could not load replay video. Check your connection and retry.'),
+                        textAlign: TextAlign.center,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (widget.videoUrl.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: () {
+                            setState(() => _hasError = false);
+                            _initVideo();
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 16, color: AppColors.primary),
+                          label: const Text(
+                            'Retry Playback',
+                            style: TextStyle(color: AppColors.primary, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              )
+            else if (!_hasRequestedPlayback && widget.videoUrl.trim().isNotEmpty)
+              GestureDetector(
+                onTap: _startLazyPlayback,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    const Icon(Icons.videocam_outlined, color: Colors.white54, size: 34),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Tap to reload civic broadcast video',
-                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: () {
-                        setState(() => _hasError = false);
-                        _initVideo();
-                      },
-                      icon: const Icon(Icons.refresh_rounded, size: 16, color: AppColors.primary),
-                      label: const Text('Retry Video', style: TextStyle(color: AppColors.primary, fontSize: 12)),
+                    if (widget.coverImageUrl != null &&
+                        widget.coverImageUrl!.trim().isNotEmpty &&
+                        (widget.coverImageUrl!.trim().startsWith('http') ||
+                            widget.coverImageUrl!.trim().startsWith('/media/') ||
+                            widget.coverImageUrl!.trim().startsWith('/api/')))
+                      CachedNetworkImage(
+                        imageUrl: _normalizeNetworkUrl(widget.coverImageUrl!),
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => Container(color: const Color(0xFF090D16)),
+                      )
+                    else
+                      Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF06281E), Color(0xFF090D16)],
+                          ),
+                        ),
+                      ),
+                    Container(color: Colors.black.withValues(alpha: 0.35)),
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.92),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 14,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 32,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white24),
+                            ),
+                            child: const Text(
+                              'Tap to Watch Replay',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -448,7 +623,11 @@ class _Fix9jaVideoPlayerState extends State<Fix9jaVideoPlayer> {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          widget.isLive ? 'LIVE' : 'VIDEO',
+                          widget.isLive
+                              ? 'LIVE'
+                              : (_isProcessingState
+                                  ? 'PROCESSING'
+                                  : (_isFailedState ? 'UNAVAILABLE' : 'REPLAY')),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9.5,
@@ -679,6 +858,8 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
   Timer? _framePollTimer;
   Uint8List? _liveFrameBytes;
   int _lastLiveSeq = -1;
+  int _lastFetchedFrameSeq = 0;
+  bool _didJoinLive = false;
   bool _isPollingState = false;
   bool _isFetchingFrame = false;
   bool _streamReconnecting = false;
@@ -712,37 +893,53 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
     }
 
     if (widget.reportId != null) {
-      final authState = ref.read(authNotifierProvider);
-      final viewerName = authState.user?.name ?? authState.user?.email.split('@').first ?? 'Resident';
-      final viewerAvatar = authState.user?.avatar;
-      _repo.joinLive(
-        widget.reportId!,
-        viewerName: viewerName,
-        viewerAvatar: viewerAvatar,
-        guestId: _viewerGuestId,
-      ).then((state) {
-        if (_isDisposed || !mounted || state.isEmpty) return;
-        _applyLiveState(state);
-      }).catchError((_) {});
-
       if (widget.isLive) {
+        _didJoinLive = true;
+        final authState = ref.read(authNotifierProvider);
+        final viewerName = authState.user?.name ?? authState.user?.email.split('@').first ?? 'Resident';
+        final viewerAvatar = authState.user?.avatar;
+        _repo.joinLive(
+          widget.reportId!,
+          viewerName: viewerName,
+          viewerAvatar: viewerAvatar,
+          guestId: _viewerGuestId,
+        ).then((state) {
+          if (_isDisposed || !mounted || state.isEmpty) return;
+          _applyLiveState(state);
+        }).catchError((_) {});
+
         _startLivePolling();
+      } else {
+        // Saved replay: load lightweight report details once without hitting live-join/live-state polling
+        _repo.getReportDetails(widget.reportId!).then((rep) {
+          if (_isDisposed || !mounted) return;
+          setState(() {
+            _liveComments = rep.comments;
+            _reactionsCount = rep.reactionsCount;
+          });
+        }).catchError((_) {});
       }
     }
   }
 
   void _startLivePolling() {
     _pollLiveState();
-    _livePollTimer = Timer.periodic(const Duration(milliseconds: 950), (_) => _pollLiveState());
-    _framePollTimer = Timer.periodic(const Duration(milliseconds: 360), (_) => _pollLiveFrameBinary());
+    _livePollTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) => _pollLiveState());
+    _framePollTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _pollLiveFrameBinary());
   }
 
   Future<void> _pollLiveFrameBinary() async {
     if (_isDisposed || !mounted || !_isLive || widget.reportId == null || _isFetchingFrame) return;
     _isFetchingFrame = true;
     try {
-      final bytes = await _repo.fetchLiveFrameBytes(widget.reportId!, seq: _lastLiveSeq);
+      final bytes = await _repo.fetchLiveFrameBytes(
+        widget.reportId!,
+        seq: _lastFetchedFrameSeq > 0 ? _lastFetchedFrameSeq : null,
+      );
       if (!_isDisposed && mounted && bytes != null && bytes.isNotEmpty) {
+        if (_lastLiveSeq > _lastFetchedFrameSeq) {
+          _lastFetchedFrameSeq = _lastLiveSeq;
+        }
         setState(() {
           _liveFrameBytes = Uint8List.fromList(bytes);
           _streamReconnecting = false;
@@ -810,7 +1007,7 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
         await ctrl.dispose();
         return;
       }
-      await ctrl.setLooping(true);
+      await ctrl.setLooping(false);
       ctrl.addListener(_onTick);
       await ctrl.play();
 
@@ -926,15 +1123,25 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
       }
       return;
     }
-    await Future.delayed(const Duration(milliseconds: 2200));
+    await Future.delayed(const Duration(milliseconds: 3000));
     if (_isDisposed || !mounted || widget.reportId == null) return;
     try {
       final state = await _repo.getLiveState(widget.reportId!, guestId: _viewerGuestId);
+      final replayStatus = (state['replayStatus'] ?? '').toString().toUpperCase();
       final savedUrl = state['report'] is Map
           ? state['report']['videoUrl']?.toString()
           : null;
-      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+      if (savedUrl != null && savedUrl.trim().isNotEmpty && replayStatus == 'SAVED') {
         await _loadSavedReplayUrl(savedUrl);
+        return;
+      }
+      if (replayStatus == 'FAILED') {
+        if (!_isDisposed && mounted) {
+          setState(() {
+            _replayProcessing = false;
+            _replayLoadFailed = true;
+          });
+        }
         return;
       }
     } catch (_) {}
@@ -971,7 +1178,7 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
     _ownedReplayController?.dispose();
     _commentController.dispose();
     // Safe: uses `_repo` captured in initState(), NEVER `ref.read(...)`!
-    if (widget.reportId != null) {
+    if (_didJoinLive && widget.reportId != null) {
       _repo.leaveLive(
         widget.reportId!,
         guestId: _viewerGuestId,

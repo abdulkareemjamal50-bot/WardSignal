@@ -33,6 +33,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
     }
 
     const checkLiveBroadcasts = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await api.reports.getLiveAlerts();
         const alerts = res.alerts || [];
@@ -57,7 +58,7 @@ export const AgencyLayout: React.FC<AgencyLayoutProps> = ({
     };
 
     checkLiveBroadcasts();
-    const interval = setInterval(checkLiveBroadcasts, 6000);
+    const interval = setInterval(checkLiveBroadcasts, 20000);
     return () => clearInterval(interval);
   }, [user]);
 

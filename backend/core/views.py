@@ -1,18 +1,24 @@
 import json
+import hashlib
 import logging
+import os
 import uuid
 import base64
 import io
 from PIL import Image
+from django.conf import settings
+from django.http import HttpResponse
 
 logger = logging.getLogger(__name__)
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny
-from django.db.models import Count, Q
+from django.db.models import Case, Count, F, Q, TextField, Value, When
+from django.db.models.functions import Concat, Substr
 from django.contrib.auth import authenticate
 from .models import User, StaffProfile, AuditLog, Notification, DeviceToken
+from .media_cache import AVATAR_MEDIA_CACHE
 from reports.models import Report, Department, ReportComment, ReportReaction
 from .serializers import UserSerializer, AuditLogSerializer
 from .authentication import WardSignalJWTAuthentication, generate_jwt_token
@@ -266,6 +272,7 @@ class ProfileView(APIView):
             user.name = cleaned_name
         if 'avatar' in data:
             user.avatar = optimize_avatar_data_uri(data['avatar']) if data['avatar'] else None
+            AVATAR_MEDIA_CACHE.invalidate_prefix(f"avatar:{user.id}")
         if 'phone' in data and data['phone'] is not None:
             user.phone = str(data['phone']).strip()
         if 'community' in data and data['community'] is not None:
@@ -275,10 +282,15 @@ class ProfileView(APIView):
 
         user.save()
 
-        # Sync comment author updates across all persisted comments by this user
+        # Sync comment author name across persisted comments without duplicating base64 avatar blobs
+        comment_avatar_val = (
+            None
+            if isinstance(user.avatar, str) and user.avatar.strip().startswith('data:image/')
+            else user.avatar
+        )
         ReportComment.objects.filter(user_id=user.id).update(
             user_name=user.name,
-            user_avatar=user.avatar
+            user_avatar=comment_avatar_val,
         )
 
         serializer = UserSerializer(user)
@@ -324,7 +336,9 @@ class UserListAllView(APIView):
     permission_classes = [IsAdminUserRole]
 
     def get(self, request):
-        users = User.objects.all().order_by('-created_at')
+        users = lightweight_user_queryset(
+            User.objects.select_related('staff_profile').order_by('-created_at')
+        )
         result = []
         for u in users:
             staff_prof = getattr(u, 'staff_profile', None)
@@ -341,15 +355,22 @@ class UserListAllView(APIView):
             comments_count = ReportComment.objects.filter(user_id=u.id).count()
             reactions_count = ReportReaction.objects.filter(user_id=u.id).count()
 
-            u_data = UserSerializer(u).data
-            u_data.update({
+            result.append({
+                'id': str(u.id),
+                'email': u.email,
+                'name': u.name,
+                'role': u.role,
+                'avatar': resolve_user_avatar_url(u, getattr(u, 'avatar_summary', None), request=request),
+                'phone': u.phone,
+                'community': u.community,
+                'bio': u.bio,
+                'createdAt': u.created_at.isoformat() if u.created_at else None,
                 'assignedCount': assigned_count,
                 'resolvedCount': resolved_count,
                 'reportsSubmitted': reports_submitted,
                 'commentsCount': comments_count,
                 'reactionsCount': reactions_count,
             })
-            result.append(u_data)
 
         return Response({'users': result})
 
@@ -357,9 +378,11 @@ class StaffListView(APIView):
     permission_classes = [IsStaffOrAdmin]
 
     def get(self, request):
-        staff_users = User.objects.filter(
-            role__in=['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN']
-        ).select_related('staff_profile', 'staff_profile__department').order_by('-created_at')
+        staff_users = lightweight_user_queryset(
+            User.objects.filter(
+                role__in=['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN']
+            ).select_related('staff_profile', 'staff_profile__department').order_by('-created_at')
+        )
 
         staff_list = []
         for u in staff_users:
@@ -379,7 +402,7 @@ class StaffListView(APIView):
                 'email': u.email,
                 'name': u.name,
                 'role': u.role,
-                'avatar': u.avatar,
+                'avatar': resolve_user_avatar_url(u, getattr(u, 'avatar_summary', None), request=request),
                 'phone': u.phone,
                 'community': u.community,
                 'bio': u.bio,
@@ -654,12 +677,158 @@ def notify_users(recipients, notification_type, title, message, report=None, act
     except Exception as e:
         logger.warning("Error creating notifications: %s", e)
 
+def _build_public_url(path, request=None):
+    if request is not None:
+        try:
+            scheme = request.META.get('HTTP_X_FORWARDED_PROTO') or request.scheme
+            return f"{scheme}://{request.get_host()}{path}"
+        except Exception:
+            pass
+    return path
+
+
+DB_AVATAR_PREFIX = '__DB_AVATAR__:'
+
+
+def avatar_summary_expression(field_name='avatar'):
+    """
+    SQL expression that summarizes `data:image/...` avatar columns into a tiny
+    64-byte sentinel prefix inside PostgreSQL so list, feed, live-state, and
+    notification queries NEVER transfer base64 avatar blobs over Supabase egress.
+    """
+    return Case(
+        When(
+            **{f'{field_name}__startswith': 'data:image/'},
+            then=Concat(Value(DB_AVATAR_PREFIX), Substr(field_name, 1, 64)),
+        ),
+        default=F(field_name),
+        output_field=TextField(),
+    )
+
+
+def lightweight_user_queryset(qs=None):
+    base_qs = qs if qs is not None else User.objects.all()
+    return base_qs.annotate(
+        avatar_summary=avatar_summary_expression('avatar')
+    ).defer('avatar')
+
+
+def resolve_user_avatar_url(user_obj, raw_avatar=None, request=None):
+    """
+    Replaces inline base64 data:image/... avatars (or SQL-summarized
+    `__DB_AVATAR__:` sentinels) with a cacheable HTTP image URL when serving
+    feed/comment/notification lists so neither Supabase PostgreSQL nor API JSON
+    transfers base64 avatar blobs repeatedly.
+    """
+    avatar_val = raw_avatar
+    if avatar_val is None and user_obj is not None:
+        if hasattr(user_obj, 'avatar_summary'):
+            avatar_val = getattr(user_obj, 'avatar_summary', None)
+        else:
+            avatar_val = getattr(user_obj, 'avatar', None)
+    if not avatar_val or not isinstance(avatar_val, str):
+        return None
+    trimmed = avatar_val.strip()
+    if not trimmed:
+        return None
+    if trimmed.startswith(DB_AVATAR_PREFIX):
+        if user_obj is not None and getattr(user_obj, 'id', None) and request is not None:
+            sig = trimmed[len(DB_AVATAR_PREFIX):]
+            version_tag = hashlib.md5(sig.encode('utf-8', errors='ignore')).hexdigest()[:8]
+            return _build_public_url(f"/api/users/{user_obj.id}/avatar/?v={version_tag}", request)
+        return None
+    if trimmed.startswith('data:image/') and user_obj is not None and getattr(user_obj, 'id', None) and request is not None:
+        version_tag = hashlib.md5(trimmed[:64].encode('utf-8', errors='ignore')).hexdigest()[:8]
+        return _build_public_url(f"/api/users/{user_obj.id}/avatar/?v={version_tag}", request)
+    if trimmed.startswith('/media/') and request is not None:
+        return _build_public_url(trimmed, request)
+    return trimmed
+
+
+class UserAvatarStreamView(APIView):
+    """
+    Serves a user's PostgreSQL-backed profile avatar as binary image bytes with
+    bounded server-side LRU caching + ETag + long-lived Cache-Control headers so
+    each avatar is fetched from Supabase PostgreSQL at most once per worker.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request, id):
+        try:
+            valid_id = uuid.UUID(str(id).strip())
+        except Exception:
+            return HttpResponse(status=404)
+
+        has_version = bool((request.query_params.get('v') or '').strip())
+        cache_control = 'public, max-age=604800, immutable' if has_version else 'public, max-age=3600'
+        cache_key = f"avatar:{valid_id}"
+
+        cached = AVATAR_MEDIA_CACHE.get(cache_key)
+        if cached is not None:
+            img_bytes, content_type, etag = cached
+        else:
+            user = User.objects.only('id', 'avatar').filter(id=valid_id).first()
+            if not user or not user.avatar:
+                return HttpResponse(status=404)
+
+            raw = user.avatar.strip()
+            img_bytes = None
+            content_type = 'image/jpeg'
+
+            if raw.startswith('data:image/') and ',' in raw:
+                try:
+                    header, b64_part = raw.split(',', 1)
+                    mime_candidate = header[5:].split(';', 1)[0].strip().lower()
+                    if mime_candidate.startswith('image/'):
+                        content_type = mime_candidate
+                    img_bytes = base64.b64decode(b64_part)
+                except Exception:
+                    return HttpResponse(status=404)
+            elif raw.startswith('/media/'):
+                rel = raw[len('/media/'):].lstrip('/')
+                disk_path = os.path.join(settings.MEDIA_ROOT, rel)
+                if os.path.exists(disk_path):
+                    with open(disk_path, 'rb') as f:
+                        img_bytes = f.read()
+                    if disk_path.lower().endswith('.png'):
+                        content_type = 'image/png'
+                    elif disk_path.lower().endswith('.webp'):
+                        content_type = 'image/webp'
+
+            if not img_bytes:
+                return HttpResponse(status=404)
+
+            etag = f'"{hashlib.md5(img_bytes).hexdigest()}"'
+            AVATAR_MEDIA_CACHE.set(cache_key, img_bytes, content_type, etag)
+
+        if request.META.get('HTTP_IF_NONE_MATCH') == etag:
+            resp = HttpResponse(status=304)
+            resp['ETag'] = etag
+            resp['Cache-Control'] = cache_control
+            resp['Access-Control-Allow-Origin'] = '*'
+            return resp
+
+        resp = HttpResponse(img_bytes, status=200, content_type=content_type)
+        resp['Content-Length'] = str(len(img_bytes))
+        resp['ETag'] = etag
+        resp['Cache-Control'] = cache_control
+        resp['Access-Control-Allow-Origin'] = '*'
+        return resp
+
+
 class NotificationListView(APIView):
     permission_classes = [IsAuthenticatedCustom]
 
     def get(self, request):
         user = request.user
-        notifs = Notification.objects.filter(recipient=user).select_related('actor', 'report').order_by('-created_at')[:50]
+        notifs = (
+            Notification.objects.filter(recipient=user)
+            .select_related('actor')
+            .annotate(actor_avatar_summary=avatar_summary_expression('actor__avatar'))
+            .defer('actor__avatar')
+            .order_by('-created_at')[:50]
+        )
         unread_count = Notification.objects.filter(recipient=user, is_read=False).count()
 
         results = []
@@ -672,7 +841,11 @@ class NotificationListView(APIView):
                     if raw_name and raw_name.lower() not in ('user', 'community guest', 'community resident')
                     else (actor.email.split('@')[0] if actor.email else 'Fix9ja Resident')
                 )
-                actor_avatar = actor.avatar if actor.avatar else None
+                actor_avatar = resolve_user_avatar_url(
+                    actor,
+                    getattr(n, 'actor_avatar_summary', None),
+                    request=request,
+                )
             else:
                 resolved_actor_name = 'Fix9ja Municipal Desk'
                 actor_avatar = None

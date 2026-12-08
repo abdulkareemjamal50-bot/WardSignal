@@ -58,7 +58,8 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
 
   NotificationsNotifier(this._repository, this._ref) : super(const NotificationsState()) {
     loadNotifications();
-    _pollTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+    // FCM delivers instant foreground notifications; poll gently every 60s as fallback
+    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       loadNotifications(silent: true);
     });
   }

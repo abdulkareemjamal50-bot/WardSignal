@@ -57,6 +57,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -259,5 +260,18 @@ FRONTEND_WEB_URL = os.environ.get('FRONTEND_WEB_URL', 'https://fix9ja-web.onrend
 # Firebase Authentication & Cloud Messaging (FCM v1)
 FIREBASE_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', 'fix9ja-f451b').strip()
 FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '').strip()
+
+# Persistent Object Storage for Live Broadcast Replays (Supabase Storage primary, Cloudinary optional)
+SUPABASE_URL = os.environ.get('SUPABASE_URL', '').strip().rstrip('/')
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '').strip()
+SUPABASE_VIDEO_BUCKET = os.environ.get('SUPABASE_VIDEO_BUCKET', 'fix9ja-replays').strip()
+SUPABASE_STORAGE_PUBLIC = os.environ.get('SUPABASE_STORAGE_PUBLIC', 'true').lower() != 'false'
+
+CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '').strip()
+CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '').strip()
+CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '').strip()
+CLOUDINARY_VIDEO_FOLDER = os.environ.get('CLOUDINARY_VIDEO_FOLDER', 'fix9ja/replays').strip()
+
+MAX_REPLAY_VIDEO_BYTES = int(os.environ.get('MAX_REPLAY_VIDEO_BYTES', str(100 * 1024 * 1024)))
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

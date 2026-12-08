@@ -2,6 +2,7 @@ from django.urls import re_path
 from .views import (
     UserListAllView, StaffListView, AdminCreateUserView,
     UserRoleUpdateView, UserDeleteView, AdminWarnUserView,
+    UserAvatarStreamView,
     NotificationListView, NotificationMarkReadView, NotificationReadAllView,
     DeviceTokenRegisterView
 )
@@ -14,6 +15,7 @@ urlpatterns = [
     re_path(r'^all/?$', UserListAllView.as_view(), name='users-all'),
     re_path(r'^staff/?$', StaffListView.as_view(), name='users-staff'),
     re_path(r'^create/?$', AdminCreateUserView.as_view(), name='users-create'),
+    re_path(r'^(?P<id>[^/]+)/avatar/?$', UserAvatarStreamView.as_view(), name='users-avatar'),
     re_path(r'^(?P<id>[^/]+)/warn/?$', AdminWarnUserView.as_view(), name='users-warn'),
     re_path(r'^(?P<id>[^/]+)/role/?$', UserRoleUpdateView.as_view(), name='users-role-update'),
     re_path(r'^(?P<id>[^/]+)/?$', UserDeleteView.as_view(), name='users-delete'),

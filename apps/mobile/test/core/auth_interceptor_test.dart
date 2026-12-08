@@ -101,7 +101,30 @@ void main() {
       expect(options.headers.containsKey('Authorization'), isFalse);
     });
 
-    test('Calls onUnauthorized and clears token on 401 error', () async {
+    test('Omits and strips stale Authorization header on public auth routes', () async {
+      fakeStorage.token = 'stale_old_jwt_token';
+      final interceptor = AuthInterceptor(secureStorage: fakeStorage);
+
+      for (final path in [
+        '/api/auth/firebase/',
+        '/api/auth/login/',
+        '/api/auth/register/',
+      ]) {
+        final options = RequestOptions(
+          path: path,
+          headers: {'Authorization': 'Bearer leftover'},
+        );
+        final handler = FakeRequestHandler();
+
+        await interceptor.onRequest(options, handler);
+
+        expect(options.headers.containsKey('Authorization'), isFalse,
+            reason: 'Public auth route $path must not send Authorization header');
+        expect(handler.optionsPassed, equals(options));
+      }
+    });
+
+    test('Calls onUnauthorized and clears token on 401 error for active token', () async {
       fakeStorage.token = 'expired_token';
       bool callbackFired = false;
 
@@ -112,20 +135,80 @@ void main() {
         },
       );
 
+      final requestOptions = RequestOptions(
+        path: '/api/reports/',
+        headers: {'Authorization': 'Bearer expired_token'},
+      );
       final dioError = DioException(
-        requestOptions: RequestOptions(path: '/api/reports/'),
+        requestOptions: requestOptions,
         response: Response(
-          requestOptions: RequestOptions(path: '/api/reports/'),
+          requestOptions: requestOptions,
           statusCode: 401,
         ),
       );
 
       final handler = FakeErrorHandler();
-      interceptor.onError(dioError, handler);
+      await interceptor.onError(dioError, handler);
 
       expect(callbackFired, isTrue);
       expect(fakeStorage.token, isNull);
       expect(handler.errorPassed, equals(dioError));
+    });
+
+    test('Does NOT wipe newly saved session when a stale 401 arrives after login', () async {
+      fakeStorage.token = 'fresh_google_jwt_token';
+      bool callbackFired = false;
+
+      final interceptor = AuthInterceptor(
+        secureStorage: fakeStorage,
+        onUnauthorized: () {
+          callbackFired = true;
+        },
+      );
+
+      final staleReq = RequestOptions(
+        path: '/api/auth/me/',
+        headers: {'Authorization': 'Bearer old_expired_token'},
+      );
+      final dioError = DioException(
+        requestOptions: staleReq,
+        response: Response(
+          requestOptions: staleReq,
+          statusCode: 401,
+        ),
+      );
+
+      final handler = FakeErrorHandler();
+      await interceptor.onError(dioError, handler);
+
+      expect(callbackFired, isFalse);
+      expect(fakeStorage.token, equals('fresh_google_jwt_token'));
+      expect(handler.errorPassed, equals(dioError));
+    });
+
+    test('Does NOT trigger logout on 401 returned by login or firebase endpoints', () async {
+      fakeStorage.token = 'existing_token';
+      bool callbackFired = false;
+
+      final interceptor = AuthInterceptor(
+        secureStorage: fakeStorage,
+        onUnauthorized: () {
+          callbackFired = true;
+        },
+      );
+
+      for (final path in ['/api/auth/firebase/', '/api/auth/login/']) {
+        final req = RequestOptions(path: path);
+        final dioError = DioException(
+          requestOptions: req,
+          response: Response(requestOptions: req, statusCode: 401),
+        );
+        final handler = FakeErrorHandler();
+        await interceptor.onError(dioError, handler);
+      }
+
+      expect(callbackFired, isFalse);
+      expect(fakeStorage.token, equals('existing_token'));
     });
   });
 }

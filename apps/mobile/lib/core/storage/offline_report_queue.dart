@@ -78,6 +78,20 @@ class OfflineReportQueue extends ChangeNotifier {
   bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
 
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   int get pendingCount => _items
       .where((i) =>
           i.status == QueueSyncStatus.pendingSync ||
@@ -87,12 +101,13 @@ class OfflineReportQueue extends ChangeNotifier {
   void setSyncing(bool value) {
     if (_isSyncing != value) {
       _isSyncing = value;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<void> loadQueue() async {
     final box = Hive.isBoxOpen(boxName) ? Hive.box(boxName) : await Hive.openBox(boxName);
+    if (_disposed) return;
     final loaded = <QueuedReportItem>[];
     final keysToDelete = <dynamic>[];
 
@@ -124,7 +139,7 @@ class OfflineReportQueue extends ChangeNotifier {
     }
 
     _items = loaded;
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<String> enqueueReport(Map<String, dynamic> payload) async {
@@ -139,7 +154,7 @@ class OfflineReportQueue extends ChangeNotifier {
 
     await box.put(id, jsonEncode(item.toMap()));
     _items.add(item);
-    notifyListeners();
+    _safeNotify();
     return id;
   }
 
@@ -165,20 +180,20 @@ class OfflineReportQueue extends ChangeNotifier {
       await box.put(id, jsonEncode(updated.toMap()));
     }
 
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> removeItem(String id) async {
     final box = Hive.isBoxOpen(boxName) ? Hive.box(boxName) : await Hive.openBox(boxName);
     await box.delete(id);
     _items.removeWhere((i) => i.id == id);
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> clearAll() async {
     final box = Hive.isBoxOpen(boxName) ? Hive.box(boxName) : await Hive.openBox(boxName);
     await box.clear();
     _items.clear();
-    notifyListeners();
+    _safeNotify();
   }
 }

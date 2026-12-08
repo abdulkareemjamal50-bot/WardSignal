@@ -53,6 +53,19 @@ abstract class IReportsRepository {
   Future<Map<String, dynamic>> getStats();
   Future<void> pushLiveFrame(String reportId, String frameDataUrl);
   Future<List<int>?> fetchLiveFrameBytes(String reportId, {int? seq});
+  Future<ReportModel> endLiveBroadcast(
+    String reportId, {
+    bool expectingReplay = false,
+    int? durationSeconds,
+  });
+  Future<ReportModel> uploadReplayVideo(
+    String reportId, {
+    required List<String> filePaths,
+    int? durationSeconds,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+  });
   Future<ReportModel> updateLiveMedia(
     String reportId, {
     String? videoUrl,

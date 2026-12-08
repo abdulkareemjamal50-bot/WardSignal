@@ -69,24 +69,44 @@ class AuthState {
 
 class AuthNotifier extends StateNotifier<AuthState> {
   final IAuthRepository _repository;
+  Future<void>? _activeSessionCheck;
+  int _authEpoch = 0;
 
   AuthNotifier(this._repository) : super(const AuthState()) {
     checkSession();
   }
 
-  Future<void> checkSession() async {
+  Future<void> checkSession() {
+    final existing = _activeSessionCheck;
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _runCheckSession();
+    _activeSessionCheck = future;
+    future.whenComplete(() {
+      if (identical(_activeSessionCheck, future)) {
+        _activeSessionCheck = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _runCheckSession() async {
     if (!mounted) return;
+    final startEpoch = _authEpoch;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await _repository.checkSession();
-      if (!mounted) return;
+      if (!mounted || _authEpoch != startEpoch) return;
       state = state.copyWith(
         user: user,
+        clearUser: user == null,
         isLoading: false,
         isInitialCheckDone: true,
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || _authEpoch != startEpoch) return;
       state = state.copyWith(
         isLoading: false,
         isInitialCheckDone: true,
@@ -95,16 +115,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<bool> login(String email, String password) async {
+    if (!mounted) return false;
+    final opEpoch = ++_authEpoch;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await _repository.login(email, password);
+      if (!mounted || _authEpoch != opEpoch) return false;
       state = state.copyWith(
         user: user,
         isLoading: false,
         isInitialCheckDone: true,
+        clearError: true,
       );
       return true;
     } catch (e) {
+      if (!mounted || _authEpoch != opEpoch) return false;
       final message = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         isLoading: false,
@@ -116,10 +141,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<bool> loginWithGoogle() async {
     if (!mounted) return false;
+    final opEpoch = ++_authEpoch;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await _repository.loginWithGoogle();
-      if (!mounted) return false;
+      if (!mounted || _authEpoch != opEpoch) return false;
       if (user == null) {
         // User cancelled the Google sign-in sheet
         state = state.copyWith(isLoading: false, clearError: true);
@@ -133,7 +159,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return true;
     } catch (e) {
-      if (!mounted) return false;
+      if (!mounted || _authEpoch != opEpoch) return false;
       final message = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         isLoading: false,
@@ -150,6 +176,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String? phone,
     String? community,
   }) async {
+    if (!mounted) return false;
+    final opEpoch = ++_authEpoch;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await _repository.register(
@@ -159,13 +187,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
         phone: phone,
         community: community,
       );
+      if (!mounted || _authEpoch != opEpoch) return false;
       state = state.copyWith(
         user: user,
         isLoading: false,
         isInitialCheckDone: true,
+        clearError: true,
       );
       return true;
     } catch (e) {
+      if (!mounted || _authEpoch != opEpoch) return false;
       final message = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         isLoading: false,
@@ -220,7 +251,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    _authEpoch++;
     await _repository.logout();
+    if (!mounted) return;
     state = const AuthState(isInitialCheckDone: true);
   }
 }

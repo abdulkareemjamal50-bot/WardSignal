@@ -81,57 +81,76 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
         : 'guest';
 
     const viewerName = user?.name || (user?.email ? user.email.split('@')[0] : 'Resident');
+    const shouldPollLive =
+      Boolean(report.isLive) ||
+      String(report.replayStatus || '').toUpperCase() === 'PROCESSING';
 
-    api.reports
-      .joinLive(report.id, {
-        viewerName,
-        viewerAvatar: user?.avatar,
-        guestId
-      })
-      .then((state) => {
-        if (!active || !state) return;
-        setLiveState(state);
-        if (typeof state.viewersCount === 'number') setViewersCount(Math.max(0, state.viewersCount));
-        if (Array.isArray(state.comments)) setComments(state.comments);
-        if (typeof state.reactionsCount === 'number') setReactionsCount(state.reactionsCount);
-      })
-      .catch(() => {});
+    let joinedLive = false;
+    let pollInterval: ReturnType<typeof setInterval> | null = null;
+    let timerInterval: ReturnType<typeof setInterval> | null = null;
 
-    let pollingInFlight = false;
-    const pollInterval = setInterval(() => {
-      if (pollingInFlight) return;
-      pollingInFlight = true;
+    if (shouldPollLive) {
+      joinedLive = Boolean(report.isLive);
       api.reports
-        .getLiveState(report.id, guestId, !useMjpegFallback)
+        .joinLive(report.id, {
+          viewerName,
+          viewerAvatar: user?.avatar,
+          guestId
+        })
         .then((state) => {
           if (!active || !state) return;
           setLiveState(state);
           if (typeof state.viewersCount === 'number') setViewersCount(Math.max(0, state.viewersCount));
           if (Array.isArray(state.comments)) setComments(state.comments);
-          if (typeof state.reactionsCount === 'number') {
-            setReactionsCount((prev) => {
-              if (state.reactionsCount > prev) {
-                spawnFloatingHeart('LOVE');
-              }
-              return state.reactionsCount;
-            });
-          }
+          if (typeof state.reactionsCount === 'number') setReactionsCount(state.reactionsCount);
         })
-        .catch(() => {})
-        .finally(() => {
-          pollingInFlight = false;
-        });
-    }, 1000);
+        .catch(() => {});
 
-    const timerInterval = setInterval(() => {
-      setElapsedSec((s) => s + 1);
-    }, 1000);
+      let pollingInFlight = false;
+      pollInterval = setInterval(() => {
+        if (pollingInFlight) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        pollingInFlight = true;
+        api.reports
+          .getLiveState(report.id, guestId, true)
+          .then((state) => {
+            if (!active || !state) return;
+            setLiveState(state);
+            if (typeof state.viewersCount === 'number') setViewersCount(Math.max(0, state.viewersCount));
+            if (Array.isArray(state.comments)) setComments(state.comments);
+            if (typeof state.reactionsCount === 'number') {
+              setReactionsCount((prev) => {
+                if (state.reactionsCount > prev) {
+                  spawnFloatingHeart('LOVE');
+                }
+                return state.reactionsCount;
+              });
+            }
+            // Stop polling immediately once the broadcast has finished and is no longer PROCESSING
+            const statusUpper = String(state.replayStatus || state.report?.replayStatus || '').toUpperCase();
+            if (!state.isLive && statusUpper !== 'PROCESSING' && pollInterval) {
+              clearInterval(pollInterval);
+              pollInterval = null;
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            pollingInFlight = false;
+          });
+      }, 2500);
+
+      timerInterval = setInterval(() => {
+        setElapsedSec((s) => s + 1);
+      }, 1000);
+    }
 
     return () => {
       active = false;
-      clearInterval(pollInterval);
-      clearInterval(timerInterval);
-      api.reports.leaveLive(report.id, { viewerId: guestId, guestId });
+      if (pollInterval) clearInterval(pollInterval);
+      if (timerInterval) clearInterval(timerInterval);
+      if (joinedLive) {
+        api.reports.leaveLive(report.id, { viewerId: guestId, guestId });
+      }
     };
   }, [report.id]);
 
@@ -350,6 +369,14 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                   </div>
                 </div>
               )
+            ) : (liveState?.replayStatus || report.replayStatus) === 'PROCESSING' ? (
+              <div className="p-8 text-center space-y-3">
+                <div className="w-10 h-10 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin mx-auto" />
+                <p className="text-sm font-bold text-white">Processing Live Replay...</p>
+                <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                  This broadcast just ended and its MP4 replay is finishing upload to persistent storage.
+                </p>
+              </div>
             ) : resolvedVideoUrl ? (
               <video
                 ref={videoPlayerRef}
@@ -358,11 +385,22 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                 autoPlay
                 playsInline
                 controls
+                preload="metadata"
                 muted={muted}
                 onPlay={() => setIsPlayingVideo(true)}
                 onPause={() => setIsPlayingVideo(false)}
                 className="w-full h-full object-contain bg-black"
               />
+            ) : (liveState?.replayStatus || report.replayStatus) === 'FAILED' ? (
+              <div className="p-8 text-center space-y-3">
+                <div className="w-16 h-16 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center mx-auto text-slate-300">
+                  <Icon name="video" className="w-8 h-8" />
+                </div>
+                <p className="text-sm font-bold text-white">Replay Unavailable</p>
+                <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                  {liveState?.replayError || report.replayError || 'The replay video for this broadcast is unavailable.'}
+                </p>
+              </div>
             ) : resolvedCover ? (
               <img
                 src={resolvedCover}

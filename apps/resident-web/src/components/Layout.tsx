@@ -38,6 +38,7 @@ export const Layout: React.FC<LayoutProps> = ({
     } catch {}
 
     const checkNotifications = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await api.notifications.list();
         const list = Array.isArray(res?.notifications) ? res.notifications : [];
@@ -74,7 +75,7 @@ export const Layout: React.FC<LayoutProps> = ({
     };
 
     checkNotifications();
-    const timer = setInterval(checkNotifications, 15000);
+    const timer = setInterval(checkNotifications, 45000);
     return () => {
       active = false;
       clearInterval(timer);
