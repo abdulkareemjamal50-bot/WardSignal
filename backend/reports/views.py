@@ -2191,11 +2191,17 @@ class ReportVideoStreamView(APIView):
 class ReportAudioStreamView(APIView):
     """
     Durable HTTP Range-capable audio streaming endpoint for civic voice reports,
-    backed by bounded in-memory LRU caching so voice notes do not repeatedly
-    pull base64 audio from Supabase PostgreSQL.
+    backed by bounded in-memory LRU caching + ETag/304 conditional responses so
+    voice notes never repeatedly pull base64 audio from Supabase PostgreSQL.
     """
     permission_classes = [AllowAny]
     authentication_classes = []
+
+    def head(self, request, id):
+        resp = self.get(request, id)
+        if isinstance(resp, HttpResponse) and not isinstance(resp, HttpResponseRedirect):
+            resp.content = b''
+        return resp
 
     def get(self, request, id):
         try:
@@ -2206,13 +2212,19 @@ class ReportAudioStreamView(APIView):
         cache_key = f"aud:{valid_uuid}"
         cached = REPORT_MEDIA_CACHE.get(cache_key)
         if cached is not None:
-            audio_bytes, mime, _ = cached
+            audio_bytes, mime, etag = cached
         else:
             report = Report.objects.only('id', 'audio_url').filter(id=valid_uuid).first()
             if not report or not report.audio_url:
                 return HttpResponse(status=404)
 
             raw = report.audio_url.strip()
+            if raw.startswith(('http://', 'https://')) and '/api/reports/' not in raw:
+                resp = HttpResponseRedirect(raw)
+                resp['Access-Control-Allow-Origin'] = '*'
+                resp['Cache-Control'] = 'public, max-age=86400'
+                return resp
+
             audio_bytes = None
             header_hint = ''
 
@@ -2233,10 +2245,22 @@ class ReportAudioStreamView(APIView):
                 return HttpResponse(status=404)
 
             mime = _detect_audio_mime(audio_bytes, header_hint)
-            REPORT_MEDIA_CACHE.set(cache_key, audio_bytes, mime, '')
+            etag = f'"{hashlib.md5(audio_bytes).hexdigest()}"'
+            REPORT_MEDIA_CACHE.set(cache_key, audio_bytes, mime, etag)
+
+        cache_control = 'public, max-age=604800, immutable'
+        if etag and not request.META.get('HTTP_RANGE') and etag_matches(request.META.get('HTTP_IF_NONE_MATCH'), etag):
+            resp_304 = HttpResponse(status=304)
+            resp_304['ETag'] = etag
+            resp_304['Cache-Control'] = cache_control
+            resp_304['Accept-Ranges'] = 'bytes'
+            resp_304['Access-Control-Allow-Origin'] = '*'
+            return resp_304
 
         resp = _serve_bytes_with_range(request, audio_bytes, mime)
-        resp['Cache-Control'] = 'public, max-age=86400'
+        resp['Cache-Control'] = cache_control
+        if etag:
+            resp['ETag'] = etag
         return resp
 
 

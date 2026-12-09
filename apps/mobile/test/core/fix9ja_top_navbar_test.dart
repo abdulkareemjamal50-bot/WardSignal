@@ -507,71 +507,128 @@ void main() {
       await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
 
-      // Brand header (NOT a user profile card)
-      expect(find.text('Building better communities together'), findsOneWidget);
+      // Compact Brand + Signed-in Identity Header
+      expect(find.text('Building better communities together.'), findsOneWidget);
       expect(find.byTooltip('Close menu'), findsOneWidget);
+      expect(find.text(cfg.$5.name ?? ''), findsOneWidget);
+      expect(find.text(cfg.$5.email), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget);
 
-      // General section
-      expect(find.text('GENERAL'), findsOneWidget);
-      expect(find.text('Home / Feed'), findsOneWidget);
-      expect(find.text('Explore Community'), findsOneWidget);
-      expect(find.text('Community Map'), findsOneWidget);
+      // 1. MAIN section + consistent rounded icons
+      expect(find.text('MAIN'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+      expect(find.text('Explore'), findsOneWidget);
+      expect(find.byIcon(Icons.explore_rounded), findsOneWidget);
+      expect(find.text('Report an Issue'), findsOneWidget);
+      expect(find.byIcon(Icons.add_a_photo_rounded), findsOneWidget);
       expect(find.text('My Reports'), findsOneWidget);
-      expect(find.text('Notifications'), findsOneWidget);
+      expect(find.byIcon(Icons.assignment_rounded), findsOneWidget);
+      expect(find.text('Community Map'), findsOneWidget);
+      expect(find.byIcon(Icons.map_rounded), findsOneWidget);
 
       // Role-based operations check: hidden for Residents, shown for Staff/Admin
       if (cfg.$6) {
         expect(find.text('Staff Operations Queue'), findsOneWidget);
+        expect(find.byIcon(Icons.admin_panel_settings_rounded), findsOneWidget);
       } else {
         expect(find.text('Staff Operations Queue'), findsNothing);
       }
 
-      // Scroll down to verify My Account, Preferences, Support, Additional, and Sign Out
+      // Scroll cleanly through Activity, Support, and Preferences using deterministic scrollUntilVisible
       final drawerScrollable = find.descendant(
         of: find.byType(Fix9jaNavigationDrawer),
         matching: find.byType(Scrollable),
       );
-      await tester.drag(drawerScrollable, const Offset(0, -320));
+      Future<void> expectDrawerRow(String label, IconData icon) async {
+        await tester.scrollUntilVisible(
+          find.text(label),
+          120,
+          scrollable: drawerScrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(label), findsOneWidget);
+        expect(find.byIcon(icon), findsOneWidget);
+      }
+
+      await tester.scrollUntilVisible(
+        find.text('ACTIVITY'),
+        120,
+        scrollable: drawerScrollable,
+      );
       await tester.pumpAndSettle();
-      expect(find.text('MY ACCOUNT'), findsOneWidget);
-      expect(find.text('My Profile'), findsOneWidget);
-      expect(find.text('Edit Profile'), findsOneWidget);
+      expect(find.text('ACTIVITY'), findsOneWidget);
+      await expectDrawerRow('Notifications', Icons.notifications_rounded);
+      await expectDrawerRow('My Profile', Icons.person_rounded);
+      await expectDrawerRow('Edit Profile', Icons.manage_accounts_rounded);
+
+      await tester.scrollUntilVisible(
+        find.text('SUPPORT'),
+        120,
+        scrollable: drawerScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('SUPPORT'), findsOneWidget);
+      await expectDrawerRow('Email / Contact', Icons.email_rounded);
+      await expectDrawerRow('WhatsApp Support Desk', Icons.chat_bubble_rounded);
+      await expectDrawerRow('Help Center', Icons.help_outline_rounded);
+      await expectDrawerRow('FAQs', Icons.quiz_rounded);
+      await expectDrawerRow('About Fix9ja', Icons.info_outline_rounded);
+
+      await tester.scrollUntilVisible(
+        find.text('PREFERENCES'),
+        120,
+        scrollable: drawerScrollable,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('PREFERENCES'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
+      await expectDrawerRow('Settings', Icons.settings_rounded);
+      await expectDrawerRow('Privacy & Security', Icons.privacy_tip_rounded);
+      await tester.scrollUntilVisible(
+        find.text('Appearance'),
+        120,
+        scrollable: drawerScrollable,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Appearance'), findsOneWidget);
 
       // Switch theme to Dark from drawer Preferences section on 360px run
       if (cfg.$1 == 360.0) {
+        await tester.scrollUntilVisible(
+          find.text('Dark'),
+          120,
+          scrollable: drawerScrollable,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Dark'));
         await tester.pumpAndSettle();
         expect(container.read(themeModeProvider), ThemeMode.dark);
       }
 
-      await tester.drag(drawerScrollable, const Offset(0, -520));
-      await tester.pumpAndSettle();
-      expect(find.text('SUPPORT'), findsOneWidget);
-      expect(find.text('Help Center'), findsOneWidget);
-      expect(find.text('Frequently Asked Questions (FAQ)'), findsOneWidget);
-      expect(find.text('Contact Support'), findsOneWidget);
-      expect(find.text('Fix9ja WhatsApp Support Desk'), findsOneWidget);
-      expect(find.text('About Fix9ja'), findsOneWidget);
+      await expectDrawerRow('Privacy Policy', Icons.policy_rounded);
+      await expectDrawerRow('Terms & Conditions', Icons.description_rounded);
+      await expectDrawerRow('Share Fix9ja', Icons.share_rounded);
 
-      await tester.drag(drawerScrollable, const Offset(0, -360));
-      await tester.pumpAndSettle();
-      expect(find.text('ADDITIONAL'), findsOneWidget);
-      expect(find.text('Privacy Policy'), findsOneWidget);
-      expect(find.text('Terms and Conditions'), findsOneWidget);
-      expect(find.text('Share Fix9ja'), findsOneWidget);
-      expect(find.text('Rate the App'), findsNothing);
-
-      // Pinned Sign Out footer always accessible
+      // Pinned Sign Out footer always accessible with logout_rounded icon
       expect(find.text('Sign Out'), findsOneWidget);
+      expect(find.byIcon(Icons.logout_rounded), findsOneWidget);
 
-      // Close button dismisses drawer cleanly
-      await tester.tap(find.byTooltip('Close menu'));
-      await tester.pumpAndSettle();
-      expect(find.text('Building better communities together'), findsNothing);
-      expect(tester.takeException(), isNull);
+      // On 390px run, verify tapping Sign Out -> confirmation dialog executes logout() cleanly without disposed-ref error
+      if (cfg.$1 == 390.0) {
+        await tester.tap(find.text('Sign Out'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Are you sure you want to sign out'), findsOneWidget);
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Out'));
+        await tester.pumpAndSettle();
+        expect(container.read(authNotifierProvider).isAuthenticated, isFalse);
+        expect(tester.takeException(), isNull);
+      } else {
+        // Close button dismisses drawer cleanly
+        await tester.tap(find.byTooltip('Close menu'));
+        await tester.pumpAndSettle();
+        expect(find.text('Building better communities together.'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
 
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();

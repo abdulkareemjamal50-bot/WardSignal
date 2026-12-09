@@ -893,6 +893,28 @@ class LiveBroadcastSystemTests(TestCase):
         self.assertEqual(a3_weak.status_code, 304)
         self.assertEqual(len(a3_weak.content), 0)
 
+        # 2b. Verify ReportAudioStreamView never gzips binary audio, supports HEAD, 206 Range, weak-ETag 304, and 0-SQL LRU cache
+        audio_path = f"/api/reports/{rep.id}/audio/"
+        aud1 = client_b.get(audio_path, HTTP_ACCEPT_ENCODING="gzip")
+        self.assertEqual(aud1.status_code, 200)
+        self.assertEqual(aud1["Content-Type"], "audio/mp4")
+        self.assertNotIn("Content-Encoding", aud1)
+        self.assertIn("immutable", aud1["Cache-Control"])
+        self.assertTrue(aud1.get("ETag"))
+        with CaptureQueriesContext(connection) as ctx_aud:
+            aud2 = client_b.get(audio_path)
+            self.assertEqual(aud2.status_code, 200)
+            self.assertEqual(len(ctx_aud.captured_queries), 0)
+        aud_head = client_b.head(audio_path)
+        self.assertEqual(aud_head.status_code, 200)
+        self.assertEqual(aud_head["Accept-Ranges"], "bytes")
+        aud_304 = client_b.get(audio_path, HTTP_IF_NONE_MATCH=f'W/{aud1["ETag"]}')
+        self.assertEqual(aud_304.status_code, 304)
+        self.assertEqual(len(aud_304.content), 0)
+        aud_range = client_b.get(audio_path, HTTP_RANGE="bytes=0-31")
+        self.assertEqual(aud_range.status_code, 206)
+        self.assertEqual(len(aud_range.content), 32)
+
         # 3. Verify LiveFrameView deduplicates unchanged sequence with 304 Not Modified (0 bytes)
         push_r = client_a.post(f"/api/reports/{rep.id}/live-frame/", {"frameDataUrl": b64_img}, format="json")
         self.assertEqual(push_r.status_code, 200)

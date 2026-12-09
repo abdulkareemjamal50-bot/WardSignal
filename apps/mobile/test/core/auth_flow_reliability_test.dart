@@ -3,13 +3,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fix9ja/core/config/app_config.dart';
 import 'package:fix9ja/core/errors/app_failure.dart';
 import 'package:fix9ja/core/network/dio_client.dart';
 import 'package:fix9ja/core/storage/secure_storage_service.dart';
 import 'package:fix9ja/features/auth/data/datasources/auth_remote_datasource.dart';
 import 'package:fix9ja/features/auth/data/models/user_model.dart';
+import 'package:fix9ja/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:fix9ja/features/auth/domain/repositories/auth_repository.dart';
 import 'package:fix9ja/features/auth/presentation/controllers/auth_controller.dart';
 
@@ -17,6 +20,9 @@ class _MemoryStorage implements ISecureStorageService {
   String? token;
   String? userData;
   final Map<String, String> avatars = {};
+
+  @override
+  Future<bool> isExplicitlyLoggedOut() async => false;
 
   @override
   Future<void> clearAll() async {
@@ -372,4 +378,162 @@ void main() {
       expect(notifier.state.user?.id, equals('u-2'));
     });
   });
+
+  group('Complete Sign-Out persistence, restart & Firebase-failure resilience', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+    });
+
+    test(
+      'Logout clears JWT, user cache, avatars, preserves onboarding, survives Firebase failure, and app restart stays logged out',
+      () async {
+        final storage = SecureStorageService();
+        final remote = _MockAuthRemoteDataSource();
+        bool firebaseCalled = false;
+
+        final repo = AuthRepositoryImpl(
+          remoteDataSource: remote,
+          secureStorage: storage,
+          firebaseSignOut: () async {
+            firebaseCalled = true;
+            throw Exception('Simulated Firebase signOut failure');
+          },
+        );
+
+        // 1. Login and verify JWT + user data + avatar + onboarding are persisted
+        final loggedInUser = await repo.login('ada@fix9ja.ng', 'pass1234');
+        expect(loggedInUser.email, equals('ada@fix9ja.ng'));
+        await storage.saveUserAvatar(loggedInUser.id, 'data:image/jpeg;base64,AAAA');
+
+        expect(await storage.getAuthToken(), equals('jwt_ada_123'));
+        expect(await storage.getUserData(), isNotNull);
+        expect(await storage.getUserAvatar(loggedInUser.id), isNotNull);
+
+        final prefsBefore = await SharedPreferences.getInstance();
+        expect(prefsBefore.getBool('fix9ja_onboarding_completed'), isTrue);
+
+        // 2. Logout (even though Firebase sign-out throws!)
+        await repo.logout();
+        expect(firebaseCalled, isTrue);
+
+        // 3. Verify JWT, cached user data, and avatar are all cleared while onboarding stays true
+        expect(await storage.getAuthToken(), isNull);
+        expect(await storage.getUserData(), isNull);
+        expect(await storage.getUserAvatar(loggedInUser.id), isNull);
+        expect(await storage.isExplicitlyLoggedOut(), isTrue);
+
+        final prefsAfter = await SharedPreferences.getInstance();
+        expect(prefsAfter.getString('fix9ja_auth_jwt_token'), isNull);
+        expect(prefsAfter.getString('fix9ja_user_session_data'), isNull);
+        expect(prefsAfter.getString('fix9ja_user_avatar_${loggedInUser.id}'), isNull);
+        expect(prefsAfter.getBool('fix9ja_onboarding_completed'), isTrue);
+
+        // 4. Simulate cold app restart: fresh SecureStorageService + AuthRepositoryImpl + AuthNotifier
+        final restartedStorage = SecureStorageService();
+        final restartedRepo = AuthRepositoryImpl(
+          remoteDataSource: remote,
+          secureStorage: restartedStorage,
+          firebaseSignOut: () async {},
+        );
+        final restartedNotifier = AuthNotifier(restartedRepo);
+        await restartedNotifier.checkSession();
+
+        expect(restartedNotifier.state.isAuthenticated, isFalse);
+        expect(restartedNotifier.state.user, isNull);
+        expect(restartedNotifier.state.isInitialCheckDone, isTrue);
+
+        // 5. Logging in again after logout works normally and clears explicit logout sentinel
+        final relogged = await restartedNotifier.login('ada@fix9ja.ng', 'pass1234');
+        expect(relogged, isTrue);
+        expect(restartedNotifier.state.isAuthenticated, isTrue);
+        expect(await restartedStorage.isExplicitlyLoggedOut(), isFalse);
+        expect(await restartedStorage.getAuthToken(), equals('jwt_ada_123'));
+      },
+    );
+
+    test(
+      'In-flight checkSession() racing with logout cannot re-persist or restore signed-out user',
+      () async {
+        final storage = SecureStorageService();
+        final meCompleter = Completer<UserModel>();
+        final remote = _MockAuthRemoteDataSource(meCompleter: meCompleter);
+
+        final repo = AuthRepositoryImpl(
+          remoteDataSource: remote,
+          secureStorage: storage,
+          firebaseSignOut: () async {},
+        );
+
+        await repo.login('ada@fix9ja.ng', 'pass1234');
+
+        // Start checkSession() while logged in -> awaits /api/auth/me/
+        final notifier = AuthNotifier(repo);
+        // Immediately sign out BEFORE /api/auth/me/ returns
+        await notifier.logout();
+
+        // Now stale /api/auth/me/ resolves with the old user
+        meCompleter.complete(
+          const UserModel(id: 'u-ada', email: 'ada@fix9ja.ng', role: 'RESIDENT', name: 'Ada'),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(notifier.state.isAuthenticated, isFalse);
+        expect(notifier.state.user, isNull);
+        expect(await storage.getAuthToken(), isNull);
+        expect(await storage.getUserData(), isNull);
+      },
+    );
+  });
+}
+
+class _MockAuthRemoteDataSource implements IAuthRemoteDataSource {
+  final Completer<UserModel>? meCompleter;
+
+  _MockAuthRemoteDataSource({this.meCompleter});
+
+  static const _user = UserModel(
+    id: 'u-ada',
+    email: 'ada@fix9ja.ng',
+    role: 'RESIDENT',
+    name: 'Ada Okafor',
+  );
+
+  @override
+  Future<Map<String, dynamic>> login(String email, String password) async => {
+        'token': 'jwt_ada_123',
+        'user': _user,
+      };
+
+  @override
+  Future<Map<String, dynamic>> loginWithFirebaseToken(String firebaseIdToken) async => {
+        'token': 'jwt_google_456',
+        'user': _user,
+      };
+
+  @override
+  Future<Map<String, dynamic>> register({
+    required String email,
+    required String password,
+    required String name,
+    String? phone,
+    String? community,
+  }) async =>
+      {'token': 'jwt_ada_123', 'user': _user};
+
+  @override
+  Future<UserModel> getCurrentUser() async {
+    if (meCompleter != null) return meCompleter!.future;
+    return _user;
+  }
+
+  @override
+  Future<UserModel> updateProfile({
+    String? name,
+    String? phone,
+    String? bio,
+    String? avatar,
+    String? community,
+  }) async =>
+      _user;
 }

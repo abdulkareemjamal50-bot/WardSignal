@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/storage/cache_storage_service.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../../data/datasources/auth_remote_datasource.dart';
 import '../../data/models/user_model.dart';
@@ -251,8 +253,31 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    // 1. Invalidate any in-flight checkSession()/login() immediately and clear in-memory user state
     _authEpoch++;
-    await _repository.logout();
+    _activeSessionCheck = null;
+    if (mounted) {
+      state = const AuthState(isInitialCheckDone: true);
+    }
+
+    // 2. Clear persistent JWT, cached user session, avatars, and Firebase/Google auth
+    try {
+      await _repository.logout();
+    } catch (_) {}
+
+    // 3. Clear account-specific cached report lists in Hive (never touches offline unsynced queue)
+    try {
+      if (Hive.isBoxOpen(CacheStorageService.boxFeeds)) {
+        final box = Hive.box(CacheStorageService.boxFeeds);
+        final accountKeys = box.keys
+            .where((k) => k.toString().startsWith('my_reports'))
+            .toList(growable: false);
+        for (final key in accountKeys) {
+          await box.delete(key);
+        }
+      }
+    } catch (_) {}
+
     if (!mounted) return;
     state = const AuthState(isInitialCheckDone: true);
   }

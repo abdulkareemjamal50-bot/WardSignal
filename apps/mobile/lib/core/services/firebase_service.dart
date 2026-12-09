@@ -81,13 +81,18 @@ class Fix9jaFirebaseService {
   static Future<void> signOutFirebase() async {
     try {
       if (Firebase.apps.isNotEmpty) {
-        await FirebaseAuth.instance.signOut();
+        await FirebaseAuth.instance
+            .signOut()
+            .timeout(const Duration(seconds: 4));
       }
     } catch (_) {}
     try {
       final googleSignIn = GoogleSignIn();
-      if (await googleSignIn.isSignedIn()) {
-        await googleSignIn.signOut();
+      if (await googleSignIn.isSignedIn().timeout(const Duration(seconds: 3))) {
+        await googleSignIn.signOut().timeout(const Duration(seconds: 4));
+      } else {
+        // Best-effort signOut even if isSignedIn() returns false on some Android devices
+        await googleSignIn.signOut().timeout(const Duration(seconds: 3));
       }
     } catch (_) {}
     _lastRegisteredToken = null;

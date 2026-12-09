@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/storage/secure_storage_service.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -8,12 +9,15 @@ import '../models/user_model.dart';
 class AuthRepositoryImpl implements IAuthRepository {
   final IAuthRemoteDataSource _remoteDataSource;
   final ISecureStorageService _secureStorage;
+  final Future<void> Function() _firebaseSignOut;
 
   AuthRepositoryImpl({
     required IAuthRemoteDataSource remoteDataSource,
     required ISecureStorageService secureStorage,
+    Future<void> Function()? firebaseSignOut,
   })  : _remoteDataSource = remoteDataSource,
-        _secureStorage = secureStorage;
+        _secureStorage = secureStorage,
+        _firebaseSignOut = firebaseSignOut ?? Fix9jaFirebaseService.signOutFirebase;
 
   Future<UserModel> _mergeAndPersistUser(UserModel user) async {
     String? effectiveAvatar = user.avatar;
@@ -79,6 +83,10 @@ class AuthRepositoryImpl implements IAuthRepository {
 
   @override
   Future<UserModel?> checkSession() async {
+    if (await _secureStorage.isExplicitlyLoggedOut()) {
+      return null;
+    }
+
     final token = await _secureStorage.getAuthToken();
     if (token == null || token.isEmpty) {
       return null;
@@ -94,6 +102,17 @@ class AuthRepositoryImpl implements IAuthRepository {
 
     try {
       final remoteUser = await _remoteDataSource.getCurrentUser();
+
+      // Guard against logout race: if user signed out while /api/auth/me/ was in flight,
+      // never re-persist or return the old session!
+      final currentToken = await _secureStorage.getAuthToken();
+      if (await _secureStorage.isExplicitlyLoggedOut() ||
+          currentToken == null ||
+          currentToken.isEmpty ||
+          currentToken != token) {
+        return null;
+      }
+
       final effectiveAvatar = (remoteUser.avatar != null && remoteUser.avatar!.isNotEmpty)
           ? remoteUser.avatar
           : (cachedUser?.avatar ?? await _secureStorage.getUserAvatar(remoteUser.id));
@@ -108,7 +127,17 @@ class AuthRepositoryImpl implements IAuthRepository {
         _remoteDataSource.updateProfile(avatar: effectiveAvatar).ignore();
       }
       return merged;
+    } on AuthFailure {
+      // Token is invalid/expired on server — do NOT restore cached user
+      await _secureStorage.clearAll();
+      return null;
     } catch (_) {
+      final currentToken = await _secureStorage.getAuthToken();
+      if (await _secureStorage.isExplicitlyLoggedOut() ||
+          currentToken == null ||
+          currentToken.isEmpty) {
+        return null;
+      }
       if (cachedUser != null) {
         return await _mergeAndPersistUser(cachedUser);
       }
@@ -118,8 +147,21 @@ class AuthRepositoryImpl implements IAuthRepository {
 
   @override
   Future<void> logout() async {
-    await Fix9jaFirebaseService.signOutFirebase();
-    await _secureStorage.clearAll();
+    // 1. Always clear local JWT, cached user JSON, avatars, and set explicit logout sentinel FIRST
+    //    so a Firebase/Google SDK error or timeout can never leave a partially authenticated session.
+    try {
+      await _secureStorage.clearAll();
+    } catch (_) {}
+
+    // 2. Sign out of Firebase Auth & Google Sign-In safely
+    try {
+      await _firebaseSignOut().timeout(const Duration(seconds: 6));
+    } catch (_) {}
+
+    // 3. Final defensive clear in case any concurrent startup check wrote anything
+    try {
+      await _secureStorage.clearAll();
+    } catch (_) {}
   }
 
   @override

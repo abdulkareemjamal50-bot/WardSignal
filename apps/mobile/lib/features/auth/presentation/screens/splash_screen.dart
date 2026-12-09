@@ -120,8 +120,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     final brightness = MediaQuery.platformBrightnessOf(context);
     ref.read(themeModeProvider.notifier).syncWithPlatformBrightness(brightness);
 
-    if (isLoggedIn || onboardingCompleted) {
+    if (isLoggedIn) {
       context.go(RoutePaths.feed);
+    } else if (onboardingCompleted) {
+      context.go(RoutePaths.signIn);
     } else {
       context.go(RoutePaths.onboarding);
     }

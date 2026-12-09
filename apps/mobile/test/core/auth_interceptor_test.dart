@@ -9,6 +9,9 @@ class FakeSecureStorageService implements ISecureStorageService {
   final Map<String, String> avatars = {};
 
   @override
+  Future<bool> isExplicitlyLoggedOut() async => false;
+
+  @override
   Future<void> clearAll() async {
     token = null;
     userData = null;
