@@ -327,3 +327,129 @@ class ExternalNotificationGracefulFallbackTests(TestCase):
                 title="Graceful Persistence Check",
             ).exists()
         )
+
+
+class LaunchSecurityHardeningTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.resident = User.objects.create_user(
+            email="citizen.launch@fix9ja.org",
+            password="InitialPassword123!",
+            name="Citizen Launch",
+            role="RESIDENT",
+        )
+        self.admin = User.objects.create_user(
+            email="admin.launch@fix9ja.org",
+            password="AdminStrongPassword123!",
+            name="Admin Launch",
+            role="ADMIN",
+            is_staff=True,
+            is_superuser=True,
+        )
+
+    def test_header_and_body_impersonation_bypass_rejected_without_auto_creating_users(self):
+        initial_user_count = User.objects.count()
+
+        # 1. Spoofing an existing admin via X-User-Email / X-User-Role headers must fail
+        res_me = self.client.get(
+            "/api/auth/me/",
+            HTTP_X_USER_EMAIL=self.admin.email,
+            HTTP_X_USER_ROLE="ADMIN",
+            HTTP_X_USER_ID=str(self.admin.id),
+        )
+        self.assertIn(res_me.status_code, (401, 403))
+
+        res_users = self.client.get(
+            "/api/users/all/",
+            HTTP_X_USER_EMAIL=self.admin.email,
+            HTTP_X_USER_ROLE="ADMIN",
+        )
+        self.assertIn(res_users.status_code, (401, 403))
+
+        # 2. Spoofing a brand-new admin email must fail and MUST NOT auto-create a User row
+        res_new_admin = self.client.get(
+            "/api/users/all/",
+            HTTP_X_USER_EMAIL="attacker.fake.admin@evil.example",
+            HTTP_X_USER_ROLE="ADMIN",
+        )
+        self.assertIn(res_new_admin.status_code, (401, 403))
+        self.assertFalse(User.objects.filter(email="attacker.fake.admin@evil.example").exists())
+        self.assertEqual(User.objects.count(), initial_user_count)
+
+    def test_forged_and_unsigned_jwts_are_strictly_rejected(self):
+        import base64
+        import json
+        import jwt as pyjwt
+        from core.authentication import generate_jwt_token
+
+        # 1. Token signed with the wrong secret must be rejected
+        forged_wrong_secret = pyjwt.encode(
+            {"userId": str(self.admin.id), "email": self.admin.email, "role": "ADMIN"},
+            "attacker-forged-secret",
+            algorithm="HS256",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {forged_wrong_secret}")
+        self.assertIn(self.client.get("/api/auth/me/").status_code, (401, 403))
+        self.assertIn(self.client.get("/api/users/all/").status_code, (401, 403))
+
+        # 2. Unsigned `alg: none` JWT must be rejected
+        hdr = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode("ascii").rstrip("=")
+        pay = base64.urlsafe_b64encode(
+            json.dumps({"userId": str(self.admin.id), "email": self.admin.email, "role": "ADMIN"}).encode("utf-8")
+        ).decode("ascii").rstrip("=")
+        unsigned_token = f"{hdr}.{pay}."
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {unsigned_token}")
+        self.assertIn(self.client.get("/api/auth/me/").status_code, (401, 403))
+        self.assertIn(self.client.get("/api/users/all/").status_code, (401, 403))
+
+        # 3. Valid HS256-signed token succeeds
+        valid_token = generate_jwt_token(self.admin)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {valid_token}")
+        ok_me = self.client.get("/api/auth/me/")
+        self.assertEqual(ok_me.status_code, 200)
+        self.assertEqual(ok_me.data["user"]["id"], str(self.admin.id))
+        self.assertEqual(self.client.get("/api/users/all/").status_code, 200)
+
+        # 4. Deactivated user cannot authenticate with an old JWT or email/password login
+        self.resident.is_active = False
+        self.resident.save(update_fields=["is_active"])
+        resident_token = generate_jwt_token(self.resident)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {resident_token}")
+        self.assertIn(self.client.get("/api/auth/me/").status_code, (401, 403))
+        self.client.credentials()
+        login_res = self.client.post(
+            "/api/auth/login/",
+            {"email": self.resident.email, "password": "InitialPassword123!"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 403)
+
+    def test_unverified_password_reset_is_safely_disabled(self):
+        # Neither endpoint should enumerate accounts or overwrite any password
+        forgot_existing = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": self.admin.email},
+            format="json",
+        )
+        forgot_missing = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": "nonexistent@example.com"},
+            format="json",
+        )
+        self.assertEqual(forgot_existing.status_code, 503)
+        self.assertEqual(forgot_missing.status_code, 503)
+        self.assertEqual(forgot_existing.data.get("code"), "PASSWORD_RESET_DISABLED")
+        self.assertEqual(forgot_existing.data, forgot_missing.data)
+
+        reset_res = self.client.post(
+            "/api/auth/reset-password/",
+            {"email": self.admin.email, "newPassword": "HackedPassword123!"},
+            format="json",
+        )
+        self.assertEqual(reset_res.status_code, 503)
+        self.assertEqual(reset_res.data.get("code"), "PASSWORD_RESET_DISABLED")
+
+        # Original admin password MUST remain completely untouched
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password("AdminStrongPassword123!"))
+        self.assertFalse(self.admin.check_password("HackedPassword123!"))

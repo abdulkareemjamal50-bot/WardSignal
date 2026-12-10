@@ -564,11 +564,11 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
       return true;
     } catch (e) {
       debugPrint('LiveBroadcastController.finalizeAndSaveBroadcast error: $e');
-      // Even if media upload failed, ensure isLive=false so no stale LIVE stays active
+      // Even if media upload failed, ensure isLive=false without resetting FAILED back to PROCESSING
       final activeId = state.activeReportId;
       if (activeId != null) {
         try {
-          await _repository.endLiveBroadcast(activeId, expectingReplay: true);
+          await _repository.endLiveBroadcast(activeId, expectingReplay: false);
           _refreshFeedsSafely();
         } catch (_) {
           try {

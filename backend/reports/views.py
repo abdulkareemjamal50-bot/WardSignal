@@ -38,7 +38,7 @@ from .video_storage import (
 from core.models import User, StaffProfile, AuditLog
 from core.media_cache import REPORT_MEDIA_CACHE, etag_matches
 from core.permissions import IsAuthenticatedCustom, IsStaffOrAdmin, IsAdminUserRole
-from core.authentication import WardSignalJWTAuthentication, resolve_user_from_payload_or_headers
+from core.authentication import WardSignalJWTAuthentication
 from core.views import avatar_summary_expression, notify_users, resolve_user_avatar_url
 
 
@@ -435,10 +435,7 @@ def get_optional_auth_user(request):
             return auth_res[0]
     except Exception:
         pass
-    try:
-        return resolve_user_from_payload_or_headers({}, request)
-    except Exception:
-        return None
+    return None
 
 def log_audit_event(user_id, action, target_id=None, payload=None):
     try:
@@ -486,7 +483,18 @@ def _resolve_real_user_name(user_obj, fallback_str=None):
     return 'Resident'
 
 
-def serialize_comment_obj(c, report_id, request=None):
+def _is_staff_or_admin_user(user_obj) -> bool:
+    return bool(
+        user_obj
+        and getattr(user_obj, 'is_authenticated', False)
+        and (
+            getattr(user_obj, 'role', None) in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
+            or bool(getattr(user_obj, 'is_superuser', False))
+        )
+    )
+
+
+def serialize_comment_obj(c, report_id, request=None, auth_user=None, is_staff_viewer=False):
     c_user = getattr(c, 'user', None)
     raw_avatar = None
     if c_user is not None:
@@ -502,12 +510,19 @@ def serialize_comment_obj(c, report_id, request=None):
         else:
             raw_avatar = getattr(c, 'user_avatar', None)
     resolved_avatar = resolve_user_avatar_url(c_user, raw_avatar, request=request)
+    can_view_email = bool(
+        c_user
+        and (
+            is_staff_viewer
+            or (auth_user is not None and c.user_id and str(auth_user.id) == str(c.user_id))
+        )
+    )
     return {
         'id': str(c.id),
         'reportId': str(report_id),
         'userId': str(c.user_id) if c.user_id else None,
         'userName': _resolve_real_user_name(c_user, c.user_name),
-        'userEmail': c_user.email if c_user else None,
+        'userEmail': c_user.email if can_view_email else None,
         'userAvatar': resolved_avatar,
         'content': c.content,
         'createdAt': c.created_at.isoformat() if c.created_at else None,
@@ -718,12 +733,32 @@ def serialize_report(
     ]
     cover_image = image_urls[0] if image_urls else None
 
+    if auth_user is _UNSET:
+        auth_user = None
+        if request is not None:
+            req_u = getattr(request, 'user', None)
+            if req_u and getattr(req_u, 'is_authenticated', False):
+                auth_user = req_u
+            else:
+                auth_user = get_optional_auth_user(request)
+
+    is_staff_viewer = _is_staff_or_admin_user(auth_user)
+
     # Use prefetched collections sorted in Python to avoid N+1 DB queries
     comments_objs = sorted(
         list(report.comments.all()),
         key=lambda c: c.created_at.timestamp() if c.created_at else 0.0,
     )
-    comments_list = [serialize_comment_obj(c, report.id, request=request) for c in comments_objs]
+    comments_list = [
+        serialize_comment_obj(
+            c,
+            report.id,
+            request=request,
+            auth_user=auth_user,
+            is_staff_viewer=is_staff_viewer,
+        )
+        for c in comments_objs
+    ]
 
     reactions_objs = list(report.reactions.all())
     reaction_counts = {}
@@ -741,19 +776,6 @@ def serialize_report(
         ).count()
     love_count = reaction_counts.get('LOVE', 0)
     support_count = max(audit_support_count, love_count, total_reactions)
-
-    if auth_user is _UNSET:
-        auth_user = None
-        if request is not None:
-            req_u = getattr(request, 'user', None)
-            if req_u and getattr(req_u, 'is_authenticated', False):
-                auth_user = req_u
-            else:
-                auth_user = get_optional_auth_user(request)
-
-    is_staff_viewer = bool(
-        auth_user and getattr(auth_user, 'role', None) in ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN']
-    )
 
     user_reaction = None
     has_supported = False
@@ -903,12 +925,22 @@ def serialize_report(
         'categoryName': report.category.name if report.category else None,
         'departmentName': report.department.name if report.department else None,
         'reporterName': reporter_display_name,
-        'reporterEmail': report.reporter.email if report.reporter else None,
+        'reporterEmail': (
+            report.reporter.email
+            if (
+                report.reporter
+                and (
+                    is_staff_viewer
+                    or (auth_user is not None and str(auth_user.id) == str(report.reporter_id))
+                )
+            )
+            else None
+        ),
         'reporterAvatar': reporter_avatar,
         'assignedStaffUserId': str(staff_user.id) if staff_user else None,
         'assignedStaffPosition': staff_profile.position if staff_profile else None,
         'assignedStaffName': staff_user.name if staff_user else None,
-        'assignedStaffEmail': staff_user.email if staff_user else None,
+        'assignedStaffEmail': staff_user.email if (staff_user and is_staff_viewer) else None,
         'latitude': latitude,
         'longitude': longitude,
         'publicArea': public_area,
@@ -1189,10 +1221,16 @@ class ReportListCreateView(APIView):
         qs = _lightweight_reports_queryset(include_staff_notes=is_staff_viewer)
 
         if reporter_id or reporter_email:
-            effective_email = (
-                (reporter_email.strip() if reporter_email and isinstance(reporter_email, str) else None)
-                or (auth_user.email if auth_user and getattr(auth_user, 'email', None) else None)
-            )
+            effective_email = None
+            if reporter_email and isinstance(reporter_email, str) and reporter_email.strip():
+                candidate_email = reporter_email.strip().lower()
+                if is_staff_viewer or (
+                    auth_user and (getattr(auth_user, 'email', '') or '').strip().lower() == candidate_email
+                ):
+                    effective_email = candidate_email
+            elif reporter_id and auth_user and str(auth_user.id) == str(reporter_id).strip():
+                effective_email = (getattr(auth_user, 'email', '') or '').strip().lower() or None
+
             reporter_q = Q()
             if reporter_id:
                 try:
@@ -1204,6 +1242,9 @@ class ReportListCreateView(APIView):
                 reporter_q |= Q(reporter__email__iexact=effective_email)
             if reporter_q:
                 qs = qs.filter(reporter_q)
+            elif reporter_email:
+                # Unauthorized email-only filter must never leak another user's reports
+                qs = qs.none()
         if status_param:
             qs = qs.filter(status=status_param)
         if category_id:
@@ -1667,11 +1708,22 @@ def _serialize_live_report_compact(report, request=None):
     ]
     cover_image = image_urls[0] if image_urls else None
 
+    auth_user = get_optional_auth_user(request) if request is not None else None
+    is_staff_viewer = _is_staff_or_admin_user(auth_user)
     comments_objs = sorted(
         list(report.comments.all()),
         key=lambda c: c.created_at.timestamp() if c.created_at else 0.0,
     )
-    comments_list = [serialize_comment_obj(c, report.id, request=request) for c in comments_objs]
+    comments_list = [
+        serialize_comment_obj(
+            c,
+            report.id,
+            request=request,
+            auth_user=auth_user,
+            is_staff_viewer=is_staff_viewer,
+        )
+        for c in comments_objs
+    ]
 
     reactions_objs = list(report.reactions.all())
     reaction_counts = {}
@@ -2642,7 +2694,13 @@ class ReportReplayUploadView(APIView):
             err_lower = str(exc).lower()
             http_status = (
                 status.HTTP_503_SERVICE_UNAVAILABLE
-                if ('not configured' in err_lower or 'failed to upload' in err_lower or 'verification failed' in err_lower)
+                if (
+                    'not configured' in err_lower
+                    or 'failed to upload' in err_lower
+                    or 'verification failed' in err_lower
+                    or 'temporarily unavailable' in err_lower
+                    or 'quota' in err_lower
+                )
                 else status.HTTP_400_BAD_REQUEST
             )
             return Response(
@@ -2738,7 +2796,11 @@ class LiveMediaPatchView(APIView):
                         'report': serialize_report(report, is_detail=True, request=request),
                     },
                     status=status.HTTP_503_SERVICE_UNAVAILABLE
-                    if 'not configured' in str(exc).lower()
+                    if (
+                        'not configured' in str(exc).lower()
+                        or 'temporarily unavailable' in str(exc).lower()
+                        or 'quota' in str(exc).lower()
+                    )
                     else status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -2759,8 +2821,10 @@ class LiveMediaPatchView(APIView):
         })
 
 class ReportCommentsView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [IsAuthenticatedCustom()]
+        return [AllowAny()]
 
     def get(self, request, id):
         try:
@@ -2769,14 +2833,24 @@ class ReportCommentsView(APIView):
             return Response({'comments': []})
         if not Report.objects.filter(id=valid_uuid).exists():
             return Response({'comments': []})
+        auth_user = get_optional_auth_user(request)
+        is_staff_viewer = _is_staff_or_admin_user(auth_user)
         comments_qs = _lightweight_comments_queryset().filter(report_id=valid_uuid).order_by('created_at')
-        comments = [serialize_comment_obj(c, valid_uuid, request=request) for c in comments_qs]
+        comments = [
+            serialize_comment_obj(
+                c,
+                valid_uuid,
+                request=request,
+                auth_user=auth_user,
+                is_staff_viewer=is_staff_viewer,
+            )
+            for c in comments_qs
+        ]
         return Response({'comments': comments, 'commentsCount': len(comments)})
 
     def post(self, request, id):
         content = request.data.get('content')
         user_name = request.data.get('userName')
-        guest_id = request.data.get('guestId')
 
         if not content or not isinstance(content, str) or not content.strip():
             return Response({'error': 'Comment text is required'}, status=status.HTTP_400_BAD_REQUEST)
@@ -2785,13 +2859,13 @@ class ReportCommentsView(APIView):
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        auth_user = get_optional_auth_user(request)
-        resolved_user = auth_user if auth_user else None
-        resolved_name = _resolve_real_user_name(resolved_user, user_name)
+        auth_user = request.user
+        is_staff_viewer = _is_staff_or_admin_user(auth_user)
+        resolved_name = _resolve_real_user_name(auth_user, user_name)
         raw_user_avatar = (
             getattr(auth_user, 'avatar_summary', None)
-            if auth_user and hasattr(auth_user, 'avatar_summary')
-            else (auth_user.avatar if auth_user else None)
+            if hasattr(auth_user, 'avatar_summary')
+            else auth_user.avatar
         )
         # Never duplicate base64 avatar blobs onto every comment row (resolved via /api/users/<id>/avatar/)
         resolved_avatar = (
@@ -2805,14 +2879,14 @@ class ReportCommentsView(APIView):
 
         comment = ReportComment.objects.create(
             report=report,
-            user=resolved_user,
+            user=auth_user,
             user_name=resolved_name,
             user_avatar=resolved_avatar,
             content=content.strip()
         )
 
         # Notify reporter if someone else comments
-        if report.reporter and (not auth_user or auth_user.id != report.reporter_id):
+        if report.reporter and auth_user.id != report.reporter_id:
             notify_users(
                 [report.reporter],
                 'COMMENT',
@@ -2823,10 +2897,23 @@ class ReportCommentsView(APIView):
             )
 
         all_comments = _lightweight_comments_queryset().filter(report=report).order_by('created_at')
-        comments_list = [serialize_comment_obj(c, report.id, request=request) for c in all_comments]
-        comment_data = serialize_comment_obj(comment, report.id, request=request)
-        if not comment_data.get('userId'):
-            comment_data['userId'] = str(auth_user.id) if auth_user else (guest_id or 'resident')
+        comments_list = [
+            serialize_comment_obj(
+                c,
+                report.id,
+                request=request,
+                auth_user=auth_user,
+                is_staff_viewer=is_staff_viewer,
+            )
+            for c in all_comments
+        ]
+        comment_data = serialize_comment_obj(
+            comment,
+            report.id,
+            request=request,
+            auth_user=auth_user,
+            is_staff_viewer=is_staff_viewer,
+        )
 
         return Response({
             'message': 'Comment posted',
@@ -2851,8 +2938,18 @@ class ReportCommentDeleteView(APIView):
 
         comment.delete()
 
+        is_staff_viewer = _is_staff_or_admin_user(user)
         all_comments = _lightweight_comments_queryset().filter(report_id=id).order_by('created_at')
-        comments_list = [serialize_comment_obj(c, id, request=request) for c in all_comments]
+        comments_list = [
+            serialize_comment_obj(
+                c,
+                id,
+                request=request,
+                auth_user=user,
+                is_staff_viewer=is_staff_viewer,
+            )
+            for c in all_comments
+        ]
 
         return Response({
             'message': 'Comment deleted successfully',
@@ -2861,34 +2958,17 @@ class ReportCommentDeleteView(APIView):
         })
 
 class ReportReactView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = [IsAuthenticatedCustom]
 
     def post(self, request, id):
         raw_reaction = str(request.data.get('reactionType') or 'LOVE').strip()
         reaction_type = raw_reaction[:50] if raw_reaction else 'LOVE'
-        guest_id = request.data.get('guestId')
 
         report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        auth_user = get_optional_auth_user(request)
-        if auth_user:
-            user_obj = auth_user
-        else:
-            clean_guest = re.sub(r'[^a-zA-Z0-9._-]', '', str(guest_id or 'guest'))[:40] or 'guest'
-            guest_email = f"{clean_guest}@fix9ja.org"
-            user_obj = User.objects.filter(email=guest_email).first()
-            if not user_obj:
-                try:
-                    user_obj = User.objects.create(
-                        email=guest_email,
-                        name='Resident',
-                        role='RESIDENT'
-                    )
-                except Exception:
-                    user_obj = User.objects.filter(email=guest_email).first() or report.reporter
+        user_obj = request.user
 
         existing_same = ReportReaction.objects.filter(
             report=report,
@@ -2955,19 +3035,13 @@ class ReportReactView(APIView):
         })
 
     def delete(self, request, id):
-        guest_id = request.data.get('guestId') or request.query_params.get('guestId')
         report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        auth_user = get_optional_auth_user(request)
-        if auth_user:
-            ReportReaction.objects.filter(report=report, user=auth_user).delete()
-            AuditLog.objects.filter(user_id=auth_user.id, target_id=str(report.id), action='REPORT_SUPPORTED').delete()
-        elif guest_id:
-            clean_guest = re.sub(r'[^a-zA-Z0-9._-]', '', str(guest_id))[:40]
-            if clean_guest:
-                ReportReaction.objects.filter(report=report, user__email=f"{clean_guest}@fix9ja.org").delete()
+        auth_user = request.user
+        ReportReaction.objects.filter(report=report, user=auth_user).delete()
+        AuditLog.objects.filter(user_id=auth_user.id, target_id=str(report.id), action='REPORT_SUPPORTED').delete()
 
         reactions_map = {}
         total = 0

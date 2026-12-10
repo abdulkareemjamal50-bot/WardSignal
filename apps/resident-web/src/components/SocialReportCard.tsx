@@ -400,7 +400,16 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       setReactionsCount(prevCount);
       setReactionsMap(prevMap);
       saveUserReactionLocal(report.id, prevReaction);
-      alert(err?.response?.data?.error || 'Unable to save reaction to server. Please try again.');
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        alert('Please sign in to react to community reports.');
+      } else {
+        alert(
+          err?.response?.data?.error ||
+            err?.response?.data?.detail ||
+            'Unable to save reaction to server. Please try again.'
+        );
+      }
     }
   };
 
@@ -457,9 +466,16 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       setCommentError(null);
       setShowAllComments(true);
     } catch (err: any) {
-      setCommentError(
-        err?.response?.data?.error || 'Could not send comment. Check your connection and retry.'
-      );
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        setCommentError('Please sign in to post a comment.');
+      } else {
+        setCommentError(
+          err?.response?.data?.error ||
+            err?.response?.data?.detail ||
+            'Could not send comment. Check your connection and retry.'
+        );
+      }
     } finally {
       setSubmittingComment(false);
     }

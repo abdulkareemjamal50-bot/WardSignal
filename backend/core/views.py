@@ -137,6 +137,11 @@ class LoginView(APIView):
                 {'error': 'No Fix9ja account was found for this email address. Please check your email or Sign Up.'},
                 status=status.HTTP_401_UNAUTHORIZED
             )
+        if not user.is_active:
+            return Response(
+                {'error': 'This Fix9ja account has been deactivated.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
         if not user.check_password(password):
             return Response(
                 {'error': 'Incorrect password for this account. Please check your password and try again.'},
@@ -303,34 +308,32 @@ class ForgotPasswordView(APIView):
     authentication_classes = []
 
     def post(self, request):
-        email = (request.data.get('email') or '').lower().strip()
-        if not email:
-            return Response({'error': 'Please enter your email address.'}, status=status.HTTP_400_BAD_REQUEST)
-        user = User.objects.filter(email=email).first()
-        if not user:
-            return Response({'error': 'No Fix9ja account was found with that email address.'}, status=status.HTTP_404_NOT_FOUND)
-        return Response({
-            'message': 'Account verified. You can now set a new password.',
-            'email': email,
-        })
+        return Response(
+            {
+                'error': (
+                    'Self-service password reset is temporarily disabled while verified email '
+                    'recovery is being enabled. Please sign in with Google or contact Fix9ja Support.'
+                ),
+                'code': 'PASSWORD_RESET_DISABLED',
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
 class ResetPasswordView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request):
-        email = (request.data.get('email') or '').lower().strip()
-        new_password = request.data.get('newPassword') or request.data.get('password')
-        if not email:
-            return Response({'error': 'Email address is required.'}, status=status.HTTP_400_BAD_REQUEST)
-        if not new_password or len(new_password) < 6:
-            return Response({'error': 'New password must be at least 6 characters.'}, status=status.HTTP_400_BAD_REQUEST)
-        user = User.objects.filter(email=email).first()
-        if not user:
-            return Response({'error': 'No Fix9ja account was found with that email address.'}, status=status.HTTP_404_NOT_FOUND)
-        user.set_password(new_password)
-        user.save()
-        return Response({'message': 'Password has been reset successfully. You can now sign in.'})
+        return Response(
+            {
+                'error': (
+                    'Self-service password reset is temporarily disabled while verified email '
+                    'recovery is being enabled. Please sign in with Google or contact Fix9ja Support.'
+                ),
+                'code': 'PASSWORD_RESET_DISABLED',
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
 class UserListAllView(APIView):
     permission_classes = [IsAdminUserRole]

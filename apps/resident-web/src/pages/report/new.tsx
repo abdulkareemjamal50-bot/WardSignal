@@ -239,6 +239,11 @@ export default function NewReportPage() {
   const [error, setError] = useState<string>('');
   const [createdReport, setCreatedReport] = useState<any | null>(null);
 
+  // Temporarily paused while Supabase Storage (`fix9ja-replays`) returns HTTP 402 `exceed_egress_quota`.
+  const VIDEO_AND_REPLAY_UNAVAILABLE = true;
+  const VIDEO_UNAVAILABLE_MESSAGE =
+    'Live Broadcast Replay and video attachments are temporarily unavailable while cloud video storage is being restored. Please attach Photos or a Voice Note instead.';
+
   useEffect(() => {
     if (!isLoading && !user) {
       router.push('/auth/signin?redirect=/report/new');
@@ -257,9 +262,11 @@ export default function NewReportPage() {
       .catch(() => {});
 
     const isPhone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
-    if (router.query.live === '1' && isPhone && user) {
+    if (router.query.live === '1' && (isPhone || VIDEO_AND_REPLAY_UNAVAILABLE) && user) {
       setMediaTab('live');
-      setIsLiveReport(true);
+      if (!VIDEO_AND_REPLAY_UNAVAILABLE) {
+        setIsLiveReport(true);
+      }
     } else if (router.query.mode === 'video') {
       setMediaTab('video');
     } else if (router.query.mode === 'voice') {
@@ -289,7 +296,7 @@ export default function NewReportPage() {
 
   // Automatically open the Real Camera Preview when entering the "Go Live" tab
   useEffect(() => {
-    if (mediaTab === 'live' && user && !isStreamingCamera && !videoUrl) {
+    if (!VIDEO_AND_REPLAY_UNAVAILABLE && mediaTab === 'live' && user && !isStreamingCamera && !videoUrl) {
       openRealCameraPreview();
     }
   }, [mediaTab, user]);
@@ -1634,11 +1641,11 @@ export default function NewReportPage() {
                   className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
                     mediaTab === 'video'
                       ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
                   <Icon name="video" className="w-4 h-4" />
-                  <span>5-Min Video</span>
+                  <span>{VIDEO_AND_REPLAY_UNAVAILABLE ? 'Video (Paused)' : '5-Min Video'}</span>
                 </button>
 
                 <button
@@ -1662,16 +1669,20 @@ export default function NewReportPage() {
                   type="button"
                   onClick={() => {
                     setMediaTab('live');
-                    setIsLiveReport(true);
+                    setIsLiveReport(!VIDEO_AND_REPLAY_UNAVAILABLE);
                   }}
                   className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
-                    mediaTab === 'live'
+                    VIDEO_AND_REPLAY_UNAVAILABLE
+                      ? mediaTab === 'live'
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                      : mediaTab === 'live'
                       ? 'bg-red-600 text-white border-red-600'
                       : 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'
                   }`}
                 >
                   <Icon name="radio" className="w-4 h-4" />
-                  <span>Go Live</span>
+                  <span>{VIDEO_AND_REPLAY_UNAVAILABLE ? 'Live Replay (Paused)' : 'Go Live'}</span>
                 </button>
                 )}
               </div>
@@ -1720,7 +1731,45 @@ export default function NewReportPage() {
               )}
 
               {/* TAB B: UP TO 5-MINUTE VIDEO */}
-              {mediaTab === 'video' && (
+              {mediaTab === 'video' && VIDEO_AND_REPLAY_UNAVAILABLE && (
+                <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-white border border-amber-200 flex items-center justify-center mx-auto text-amber-700">
+                    <Icon name="video" className="w-5 h-5" />
+                  </div>
+                  <div className="text-sm font-bold text-amber-950">
+                    Video Attachments Temporarily Unavailable
+                  </div>
+                  <p className="text-xs text-amber-900 max-w-md mx-auto leading-relaxed">
+                    {VIDEO_UNAVAILABLE_MESSAGE}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMediaTab('photo');
+                        setIsLiveReport(false);
+                      }}
+                      className="inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-semibold transition-colors"
+                    >
+                      <Icon name="camera" className="w-4 h-4" />
+                      <span>Use Photo Report</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMediaTab('voice');
+                        setIsLiveReport(false);
+                      }}
+                      className="inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold transition-colors"
+                    >
+                      <Icon name="mic" className="w-4 h-4 text-[#008751]" />
+                      <span>Use Voice Note</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mediaTab === 'video' && !VIDEO_AND_REPLAY_UNAVAILABLE && (
                 <div className="p-5 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-3">
                   <div className="w-11 h-11 rounded-2xl bg-white border border-slate-200 flex items-center justify-center mx-auto text-blue-600">
                     <Icon name="video" className="w-5 h-5" />
@@ -1916,7 +1965,45 @@ export default function NewReportPage() {
               )}
 
               {/* TAB D: INSTAGRAM / FACEBOOK STYLE REAL CAMERA LIVE STREAM */}
-              {mediaTab === 'live' && Boolean(user) && (
+              {mediaTab === 'live' && Boolean(user) && VIDEO_AND_REPLAY_UNAVAILABLE && (
+                <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-white border border-amber-200 flex items-center justify-center mx-auto text-amber-700">
+                    <Icon name="radio" className="w-5 h-5" />
+                  </div>
+                  <div className="text-sm font-bold text-amber-950">
+                    Live Broadcast &amp; Replay Saving Temporarily Unavailable
+                  </div>
+                  <p className="text-xs text-amber-900 max-w-md mx-auto leading-relaxed">
+                    {VIDEO_UNAVAILABLE_MESSAGE}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMediaTab('photo');
+                        setIsLiveReport(false);
+                      }}
+                      className="inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-semibold transition-colors"
+                    >
+                      <Icon name="camera" className="w-4 h-4" />
+                      <span>Submit Photo Report</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMediaTab('voice');
+                        setIsLiveReport(false);
+                      }}
+                      className="inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold transition-colors"
+                    >
+                      <Icon name="mic" className="w-4 h-4 text-[#008751]" />
+                      <span>Record Voice Report</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mediaTab === 'live' && Boolean(user) && !VIDEO_AND_REPLAY_UNAVAILABLE && (
                 <div className="rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 shadow-2xl text-white">
                   {/* Top Instagram/Facebook Live Overlay Bar */}
                   <div className="px-4 py-3 bg-gradient-to-b from-black/90 to-black/40 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">

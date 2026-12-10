@@ -989,3 +989,142 @@ class LiveBroadcastSystemTests(TestCase):
         self.assertEqual(dead_detail["replayStatus"], "FAILED")
         self.assertIsNone(dead_detail["videoUrl"])
 
+    def test_launch_security_comments_reactions_email_privacy_and_supabase_402(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from unittest.mock import patch
+
+        report = Report.objects.create(
+            title="Launch Security Road Defect",
+            description="Checking auth and email redaction",
+            reporter=self.resident_a,
+            category=self.category,
+            is_live=False,
+        )
+
+        # Authenticated comment by resident B
+        client_a = self._client_for(self.resident_a)
+        client_b = self._client_for(self.resident_b)
+        client_staff = self._client_for(self.staff_admin)
+        anon_client = APIClient()
+
+        # 1. Unauthenticated comment and reaction writes MUST be rejected & create zero guest users
+        users_before = User.objects.count()
+        unauth_comment = anon_client.post(
+            f"/api/reports/{report.id}/comments/",
+            {"content": "Anonymous spam attempt", "userName": "Anon"},
+            format="json",
+        )
+        self.assertIn(unauth_comment.status_code, (401, 403))
+
+        unauth_react = anon_client.post(
+            f"/api/reports/{report.id}/react/",
+            {"reactionType": "LOVE", "guestId": "guest-spammer-999"},
+            format="json",
+        )
+        self.assertIn(unauth_react.status_code, (401, 403))
+
+        unauth_unreact = anon_client.delete(
+            f"/api/reports/{report.id}/react/",
+            {"guestId": "guest-spammer-999"},
+            format="json",
+        )
+        self.assertIn(unauth_unreact.status_code, (401, 403))
+        self.assertEqual(User.objects.count(), users_before)
+
+        # Spoofing X-User-Email header on comment/react writes must also fail
+        spoof_comment = anon_client.post(
+            f"/api/reports/{report.id}/comments/",
+            {"content": "Header spoof attempt"},
+            format="json",
+            HTTP_X_USER_EMAIL=self.resident_a.email,
+        )
+        self.assertIn(spoof_comment.status_code, (401, 403))
+
+        # Authenticated comment & reaction succeed
+        ok_comment = client_b.post(
+            f"/api/reports/{report.id}/comments/",
+            {"content": "Verified resident comment"},
+            format="json",
+        )
+        self.assertEqual(ok_comment.status_code, 201)
+        ok_react = client_b.post(
+            f"/api/reports/{report.id}/react/",
+            {"reactionType": "LOVE"},
+            format="json",
+        )
+        self.assertEqual(ok_react.status_code, 200)
+
+        # 2. Public unauthenticated reads MUST redact reporterEmail & commenter userEmail
+        public_list = anon_client.get("/api/reports/?limit=20").data["items"]
+        pub_rep = next(r for r in public_list if r["id"] == str(report.id))
+        self.assertIsNone(pub_rep["reporterEmail"])
+        self.assertIsNone(pub_rep["assignedStaffEmail"])
+        self.assertEqual(len(pub_rep["comments"]), 1)
+        self.assertIsNone(pub_rep["comments"][0]["userEmail"])
+
+        public_detail = anon_client.get(f"/api/reports/{report.id}/").data["report"]
+        self.assertIsNone(public_detail["reporterEmail"])
+        self.assertIsNone(public_detail["comments"][0]["userEmail"])
+
+        public_comments = anon_client.get(f"/api/reports/{report.id}/comments/").data["comments"]
+        self.assertIsNone(public_comments[0]["userEmail"])
+
+        # Another resident (resident B) must NOT see resident A's reporterEmail, but sees their own comment email
+        b_detail = client_b.get(f"/api/reports/{report.id}/").data["report"]
+        self.assertIsNone(b_detail["reporterEmail"])
+        self.assertEqual(b_detail["comments"][0]["userEmail"], self.resident_b.email)
+
+        # Report owner (resident A) sees their own reporterEmail, NOT resident B's comment email
+        a_detail = client_a.get(f"/api/reports/{report.id}/").data["report"]
+        self.assertEqual(a_detail["reporterEmail"], self.resident_a.email)
+        self.assertIsNone(a_detail["comments"][0]["userEmail"])
+
+        # Staff/Admin sees reporterEmail and commenter userEmail for operations
+        staff_detail = client_staff.get(f"/api/reports/{report.id}/").data["report"]
+        self.assertEqual(staff_detail["reporterEmail"], self.resident_a.email)
+        self.assertEqual(staff_detail["comments"][0]["userEmail"], self.resident_b.email)
+
+        # Unauthorized ?reporterEmail= filter must not enumerate another user's reports
+        anon_enum = anon_client.get(f"/api/reports/?reporterEmail={self.resident_a.email}")
+        self.assertEqual(anon_enum.status_code, 200)
+        self.assertEqual(anon_enum.data["items"], [])
+
+        # 3. Supabase Storage HTTP 402 (exceed_egress_quota) returns clean 503 & marks FAILED
+        live_rep = Report.objects.create(
+            title="Live 402 Quota Test",
+            description="Testing HTTP 402 handling",
+            reporter=self.resident_a,
+            category=self.category,
+            is_live=True,
+            replay_status="RECORDING",
+        )
+
+        class _Quota402Resp:
+            status_code = 402
+            text = '{"message":"Service for this project is restricted due to the following violations: exceed_egress_quota."}'
+
+            def json(self):
+                return {"message": "Service for this project is restricted due to the following violations: exceed_egress_quota."}
+
+        mp4_bytes = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + (b"\x00" * 512)
+        with override_settings(
+            IS_PRODUCTION=True,
+            SUPABASE_URL="https://demo.supabase.co",
+            SUPABASE_SERVICE_ROLE_KEY="srv-secret",
+            SUPABASE_VIDEO_BUCKET="fix9ja-replays",
+            SUPABASE_STORAGE_PUBLIC=True,
+        ):
+            with patch("reports.video_storage.requests.post", return_value=_Quota402Resp()):
+                up_402 = client_a.post(
+                    f"/api/reports/{live_rep.id}/replay-upload/",
+                    {"video": SimpleUploadedFile("clip.mp4", mp4_bytes, content_type="video/mp4")},
+                    format="multipart",
+                )
+        self.assertEqual(up_402.status_code, 503)
+        self.assertEqual(up_402.data.get("replayStatus"), "FAILED")
+        self.assertIn("temporarily unavailable", up_402.data.get("error", "").lower())
+        live_rep.refresh_from_db()
+        self.assertEqual(live_rep.replay_status, "FAILED")
+        self.assertFalse(live_rep.is_live)
+

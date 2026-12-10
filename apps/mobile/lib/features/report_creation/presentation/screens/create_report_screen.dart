@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/constants/app_radius.dart';
@@ -61,7 +62,9 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   void initState() {
     super.initState();
     if (widget.initialMode == 'live') {
-      _isLive = true;
+      if (AppConfig.videoAndReplayUploadsAvailable) {
+        _isLive = true;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _openGoLiveStudio(context);
       });
@@ -295,7 +298,21 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
     }
   }
 
+  void _showVideoTemporarilyUnavailableNotice() {
+    ref.read(audioServiceProvider).playClickSound();
+    showFix9jaFeedbackPopup(
+      context,
+      title: 'Live Replay & Video Temporarily Paused',
+      message: AppConfig.videoUnavailableNotice,
+      isError: false,
+    );
+  }
+
   Future<void> _recordDefectVideo() async {
+    if (!AppConfig.videoAndReplayUploadsAvailable) {
+      _showVideoTemporarilyUnavailableNotice();
+      return;
+    }
     try {
       ref.read(audioServiceProvider).playClickSound();
       final XFile? video = await _picker.pickVideo(
@@ -331,6 +348,10 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   }
 
   Future<void> _pickVideoFromGallery() async {
+    if (!AppConfig.videoAndReplayUploadsAvailable) {
+      _showVideoTemporarilyUnavailableNotice();
+      return;
+    }
     try {
       ref.read(audioServiceProvider).playClickSound();
       final XFile? video = await _picker.pickVideo(
@@ -361,6 +382,10 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   }
 
   void _openGoLiveStudio(BuildContext context) {
+    if (!AppConfig.videoAndReplayUploadsAvailable) {
+      _showVideoTemporarilyUnavailableNotice();
+      return;
+    }
     ref.read(audioServiceProvider).playClickSound();
 
     showModalBottomSheet(
@@ -984,22 +1009,36 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(0, 38),
-                        backgroundColor: _recordedVideoPath != null && !_isLive ? AppColors.primary : const Color(0xFFEFF6FF),
-                        foregroundColor: _recordedVideoPath != null && !_isLive ? Colors.white : const Color(0xFF1D4ED8),
+                        backgroundColor: !AppConfig.videoAndReplayUploadsAvailable
+                            ? const Color(0xFFF1F5F9)
+                            : (_recordedVideoPath != null && !_isLive ? AppColors.primary : const Color(0xFFEFF6FF)),
+                        foregroundColor: !AppConfig.videoAndReplayUploadsAvailable
+                            ? const Color(0xFF64748B)
+                            : (_recordedVideoPath != null && !_isLive ? Colors.white : const Color(0xFF1D4ED8)),
                         elevation: 0,
-                        side: const BorderSide(color: Color(0xFF3B82F6)),
+                        side: const BorderSide(
+                          color: !AppConfig.videoAndReplayUploadsAvailable
+                              ? Color(0xFFCBD5E1)
+                              : Color(0xFF3B82F6),
+                        ),
                       ),
-                      icon: const Icon(Icons.videocam_rounded, size: 18),
-                      label: Text(_recordedVideoPath != null && !_isLive ? 'Video Recorded' : 'Record 5m Video'),
+                      icon: const Icon(Icons.videocam_off_outlined, size: 18),
+                      label: Text(
+                        !AppConfig.videoAndReplayUploadsAvailable
+                            ? 'Video (Unavailable)'
+                            : (_recordedVideoPath != null && !_isLive ? 'Video Recorded' : 'Record 5m Video'),
+                      ),
                       onPressed: _recordDefectVideo,
                     ),
                     const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.video_library_outlined, size: 18),
-                      label: const Text('Pick Video'),
-                      onPressed: _pickVideoFromGallery,
-                    ),
-                    const SizedBox(width: 8),
+                    if (AppConfig.videoAndReplayUploadsAvailable) ...[
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.video_library_outlined, size: 18),
+                        label: const Text('Pick Video'),
+                        onPressed: _pickVideoFromGallery,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: (_isRecordingVoice || _recordedVoiceClip != null || _showVoiceStudio)
@@ -1035,13 +1074,25 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(0, 38),
-                        backgroundColor: _isLive ? const Color(0xFFDC2626) : const Color(0xFFFEE2E2),
-                        foregroundColor: _isLive ? Colors.white : const Color(0xFFB91C1C),
+                        backgroundColor: !AppConfig.videoAndReplayUploadsAvailable
+                            ? const Color(0xFFF1F5F9)
+                            : (_isLive ? const Color(0xFFDC2626) : const Color(0xFFFEE2E2)),
+                        foregroundColor: !AppConfig.videoAndReplayUploadsAvailable
+                            ? const Color(0xFF64748B)
+                            : (_isLive ? Colors.white : const Color(0xFFB91C1C)),
                         elevation: 0,
-                        side: const BorderSide(color: Color(0xFFEF4444)),
+                        side: const BorderSide(
+                          color: !AppConfig.videoAndReplayUploadsAvailable
+                              ? Color(0xFFCBD5E1)
+                              : Color(0xFFEF4444),
+                        ),
                       ),
-                      icon: const Icon(Icons.sensors_rounded, size: 18),
-                      label: Text(_isLive ? 'Live Studio (Saved)' : 'Go Live Studio'),
+                      icon: const Icon(Icons.sensors_off_rounded, size: 18),
+                      label: Text(
+                        !AppConfig.videoAndReplayUploadsAvailable
+                            ? 'Live Replay (Paused)'
+                            : (_isLive ? 'Live Studio (Saved)' : 'Go Live Studio'),
+                      ),
                       onPressed: () => _openGoLiveStudio(context),
                     ),
                   ],

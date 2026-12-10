@@ -202,6 +202,11 @@ def _upload_to_supabase(
             detail = payload.get('message') or payload.get('error') or ''
         except Exception:
             detail = (resp.text or '')[:180]
+        if resp.status_code == 402 or 'exceed_egress_quota' in detail.lower():
+            raise VideoStorageError(
+                'Live replay and video storage are temporarily unavailable while cloud storage quota '
+                'is being restored. Please submit a photo or voice report instead.'
+            )
         raise VideoStorageError(
             f'Supabase Storage rejected replay upload (HTTP {resp.status_code}): {detail}'.strip()
         )

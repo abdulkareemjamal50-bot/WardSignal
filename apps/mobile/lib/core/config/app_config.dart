@@ -7,6 +7,12 @@ class AppConfig {
   /// When empty, "Rate the App" is intentionally hidden from the navigation drawer.
   static const String storeListingUrl = '';
 
+  /// Temporarily paused while Supabase Storage (`fix9ja-replays`) returns HTTP 402
+  /// `exceed_egress_quota`. Flip back to `true` once cloud video storage is restored.
+  static const bool videoAndReplayUploadsAvailable = false;
+  static const String videoUnavailableNotice =
+      'Live Replay and video attachments are temporarily unavailable while cloud video storage is being restored. Please use Photo or Voice Report instead.';
+
   /// Build-time environment ('production' by default; pass --dart-define=ENV=development for local LAN dev)
   static const String environment = String.fromEnvironment(
     'ENV',
