@@ -19,6 +19,9 @@ export const API_BASE_URL =
     ? 'https://fix9ja-mobile.onrender.com'
     : 'http://localhost:8000');
 
+// Postponed until a later release; flip to true to restore resident Live Video & Replay UI.
+export const LIVE_VIDEO_AND_REPLAY_ENABLED = false;
+
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: {

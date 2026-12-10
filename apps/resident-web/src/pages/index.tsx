@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { Layout } from '../components/Layout';
-import { api } from '../api/client';
+import { api, LIVE_VIDEO_AND_REPLAY_ENABLED } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { SocialReportCard } from '../components/SocialReportCard';
@@ -490,7 +490,11 @@ export default function HomePage() {
 
               <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-snug">
                 See What Needs Fixing in Your Community.{' '}
-                <span className="text-[#008751]">Post Photos, 5-Min Videos, Voice, or Go Live.</span>
+                <span className="text-[#008751]">
+                  {LIVE_VIDEO_AND_REPLAY_ENABLED
+                    ? 'Post Photos, 5-Min Videos, Voice, or Go Live.'
+                    : 'Post Photos, Voice Notes & Civic Reports.'}
+                </span>
               </h1>
 
               <p className="text-sm text-slate-600 leading-relaxed">
@@ -591,9 +595,11 @@ export default function HomePage() {
               {/* 1. Instagram/Facebook Stories Bar: Add Status, Live Room Circle & Clickable Civic Stories */}
               <StoriesBar
                 currentUser={user}
-                liveReports={liveAlerts.length > 0 ? liveAlerts : liveReports}
+                liveReports={LIVE_VIDEO_AND_REPLAY_ENABLED ? (liveAlerts.length > 0 ? liveAlerts : liveReports) : []}
                 reports={reports}
-                onOpenLiveModal={(rep) => setActiveLiveModalReport(rep)}
+                onOpenLiveModal={(rep) => {
+                  if (LIVE_VIDEO_AND_REPLAY_ENABLED) setActiveLiveModalReport(rep);
+                }}
                 onDeleteReport={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
                 externalViewerIndex={externalStoryIndex}
                 onCloseExternalViewer={() => setExternalStoryIndex(null)}
@@ -620,7 +626,11 @@ export default function HomePage() {
                   </Link>
                 </div>
 
-                <div className={`grid gap-2 mt-4 pt-3.5 border-t border-slate-100 ${user ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                <div
+                  className={`grid gap-2 mt-4 pt-3.5 border-t border-slate-100 ${
+                    LIVE_VIDEO_AND_REPLAY_ENABLED ? (user ? 'grid-cols-4' : 'grid-cols-3') : 'grid-cols-2'
+                  }`}
+                >
                   <Link
                     href="/report/new?mode=photo"
                     className="flex items-center justify-center space-x-2 py-2 rounded-xl hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
@@ -629,13 +639,15 @@ export default function HomePage() {
                     <span>Photo</span>
                   </Link>
 
-                  <Link
-                    href="/report/new?mode=video"
-                    className="flex items-center justify-center space-x-2 py-2 rounded-xl hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
-                  >
-                    <Icon name="video" className="w-4 h-4 text-blue-600" />
-                    <span>5m Video</span>
-                  </Link>
+                  {LIVE_VIDEO_AND_REPLAY_ENABLED && (
+                    <Link
+                      href="/report/new?mode=video"
+                      className="flex items-center justify-center space-x-2 py-2 rounded-xl hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
+                    >
+                      <Icon name="video" className="w-4 h-4 text-blue-600" />
+                      <span>5m Video</span>
+                    </Link>
+                  )}
 
                   <Link
                     href="/report/new?mode=voice"
@@ -645,7 +657,7 @@ export default function HomePage() {
                     <span>Voice / AI</span>
                   </Link>
 
-                  {user && (
+                  {LIVE_VIDEO_AND_REPLAY_ENABLED && user && (
                     <Link
                       href="/report/new?live=1"
                       className="flex items-center justify-center space-x-2 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-600 transition-colors"
@@ -984,12 +996,18 @@ export default function HomePage() {
                 <div className="space-y-4 text-xs">
                   <div className="flex items-start space-x-3">
                     <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#008751] flex items-center justify-center shrink-0">
-                      <Icon name="video" className="w-4 h-4" />
+                      <Icon name={LIVE_VIDEO_AND_REPLAY_ENABLED ? 'video' : 'camera'} className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="font-bold text-slate-900">1. Capture Photo, 5-Min Video, or Live</div>
+                      <div className="font-bold text-slate-900">
+                        {LIVE_VIDEO_AND_REPLAY_ENABLED
+                          ? '1. Capture Photo, 5-Min Video, or Live'
+                          : '1. Capture Photo or Voice Note'}
+                      </div>
                       <p className="text-slate-500 mt-0.5 leading-relaxed">
-                        Upload photos, up to a 5-minute video, record a voice note, or stream Live to alert field officers.
+                        {LIVE_VIDEO_AND_REPLAY_ENABLED
+                          ? 'Upload photos, up to a 5-minute video, record a voice note, or stream Live to alert field officers.'
+                          : 'Upload clear photos or record a voice note with your location to alert municipal field officers.'}
                       </p>
                     </div>
                   </div>

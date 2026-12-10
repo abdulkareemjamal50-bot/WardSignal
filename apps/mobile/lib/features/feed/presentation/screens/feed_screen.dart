@@ -640,13 +640,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     color: const Color(0xFF10B981),
                     onTap: () => context.push('/app/create?mode=photo'),
                   ),
-                  const SizedBox(width: 8),
-                  _buildQuickActionBtn(
-                    icon: Icons.videocam_outlined,
-                    label: '5m Video',
-                    color: const Color(0xFF3B82F6),
-                    onTap: () => context.push('/app/create?mode=video'),
-                  ),
+                  if (AppConfig.videoAndReplayUploadsAvailable) ...[
+                    const SizedBox(width: 8),
+                    _buildQuickActionBtn(
+                      icon: Icons.videocam_outlined,
+                      label: '5m Video',
+                      color: const Color(0xFF3B82F6),
+                      onTap: () => context.push('/app/create?mode=video'),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   _buildQuickActionBtn(
                     icon: Icons.mic_none_rounded,
@@ -654,13 +656,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     color: const Color(0xFFF59E0B),
                     onTap: () => context.push('/app/create?mode=voice'),
                   ),
-                  const SizedBox(width: 8),
-                  _buildQuickActionBtn(
-                    icon: Icons.sensors_rounded,
-                    label: 'Go Live',
-                    color: const Color(0xFFEF4444),
-                    onTap: () => context.push('/app/create?mode=live'),
-                  ),
+                  if (AppConfig.videoAndReplayUploadsAvailable) ...[
+                    const SizedBox(width: 8),
+                    _buildQuickActionBtn(
+                      icon: Icons.sensors_rounded,
+                      label: 'Go Live',
+                      color: const Color(0xFFEF4444),
+                      onTap: () => context.push('/app/create?mode=live'),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1455,9 +1459,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final activeRx = _selectedPostReaction[report.id];
 
     final totalEngagement = report.supportCount + report.reactionsCount;
-    final hasMedia = report.isLive ||
-        report.isReplayProcessing ||
-        (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty) ||
+    final showVideoStage = AppConfig.videoAndReplayUploadsAvailable &&
+        (report.isLive ||
+            report.isReplayProcessing ||
+            (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty));
+    final hasMedia = showVideoStage ||
         (report.coverImage != null && report.coverImage!.isNotEmpty);
 
     // Collect top reaction badges to display in the social summary row
@@ -1478,8 +1484,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       activeBadgeTypes.addAll(['LOVE', 'LIKE']);
     }
 
-    final isActuallyLive =
-        report.isLive && (report.videoUrl == null || report.videoUrl!.trim().isEmpty);
+    final isActuallyLive = AppConfig.videoAndReplayUploadsAvailable &&
+        report.isLive &&
+        (report.videoUrl == null || report.videoUrl!.trim().isEmpty);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -1648,9 +1655,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  if (isActuallyLive ||
-                      report.isReplayProcessing ||
-                      (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty))
+                  if (showVideoStage)
                     Fix9jaVideoPlayer(
                       videoUrl: report.videoUrl ?? '',
                       coverImageUrl: report.coverImage,

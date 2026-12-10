@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { LIVE_VIDEO_AND_REPLAY_ENABLED } from '../api/client';
 import { Icon, IconName } from './Icon';
 
 export const Navbar: React.FC = () => {
@@ -188,8 +189,8 @@ export const Navbar: React.FC = () => {
             );
           })}
 
-          <div className={`pt-3 border-t border-slate-100 grid gap-3 ${user ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {user && (
+          <div className={`pt-3 border-t border-slate-100 grid gap-3 ${LIVE_VIDEO_AND_REPLAY_ENABLED && user ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {LIVE_VIDEO_AND_REPLAY_ENABLED && user && (
               <Link
                 href="/report/new?live=1"
                 onClick={() => setMobileMenuOpen(false)}

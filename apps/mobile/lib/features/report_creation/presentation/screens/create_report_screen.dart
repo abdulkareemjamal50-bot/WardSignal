@@ -61,10 +61,8 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialMode == 'live') {
-      if (AppConfig.videoAndReplayUploadsAvailable) {
-        _isLive = true;
-      }
+    if (widget.initialMode == 'live' && AppConfig.videoAndReplayUploadsAvailable) {
+      _isLive = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _openGoLiveStudio(context);
       });
@@ -1006,32 +1004,20 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                       onPressed: () => _pickImage(ImageSource.gallery),
                     ),
                     const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(0, 38),
-                        backgroundColor: !AppConfig.videoAndReplayUploadsAvailable
-                            ? const Color(0xFFF1F5F9)
-                            : (_recordedVideoPath != null && !_isLive ? AppColors.primary : const Color(0xFFEFF6FF)),
-                        foregroundColor: !AppConfig.videoAndReplayUploadsAvailable
-                            ? const Color(0xFF64748B)
-                            : (_recordedVideoPath != null && !_isLive ? Colors.white : const Color(0xFF1D4ED8)),
-                        elevation: 0,
-                        side: const BorderSide(
-                          color: !AppConfig.videoAndReplayUploadsAvailable
-                              ? Color(0xFFCBD5E1)
-                              : Color(0xFF3B82F6),
-                        ),
-                      ),
-                      icon: const Icon(Icons.videocam_off_outlined, size: 18),
-                      label: Text(
-                        !AppConfig.videoAndReplayUploadsAvailable
-                            ? 'Video (Unavailable)'
-                            : (_recordedVideoPath != null && !_isLive ? 'Video Recorded' : 'Record 5m Video'),
-                      ),
-                      onPressed: _recordDefectVideo,
-                    ),
-                    const SizedBox(width: 8),
                     if (AppConfig.videoAndReplayUploadsAvailable) ...[
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          backgroundColor: _recordedVideoPath != null && !_isLive ? AppColors.primary : const Color(0xFFEFF6FF),
+                          foregroundColor: _recordedVideoPath != null && !_isLive ? Colors.white : const Color(0xFF1D4ED8),
+                          elevation: 0,
+                          side: const BorderSide(color: Color(0xFF3B82F6)),
+                        ),
+                        icon: const Icon(Icons.videocam_rounded, size: 18),
+                        label: Text(_recordedVideoPath != null && !_isLive ? 'Video Recorded' : 'Record 5m Video'),
+                        onPressed: _recordDefectVideo,
+                      ),
+                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.video_library_outlined, size: 18),
                         label: const Text('Pick Video'),
@@ -1070,31 +1056,21 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                         }
                       },
                     ),
-                    const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(0, 38),
-                        backgroundColor: !AppConfig.videoAndReplayUploadsAvailable
-                            ? const Color(0xFFF1F5F9)
-                            : (_isLive ? const Color(0xFFDC2626) : const Color(0xFFFEE2E2)),
-                        foregroundColor: !AppConfig.videoAndReplayUploadsAvailable
-                            ? const Color(0xFF64748B)
-                            : (_isLive ? Colors.white : const Color(0xFFB91C1C)),
-                        elevation: 0,
-                        side: const BorderSide(
-                          color: !AppConfig.videoAndReplayUploadsAvailable
-                              ? Color(0xFFCBD5E1)
-                              : Color(0xFFEF4444),
+                    if (AppConfig.videoAndReplayUploadsAvailable) ...[
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          backgroundColor: _isLive ? const Color(0xFFDC2626) : const Color(0xFFFEE2E2),
+                          foregroundColor: _isLive ? Colors.white : const Color(0xFFB91C1C),
+                          elevation: 0,
+                          side: const BorderSide(color: Color(0xFFEF4444)),
                         ),
+                        icon: const Icon(Icons.sensors_rounded, size: 18),
+                        label: Text(_isLive ? 'Live Studio (Saved)' : 'Go Live Studio'),
+                        onPressed: () => _openGoLiveStudio(context),
                       ),
-                      icon: const Icon(Icons.sensors_off_rounded, size: 18),
-                      label: Text(
-                        !AppConfig.videoAndReplayUploadsAvailable
-                            ? 'Live Replay (Paused)'
-                            : (_isLive ? 'Live Studio (Saved)' : 'Go Live Studio'),
-                      ),
-                      onPressed: () => _openGoLiveStudio(context),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -1207,14 +1183,15 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-
-              // Video Link Input (Web Parity)
-              Fix9jaTextField(
-                label: '5-Minute Video Evidence Link (Optional)',
-                hintText: 'e.g. https://youtu.be/... or cloud video URL',
-                controller: _videoUrlController,
-              ),
+              if (AppConfig.videoAndReplayUploadsAvailable) ...[
+                const SizedBox(height: 12),
+                // Video Link Input (Web Parity)
+                Fix9jaTextField(
+                  label: '5-Minute Video Evidence Link (Optional)',
+                  hintText: 'e.g. https://youtu.be/... or cloud video URL',
+                  controller: _videoUrlController,
+                ),
+              ],
               const SizedBox(height: 18),
 
               // Severity (Overflow-Safe Horizontal Chips)

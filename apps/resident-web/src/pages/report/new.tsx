@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { Layout } from '../../components/Layout';
 import { Button, Card } from '@design-system/react';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../api/client';
+import { api, LIVE_VIDEO_AND_REPLAY_ENABLED } from '../../api/client';
 import { Icon, IconName } from '../../components/Icon';
 
 const VISUAL_CATEGORIES: {
@@ -239,8 +239,8 @@ export default function NewReportPage() {
   const [error, setError] = useState<string>('');
   const [createdReport, setCreatedReport] = useState<any | null>(null);
 
-  // Temporarily paused while Supabase Storage (`fix9ja-replays`) returns HTTP 402 `exceed_egress_quota`.
-  const VIDEO_AND_REPLAY_UNAVAILABLE = true;
+  // Postponed until a later release; controlled centrally via LIVE_VIDEO_AND_REPLAY_ENABLED.
+  const VIDEO_AND_REPLAY_UNAVAILABLE = !LIVE_VIDEO_AND_REPLAY_ENABLED;
   const VIDEO_UNAVAILABLE_MESSAGE =
     'Live Broadcast Replay and video attachments are temporarily unavailable while cloud video storage is being restored. Please attach Photos or a Voice Note instead.';
 
@@ -262,15 +262,16 @@ export default function NewReportPage() {
       .catch(() => {});
 
     const isPhone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
-    if (router.query.live === '1' && (isPhone || VIDEO_AND_REPLAY_UNAVAILABLE) && user) {
+    if (!VIDEO_AND_REPLAY_UNAVAILABLE && router.query.live === '1' && isPhone && user) {
       setMediaTab('live');
-      if (!VIDEO_AND_REPLAY_UNAVAILABLE) {
-        setIsLiveReport(true);
-      }
-    } else if (router.query.mode === 'video') {
+      setIsLiveReport(true);
+    } else if (!VIDEO_AND_REPLAY_UNAVAILABLE && router.query.mode === 'video') {
       setMediaTab('video');
     } else if (router.query.mode === 'voice') {
       setMediaTab('voice');
+    } else if (router.query.live === '1' || router.query.mode === 'video') {
+      setMediaTab('photo');
+      setIsLiveReport(false);
     }
   }, [user, isLoading, router.query]);
 
@@ -1608,14 +1609,24 @@ export default function NewReportPage() {
               </div>
             </Card>
 
-            {/* STEP 4: Multimedia Capture (Photo, 5-Min Video, Native Voice, Go Live) */}
+            {/* STEP 4: Multimedia Capture (Photo & Voice; Video & Go Live restored when LIVE_VIDEO_AND_REPLAY_ENABLED is true) */}
             <Card className="p-5 sm:p-6 bg-white border border-slate-200/90 rounded-3xl shadow-2xs space-y-4">
               <label className="block text-sm font-bold text-slate-900">
-                4. Capture Media, Native Voice, or Go Live
+                {LIVE_VIDEO_AND_REPLAY_ENABLED
+                  ? '4. Capture Media, Native Voice, or Go Live'
+                  : '4. Capture Photo or Native Voice'}
               </label>
 
               {/* Media Mode Selector Tabs */}
-              <div className={`grid gap-2 ${isPhoneViewport && user ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+              <div
+                className={`grid gap-2 ${
+                  LIVE_VIDEO_AND_REPLAY_ENABLED
+                    ? isPhoneViewport && user
+                      ? 'grid-cols-2 sm:grid-cols-4'
+                      : 'grid-cols-3'
+                    : 'grid-cols-2'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -1632,21 +1643,23 @@ export default function NewReportPage() {
                   <span>Photo</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMediaTab('video');
-                    setIsLiveReport(false);
-                  }}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
-                    mediaTab === 'video'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon name="video" className="w-4 h-4" />
-                  <span>{VIDEO_AND_REPLAY_UNAVAILABLE ? 'Video (Paused)' : '5-Min Video'}</span>
-                </button>
+                {LIVE_VIDEO_AND_REPLAY_ENABLED && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaTab('video');
+                      setIsLiveReport(false);
+                    }}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
+                      mediaTab === 'video'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon name="video" className="w-4 h-4" />
+                    <span>5-Min Video</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1664,26 +1677,22 @@ export default function NewReportPage() {
                   <span>Native Voice</span>
                 </button>
 
-                {user && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMediaTab('live');
-                    setIsLiveReport(!VIDEO_AND_REPLAY_UNAVAILABLE);
-                  }}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
-                    VIDEO_AND_REPLAY_UNAVAILABLE
-                      ? mediaTab === 'live'
-                        ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                      : mediaTab === 'live'
-                      ? 'bg-red-600 text-white border-red-600'
-                      : 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'
-                  }`}
-                >
-                  <Icon name="radio" className="w-4 h-4" />
-                  <span>{VIDEO_AND_REPLAY_UNAVAILABLE ? 'Live Replay (Paused)' : 'Go Live'}</span>
-                </button>
+                {LIVE_VIDEO_AND_REPLAY_ENABLED && user && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaTab('live');
+                      setIsLiveReport(true);
+                    }}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors flex items-center justify-center space-x-2 ${
+                      mediaTab === 'live'
+                        ? 'bg-red-600 text-white border-red-600'
+                        : 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'
+                    }`}
+                  >
+                    <Icon name="radio" className="w-4 h-4" />
+                    <span>Go Live</span>
+                  </button>
                 )}
               </div>
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { LIVE_VIDEO_AND_REPLAY_ENABLED } from '../api/client';
 import { Icon } from './Icon';
 import { useTheme } from '../context/ThemeContext';
 
@@ -51,12 +52,14 @@ export const Footer: React.FC = () => {
                   Community Map
                 </Link>
               </li>
-              <li className="md:hidden">
-                <Link href="/report/new?live=1" className="text-red-600 hover:text-red-700 font-semibold transition-colors flex items-center space-x-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
-                  <span>Live Video Stream</span>
-                </Link>
-              </li>
+              {LIVE_VIDEO_AND_REPLAY_ENABLED && (
+                <li className="md:hidden">
+                  <Link href="/report/new?live=1" className="text-red-600 hover:text-red-700 font-semibold transition-colors flex items-center space-x-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
+                    <span>Live Video Stream</span>
+                  </Link>
+                </li>
+              )}
               <li>
                 <Link href="/report/new" className="hover:text-[#008751] transition-colors">
                   New Incident Report

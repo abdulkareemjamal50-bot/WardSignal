@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/audio_service_provider.dart';
 import '../../../../core/widgets/fix9ja_avatar.dart';
@@ -68,9 +69,11 @@ class CivicStoriesBar extends ConsumerWidget {
     // Identify whether the current user has an active live broadcast.
     // Strict truth: ONLY active live broadcasts (never completed replays with videoUrl).
     ReportModel? myActiveLive;
-    final activeLiveReports = feedState.reports
-        .where((r) => r.isLive && (r.videoUrl == null || r.videoUrl!.trim().isEmpty))
-        .toList();
+    final activeLiveReports = AppConfig.videoAndReplayUploadsAvailable
+        ? feedState.reports
+            .where((r) => r.isLive && (r.videoUrl == null || r.videoUrl!.trim().isEmpty))
+            .toList()
+        : const <ReportModel>[];
 
     // Unify active live broadcasters + 24h stories strictly by stable userId
     // so ONE user = ONE permanent profile circle (never duplicated!).
