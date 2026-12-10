@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 // @ts-ignore
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { api, API_BASE_URL } from '../api/client';
+import { api, API_BASE_URL, LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon, ReactionBadge } from './Icon';
 
@@ -83,7 +83,8 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     const viewerName = user?.name || (user?.email ? user.email.split('@')[0] : 'Resident');
     const shouldPollLive =
       Boolean(report.isLive) ||
-      String(report.replayStatus || '').toUpperCase() === 'PROCESSING';
+      (LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED &&
+        String(report.replayStatus || '').toUpperCase() === 'PROCESSING');
 
     let joinedLive = false;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
@@ -126,9 +127,13 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                 return state.reactionsCount;
               });
             }
-            // Stop polling immediately once the broadcast has finished and is no longer PROCESSING
+            // Stop polling immediately once the broadcast has finished (and is no longer PROCESSING when replay is enabled)
             const statusUpper = String(state.replayStatus || state.report?.replayStatus || '').toUpperCase();
-            if (!state.isLive && statusUpper !== 'PROCESSING' && pollInterval) {
+            if (
+              !state.isLive &&
+              (!LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED || statusUpper !== 'PROCESSING') &&
+              pollInterval
+            ) {
               clearInterval(pollInterval);
               pollInterval = null;
             }
@@ -158,7 +163,9 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [comments.length]);
 
-  const rawVideoUrl = liveState?.report?.videoUrl || report.videoUrl || '';
+  const rawVideoUrl = LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+    ? liveState?.report?.videoUrl || report.videoUrl || ''
+    : '';
   const resolvedVideoUrl =
     typeof rawVideoUrl === 'string' && rawVideoUrl.startsWith('/')
       ? `${API_BASE_URL}${rawVideoUrl}`
@@ -369,6 +376,25 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                   </div>
                 </div>
               )
+            ) : !LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED ? (
+              <div className="relative w-full h-full flex items-center justify-center">
+                {resolvedCover && (
+                  <img
+                    src={resolvedCover}
+                    alt={report.title}
+                    className="absolute inset-0 w-full h-full object-contain opacity-30"
+                  />
+                )}
+                <div className="relative z-10 p-8 text-center space-y-3 max-w-sm">
+                  <div className="w-16 h-16 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mx-auto text-emerald-300">
+                    <Icon name="radio" className="w-8 h-8" />
+                  </div>
+                  <p className="text-base font-extrabold text-white">Live Broadcast Ended</p>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    This live broadcast has ended. Replay playback is not enabled for ended broadcasts, but comments and report details remain available.
+                  </p>
+                </div>
+              </div>
             ) : (liveState?.replayStatus || report.replayStatus) === 'PROCESSING' ? (
               <div className="p-8 text-center space-y-3">
                 <div className="w-10 h-10 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin mx-auto" />
@@ -470,10 +496,15 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
                     <span>LIVE • {formatTimer(elapsedSec)}</span>
                   </span>
-                ) : (
+                ) : LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED ? (
                   <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-[#008751] text-white text-[10px] font-black tracking-wider uppercase shadow-lg">
                     <Icon name="video" className="w-3 h-3" />
                     <span>SAVED REPLAY</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-slate-700 text-white text-[10px] font-black tracking-wider uppercase shadow-lg">
+                    <Icon name="radio" className="w-3 h-3" />
+                    <span>LIVE ENDED</span>
                   </span>
                 )}
 
@@ -611,7 +642,13 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
           <div className="p-4 border-b border-white/10 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-extrabold text-white flex items-center space-x-2">
-                <span>{isCurrentlyLive ? 'Live Community Chat' : 'Broadcast Comments & Replay'}</span>
+                <span>
+                  {isCurrentlyLive
+                    ? 'Live Community Chat'
+                    : LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+                    ? 'Broadcast Comments & Replay'
+                    : 'Broadcast Comments'}
+                </span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-emerald-300 font-bold">
                   {comments.length}
                 </span>

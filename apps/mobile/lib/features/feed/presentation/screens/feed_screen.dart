@@ -1459,10 +1459,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final activeRx = _selectedPostReaction[report.id];
 
     final totalEngagement = report.supportCount + report.reactionsCount;
-    final showVideoStage = AppConfig.videoAndReplayUploadsAvailable &&
-        (report.isLive ||
-            report.isReplayProcessing ||
+    final isActuallyLive = AppConfig.videoAndLiveBroadcastUiEnabled &&
+        report.isLive &&
+        (report.videoUrl == null || report.videoUrl!.trim().isEmpty);
+    final showReplayStage = AppConfig.liveReplaySavingAndPlaybackEnabled &&
+        (report.isReplayProcessing ||
             (report.videoUrl != null && report.videoUrl!.trim().isNotEmpty));
+    final showVideoStage = isActuallyLive || showReplayStage;
     final hasMedia = showVideoStage ||
         (report.coverImage != null && report.coverImage!.isNotEmpty);
 
@@ -1483,10 +1486,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (activeBadgeTypes.isEmpty && totalEngagement > 0) {
       activeBadgeTypes.addAll(['LOVE', 'LIKE']);
     }
-
-    final isActuallyLive = AppConfig.videoAndReplayUploadsAvailable &&
-        report.isLive &&
-        (report.videoUrl == null || report.videoUrl!.trim().isEmpty);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),

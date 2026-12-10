@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/audio_service.dart';
 import '../../../../core/services/audio_service_provider.dart';
@@ -468,9 +469,12 @@ class _LiveBroadcastStudioModalState
       _audioService.playSuccessSound();
       showPhoneTopNotificationBanner(
         context,
-        title: 'Live Replay Saved to Feed',
-        message:
-            'Your live replay "${updated.title}" is permanently saved and playable on the community feed.',
+        title: AppConfig.liveReplaySavingAndPlaybackEnabled
+            ? 'Live Replay Saved to Feed'
+            : 'Live Broadcast Ended',
+        message: AppConfig.liveReplaySavingAndPlaybackEnabled
+            ? 'Your live replay "${updated.title}" is permanently saved and playable on the community feed.'
+            : 'Your live broadcast "${updated.title}" has ended cleanly.',
       );
       _liveController.resetSession();
       Navigator.of(context).pop();
@@ -965,7 +969,9 @@ class _LiveBroadcastStudioModalState
                         label: const FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            'END LIVE & SAVE REPLAY',
+                            AppConfig.liveReplaySavingAndPlaybackEnabled
+                                ? 'END LIVE & SAVE REPLAY'
+                                : 'END LIVE BROADCAST',
                             maxLines: 1,
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
@@ -1017,7 +1023,9 @@ class _LiveBroadcastStudioModalState
       builder: (c) => AlertDialog(
         title: const Text('End Live Broadcast?'),
         content: const Text(
-          'Your live stream is currently active. Save the replay to the feed or discard this broadcast?',
+          AppConfig.liveReplaySavingAndPlaybackEnabled
+              ? 'Your live stream is currently active. Save the replay to the feed or discard this broadcast?'
+              : 'Your live stream is currently active. End this broadcast now or discard it?',
         ),
         actions: [
           TextButton(
@@ -1040,7 +1048,9 @@ class _LiveBroadcastStudioModalState
               Navigator.pop(c);
               _stopBroadcast(discard: false);
             },
-            child: const Text('End & Save'),
+            child: const Text(
+              AppConfig.liveReplaySavingAndPlaybackEnabled ? 'End & Save' : 'End Live',
+            ),
           ),
         ],
       ),
@@ -1075,9 +1085,11 @@ class _LiveBroadcastStudioModalState
               ),
               const SizedBox(height: 20),
               Text(
-                hasProgress
-                    ? 'Uploading Live Replay ($pct%)...'
-                    : 'Finalizing & Verifying Live Replay...',
+                !AppConfig.liveReplaySavingAndPlaybackEnabled
+                    ? 'Ending Live Broadcast...'
+                    : (hasProgress
+                        ? 'Uploading Live Replay ($pct%)...'
+                        : 'Finalizing & Verifying Live Replay...'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,
@@ -1087,9 +1099,11 @@ class _LiveBroadcastStudioModalState
               ),
               const SizedBox(height: 8),
               Text(
-                liveState.fileSizeStr != '0 MB' && liveState.fileSizeStr != '0.0 MB'
-                    ? 'Broadcast ended cleanly. Uploading ${liveState.fileSizeStr} MP4 to persistent storage and verifying playback.'
-                    : 'Closing live room, finalizing MP4 recording, and verifying persistent storage.',
+                !AppConfig.liveReplaySavingAndPlaybackEnabled
+                    ? 'Closing your live room cleanly.'
+                    : (liveState.fileSizeStr != '0 MB' && liveState.fileSizeStr != '0.0 MB'
+                        ? 'Broadcast ended cleanly. Uploading ${liveState.fileSizeStr} MP4 to persistent storage and verifying playback.'
+                        : 'Closing live room, finalizing MP4 recording, and verifying persistent storage.'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white60, fontSize: 13),
               ),
@@ -1102,10 +1116,12 @@ class _LiveBroadcastStudioModalState
 
   Widget _buildReplaySummaryScreen(LiveBroadcastState liveState) {
     final isFailed = liveState.phase == LiveBroadcastPhase.saveFailed;
-    final previewUrl = liveState.savedReport?.videoUrl ??
-        (liveState.finalVideoPath != null
-            ? 'file://${liveState.finalVideoPath}'
-            : null);
+    final previewUrl = AppConfig.liveReplaySavingAndPlaybackEnabled
+        ? (liveState.savedReport?.videoUrl ??
+            (liveState.finalVideoPath != null
+                ? 'file://${liveState.finalVideoPath}'
+                : null))
+        : null;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -1134,7 +1150,9 @@ class _LiveBroadcastStudioModalState
                     child: Text(
                       isFailed
                           ? 'Live Ended — Replay Upload Needs Retry'
-                          : 'Live Ended & Saved to Feed',
+                          : (AppConfig.liveReplaySavingAndPlaybackEnabled
+                              ? 'Live Ended & Saved to Feed'
+                              : 'Live Broadcast Ended'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1208,8 +1226,16 @@ class _LiveBroadcastStudioModalState
                     child: Row(
                       children: [
                         Expanded(child: _buildStatColumn('DURATION', liveState.durationStr)),
-                        Expanded(child: _buildStatColumn('SIZE', liveState.fileSizeStr)),
-                        Expanded(child: _buildStatColumn('STATUS', isFailed ? 'RETRY' : 'SAVED')),
+                        if (AppConfig.liveReplaySavingAndPlaybackEnabled)
+                          Expanded(child: _buildStatColumn('SIZE', liveState.fileSizeStr)),
+                        Expanded(
+                          child: _buildStatColumn(
+                            'STATUS',
+                            isFailed
+                                ? 'RETRY'
+                                : (AppConfig.liveReplaySavingAndPlaybackEnabled ? 'SAVED' : 'ENDED'),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1323,8 +1349,10 @@ class _LiveBroadcastStudioModalState
                             : const Icon(Icons.check_rounded, size: 20),
                         label: Text(
                           _isSavingMetadata
-                              ? 'UPDATING REPLAY...'
-                              : 'DONE & VIEW REPLAY IN FEED',
+                              ? 'UPDATING DETAILS...'
+                              : (AppConfig.liveReplaySavingAndPlaybackEnabled
+                                  ? 'DONE & VIEW REPLAY IN FEED'
+                                  : 'DONE & RETURN TO FEED'),
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 14,

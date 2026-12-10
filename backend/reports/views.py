@@ -1339,18 +1339,29 @@ class ReportListCreateView(APIView):
         elif not isinstance(images, list):
             images = list(images) if images else []
 
+        uploaded_video_files = []
         if hasattr(request, 'FILES') and request.FILES:
             for file_key in request.FILES:
                 for up_file in request.FILES.getlist(file_key):
-                    ctype = getattr(up_file, 'content_type', '') or 'image/jpeg'
+                    ctype = getattr(up_file, 'content_type', '') or ''
+                    fname = (getattr(up_file, 'name', '') or '').lower()
                     if ctype.startswith('image/'):
                         b64_img = base64.b64encode(up_file.read()).decode('ascii')
                         images.append(f"data:{ctype};base64,{b64_img}")
+                    elif ctype.startswith('video/') or fname.endswith(('.mp4', '.webm', '.mov')):
+                        uploaded_video_files.append(up_file)
         video_url = data.get('videoUrl')
         audio_url = data.get('audioUrl')
-        # If a final video_url is already supplied on creation, the broadcast is already finished (saved replay)
-        has_final_video = bool(video_url and isinstance(video_url, str) and video_url.strip())
-        is_live = bool(data.get('isLive')) and not has_final_video
+        # If a final video file or videoUrl is supplied on creation, treat as an ordinary video report (not active live)
+        has_final_video = bool(uploaded_video_files) or bool(
+            video_url and isinstance(video_url, str) and video_url.strip()
+        )
+        raw_is_live = data.get('isLive')
+        if isinstance(raw_is_live, str):
+            parsed_is_live = raw_is_live.strip().lower() in ('true', '1', 'yes', 'on')
+        else:
+            parsed_is_live = bool(raw_is_live)
+        is_live = parsed_is_live and not has_final_video
 
         if not title or not isinstance(title, str) or not title.strip():
             return Response({'error': 'Title is required'}, status=status.HTTP_400_BAD_REQUEST)
@@ -1437,15 +1448,6 @@ class ReportListCreateView(APIView):
 
         report = Report.objects.create(**create_kwargs)
 
-        uploaded_video_files = []
-        if hasattr(request, 'FILES') and request.FILES:
-            for file_key in request.FILES:
-                for up_file in request.FILES.getlist(file_key):
-                    ctype = getattr(up_file, 'content_type', '') or ''
-                    fname = (getattr(up_file, 'name', '') or '').lower()
-                    if ctype.startswith('video/') or fname.endswith(('.mp4', '.webm', '.mov')):
-                        uploaded_video_files.append(up_file)
-
         final_images = list(images) if isinstance(images, list) else []
         if uploaded_video_files or (video_url and isinstance(video_url, str) and video_url.strip()):
             try:
@@ -1462,9 +1464,25 @@ class ReportListCreateView(APIView):
                     'replay_status', 'replay_error',
                 ])
             except VideoStorageError as vid_err:
-                report.replay_status = 'FAILED'
-                report.replay_error = str(vid_err)
-                report.save(update_fields=['replay_status', 'replay_error'])
+                err_msg = str(vid_err)
+                err_lower = err_msg.lower()
+                is_unavailable = (
+                    'not configured' in err_lower
+                    or 'temporarily unavailable' in err_lower
+                    or 'quota' in err_lower
+                    or 'failed to upload' in err_lower
+                )
+                try:
+                    report.delete()
+                except Exception:
+                    pass
+                return Response(
+                    {
+                        'error': err_msg,
+                        'code': 'VIDEO_STORAGE_UNAVAILABLE' if is_unavailable else 'INVALID_VIDEO_UPLOAD',
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE if is_unavailable else status.HTTP_400_BAD_REQUEST,
+                )
 
         lat_val = float(latitude) if latitude is not None and str(latitude).strip() != '' else 9.0765
         lng_val = float(longitude) if longitude is not None and str(longitude).strip() != '' else 7.3986

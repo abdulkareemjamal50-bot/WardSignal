@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:dio/dio.dart';
 import '../../../../core/network/dio_client.dart';
 import '../models/category_model.dart';
@@ -26,6 +28,8 @@ abstract class IReportsRemoteDataSource {
     double? longitude,
     List<String>? images,
     String? videoUrl,
+    String? videoFilePath,
+    int? videoDurationSeconds,
     String? audioUrl,
     bool isLive = false,
     String? reporterName,
@@ -141,6 +145,8 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
     double? longitude,
     List<String>? images,
     String? videoUrl,
+    String? videoFilePath,
+    int? videoDurationSeconds,
     String? audioUrl,
     bool isLive = false,
     String? reporterName,
@@ -148,6 +154,60 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
     String? userId,
   }) async {
     try {
+      final trimmedVideoPath = videoFilePath?.trim() ?? '';
+      final hasLocalVideoFile =
+          trimmedVideoPath.isNotEmpty && File(trimmedVideoPath).existsSync();
+
+      if (hasLocalVideoFile) {
+        final filename = trimmedVideoPath.split(RegExp(r'[/\\]')).last;
+        final lowerName = filename.toLowerCase();
+        final videoSubType = lowerName.endsWith('.webm')
+            ? 'webm'
+            : lowerName.endsWith('.mov')
+                ? 'quicktime'
+                : 'mp4';
+
+        final formMap = <String, dynamic>{
+          'title': title.trim(),
+          'description': description.trim(),
+          'categoryId': categoryId,
+          'severity': severity,
+          'publicArea': publicArea?.trim() ?? 'Nigeria',
+          'latitude': (latitude ?? 9.0765).toString(),
+          'longitude': (longitude ?? 7.3986).toString(),
+          'images': jsonEncode(images ?? const <String>[]),
+          'isLive': isLive ? 'true' : 'false',
+          if (audioUrl != null && audioUrl.trim().isNotEmpty) 'audioUrl': audioUrl,
+          if (videoDurationSeconds != null && videoDurationSeconds > 0)
+            'durationSeconds': videoDurationSeconds.toString(),
+          if (reporterName != null && reporterName.trim().isNotEmpty) ...{
+            'reporterName': reporterName.trim(),
+            'userName': reporterName.trim(),
+          },
+          if (userEmail != null && userEmail.trim().isNotEmpty)
+            'userEmail': userEmail.trim(),
+          if (userId != null && userId.trim().isNotEmpty) 'userId': userId.trim(),
+          'video': await MultipartFile.fromFile(
+            trimmedVideoPath,
+            filename: filename.isNotEmpty ? filename : 'evidence_720p.mp4',
+            contentType: DioMediaType('video', videoSubType),
+          ),
+        };
+
+        final response = await _dioClient.dio.post(
+          '/api/reports/',
+          data: FormData.fromMap(formMap),
+          options: Options(
+            contentType: 'multipart/form-data',
+            sendTimeout: const Duration(seconds: 180),
+            receiveTimeout: const Duration(seconds: 180),
+          ),
+        );
+        final data = response.data as Map<String, dynamic>;
+        final reportJson = (data['report'] ?? data) as Map<String, dynamic>;
+        return ReportModel.fromJson(reportJson);
+      }
+
       final payload = <String, dynamic>{
         'title': title.trim(),
         'description': description.trim(),
@@ -160,6 +220,8 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
         'videoUrl': videoUrl,
         'audioUrl': audioUrl,
         'isLive': isLive,
+        if (videoDurationSeconds != null && videoDurationSeconds > 0)
+          'durationSeconds': videoDurationSeconds,
       };
       if (reporterName != null && reporterName.trim().isNotEmpty) {
         payload['reporterName'] = reporterName.trim();

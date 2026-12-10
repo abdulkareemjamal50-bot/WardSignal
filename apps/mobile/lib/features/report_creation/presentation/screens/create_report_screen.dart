@@ -20,6 +20,7 @@ import '../../../../core/widgets/fix9ja_top_navbar.dart';
 import '../../../../core/widgets/fix9ja_voice_note_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import 'package:fix9ja/features/reports/presentation/controllers/reports_controller.dart';
+import '../widgets/evidence_video_recorder_modal.dart';
 import '../widgets/live_broadcast_studio_modal.dart';
 
 class CreateReportScreen extends ConsumerStatefulWidget {
@@ -54,6 +55,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   Timer? _ampTimer;
   final VoiceRecorderService _voiceRecorder = VoiceRecorderService();
   String? _recordedVideoPath;
+  int? _recordedVideoDurationSeconds;
 
   final List<String> _base64Images = [];
   final ImagePicker _picker = ImagePicker();
@@ -313,30 +315,51 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
     }
     try {
       ref.read(audioServiceProvider).playClickSound();
-      final XFile? video = await _picker.pickVideo(
-        source: ImageSource.camera,
-        maxDuration: const Duration(minutes: 5),
+      final recorded = await showModalBottomSheet<RecordedEvidenceVideo>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => EvidenceVideoRecorderModal(
+          locationTag: _publicAreaController.text.isNotEmpty
+              ? _publicAreaController.text
+              : 'Nigeria Civic Network',
+        ),
       );
-      if (video != null) {
-        final file = File(video.path);
-        final sizeBytes = await file.length();
-        final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
-        setState(() {
-          _recordedVideoPath = video.path;
-          _videoUrlController.text = 'file://${video.path}';
-        });
-        ref.read(audioServiceProvider).playSuccessSound();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Defect Video recorded ($sizeMb MB) and attached to report.'),
-              backgroundColor: AppColors.primary,
+      if (!mounted || recorded == null) return;
+
+      const maxVideoBytes = 75 * 1024 * 1024;
+      if (recorded.sizeBytes > maxVideoBytes) {
+        ref.read(audioServiceProvider).playErrorSound();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Recorded video exceeds the 75 MB upload limit. Please record a shorter clip.',
             ),
-          );
-        }
+            backgroundColor: AppColors.accentRed,
+          ),
+        );
+        return;
       }
+
+      final sizeMb = (recorded.sizeBytes / (1024 * 1024)).toStringAsFixed(1);
+      setState(() {
+        _isLive = false;
+        _recordedVideoPath = recorded.path;
+        _recordedVideoDurationSeconds =
+            recorded.durationSeconds > 0 ? recorded.durationSeconds : null;
+        _videoUrlController.text = 'file://${recorded.path}';
+      });
+      ref.read(audioServiceProvider).playSuccessSound();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Evidence video recorded (${recorded.qualityLabel} • $sizeMb MB) and attached.',
+          ),
+          backgroundColor: AppColors.primary,
+        ),
+      );
     } catch (e) {
-      debugPrint('Error recording video: ');
+      debugPrint('Error recording video: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Video recording error.')),
@@ -359,9 +382,26 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
       if (video != null) {
         final file = File(video.path);
         final sizeBytes = await file.length();
+        const maxVideoBytes = 75 * 1024 * 1024;
+        if (sizeBytes > maxVideoBytes) {
+          ref.read(audioServiceProvider).playErrorSound();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Selected video is larger than 75 MB. Please choose a shorter clip or use Record 5m Video (720p).',
+                ),
+                backgroundColor: AppColors.accentRed,
+              ),
+            );
+          }
+          return;
+        }
         final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
         setState(() {
+          _isLive = false;
           _recordedVideoPath = video.path;
+          _recordedVideoDurationSeconds = null;
           _videoUrlController.text = 'file://${video.path}';
         });
         ref.read(audioServiceProvider).playSuccessSound();
@@ -375,7 +415,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         }
       }
     } catch (e) {
-      debugPrint('Error picking video: ');
+      debugPrint('Error picking video: $e');
     }
   }
 
@@ -393,6 +433,9 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
       builder: (ctx) => LiveBroadcastStudioModal(
         locationTag: _publicAreaController.text.isNotEmpty ? _publicAreaController.text : 'Nigeria Civic Network',
         onVideoSaved: (videoPath, durationStr, sizeStr) {
+          if (!AppConfig.liveReplaySavingAndPlaybackEnabled || videoPath.trim().isEmpty) {
+            return;
+          }
           setState(() {
             _isLive = true;
             _recordedVideoPath = videoPath;
@@ -696,14 +739,18 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         await _stopVoiceRecording();
       }
 
-      String? finalVideoPayload = _videoUrlController.text.trim().isNotEmpty ? _videoUrlController.text.trim() : null;
+      String? localVideoFilePath;
       if (_recordedVideoPath != null) {
         final vFile = File(_recordedVideoPath!);
         if (vFile.existsSync()) {
-          final bytes = await vFile.readAsBytes();
-          finalVideoPayload = 'data:video/mp4;base64,${base64Encode(bytes)}';
+          localVideoFilePath = _recordedVideoPath;
         }
       }
+      final rawVideoLink = _videoUrlController.text.trim();
+      final String? externalVideoUrl =
+          (localVideoFilePath == null && rawVideoLink.isNotEmpty && !rawVideoLink.startsWith('file://'))
+              ? rawVideoLink
+              : null;
 
       String? finalAudioPayload;
       if (_recordedVoiceClip != null) {
@@ -737,7 +784,9 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
         latitude: _latitude ?? 9.0765,
         longitude: _longitude ?? 7.3986,
         images: _base64Images,
-        videoUrl: finalVideoPayload,
+        videoUrl: externalVideoUrl,
+        videoFilePath: localVideoFilePath,
+        videoDurationSeconds: _recordedVideoDurationSeconds,
         audioUrl: finalAudioPayload,
         isLive: _isLive,
         reporterName: currentUser?.name,
@@ -1140,6 +1189,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                           setState(() {
                             _isLive = false;
                             _recordedVideoPath = null;
+                            _recordedVideoDurationSeconds = null;
                             _videoUrlController.clear();
                           });
                         },

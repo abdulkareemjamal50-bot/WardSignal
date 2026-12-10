@@ -7,11 +7,17 @@ class AppConfig {
   /// When empty, "Rate the App" is intentionally hidden from the navigation drawer.
   static const String storeListingUrl = '';
 
-  /// Temporarily paused while Supabase Storage (`fix9ja-replays`) returns HTTP 402
-  /// `exceed_egress_quota`. Flip back to `true` once cloud video storage is restored.
-  static const bool videoAndReplayUploadsAvailable = false;
+  /// Enables 5-minute video capture/upload UI, Go Live studio, and active live viewing.
+  static const bool videoAndLiveBroadcastUiEnabled = true;
+
+  /// Postponed until a later release: when false, ending a live broadcast does NOT
+  /// save or upload a replay video, and ended broadcasts do not offer replay playback.
+  static const bool liveReplaySavingAndPlaybackEnabled = false;
+
+  /// Backward-compatible alias for UI surfaces gated on video/live capture.
+  static const bool videoAndReplayUploadsAvailable = videoAndLiveBroadcastUiEnabled;
   static const String videoUnavailableNotice =
-      'Live Replay and video attachments are temporarily unavailable while cloud video storage is being restored. Please use Photo or Voice Report instead.';
+      'Live replay saving is postponed until a later version.';
 
   /// Build-time environment ('production' by default; pass --dart-define=ENV=development for local LAN dev)
   static const String environment = String.fromEnvironment(

@@ -96,6 +96,8 @@ class _FakeReportsRepository implements IReportsRepository {
     double? longitude,
     List<String>? images,
     String? videoUrl,
+    String? videoFilePath,
+    int? videoDurationSeconds,
     String? audioUrl,
     bool isLive = false,
     String? reporterName,
@@ -411,6 +413,7 @@ void main() {
 
       final saved = await controller.finalizeAndSaveBroadcast(
         lastSegmentPath: segmentFile.path,
+        saveReplay: true,
       );
 
       expect(saved, isTrue);
@@ -424,8 +427,9 @@ void main() {
       // Calling finalize or retry again after SAVED must NOT re-upload!
       final dupFinalize = await controller.finalizeAndSaveBroadcast(
         lastSegmentPath: segmentFile.path,
+        saveReplay: true,
       );
-      final dupRetry = await controller.retryReplayUpload();
+      final dupRetry = await controller.retryReplayUpload(saveReplay: true);
       expect(dupFinalize, isTrue);
       expect(dupRetry, isTrue);
       expect(fakeRepo.uploadReplayCount, 1);
@@ -467,7 +471,7 @@ void main() {
       );
 
       // 1. Missing video file must fail cleanly, never mark SAVED
-      final emptyResult = await controller.finalizeAndSaveBroadcast();
+      final emptyResult = await controller.finalizeAndSaveBroadcast(saveReplay: true);
       expect(emptyResult, isFalse);
       expect(controller.currentState.phase, LiveBroadcastPhase.saveFailed);
       expect(fakeRepo.lastIsLive, isFalse);
@@ -480,14 +484,58 @@ void main() {
 
       final firstAttempt = await controller.finalizeAndSaveBroadcast(
         lastSegmentPath: segFile.path,
+        saveReplay: true,
       );
       expect(firstAttempt, isFalse);
       expect(controller.currentState.phase, LiveBroadcastPhase.saveFailed);
 
-      final retryOk = await controller.retryReplayUpload();
+      final retryOk = await controller.retryReplayUpload(saveReplay: true);
       expect(retryOk, isTrue);
       expect(controller.currentState.phase, LiveBroadcastPhase.saved);
       expect(controller.currentState.savedReport?.hasVerifiedReplay, isTrue);
+    },
+  );
+
+  test(
+    'Default live end (replay saving disabled) ends broadcast cleanly without uploading any replay',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp('fix9ja_live_no_replay');
+      addTearDown(() async {
+        try {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        } catch (_) {}
+      });
+
+      final fakeRepo = _FakeReportsRepository();
+      final container = ProviderContainer(
+        overrides: [
+          reportsRepositoryProvider.overrideWithValue(fakeRepo),
+          authNotifierProvider.overrideWith((ref) => _FakeAuthNotifier()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(liveBroadcastProvider.notifier);
+      await controller.startSession(
+        locationTag: 'Lagos Mainland',
+        categoryName: 'Roads & Craters',
+      );
+      final segFile = File('${tempDir.path}/live_temp.mp4');
+      await segFile.writeAsBytes(List<int>.generate(256, (i) => i % 256));
+      controller.addRecordedSegment(segFile.path);
+
+      final ended = await controller.finalizeAndSaveBroadcast(
+        lastSegmentPath: segFile.path,
+      );
+      expect(ended, isTrue);
+      expect(controller.currentState.phase, LiveBroadcastPhase.saved);
+      expect(controller.currentState.finalVideoPath, isNull);
+      expect(fakeRepo.lastIsLive, isFalse);
+      expect(fakeRepo.endLiveCount, 1);
+      expect(fakeRepo.uploadReplayCount, 0);
+      expect(segFile.existsSync(), isFalse);
     },
   );
 

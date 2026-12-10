@@ -618,13 +618,13 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Live Broadcast / Video Evidence Player
-                      if (AppConfig.videoAndReplayUploadsAvailable &&
-                          (report.isLive ||
-                              report.isReplayProcessing ||
-                              report.isReplayFailed ||
-                              (report.videoUrl != null &&
-                                  report.videoUrl!.trim().isNotEmpty))) ...[
+                      // Live Broadcast Player (active live always shown; ended replays gated by liveReplaySavingAndPlaybackEnabled)
+                      if ((AppConfig.videoAndLiveBroadcastUiEnabled && report.isLive) ||
+                          (AppConfig.liveReplaySavingAndPlaybackEnabled &&
+                              (report.isReplayProcessing ||
+                                  report.isReplayFailed ||
+                                  (report.videoUrl != null &&
+                                      report.videoUrl!.trim().isNotEmpty)))) ...[
                         Fix9jaVideoPlayer(
                           videoUrl: report.videoUrl ?? '',
                           coverImageUrl: report.coverImage,
@@ -651,10 +651,10 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                               report.audioUrl!.startsWith('data:'))) ...[
                         Builder(
                           builder: (_) {
-                            final hasVisual = (AppConfig.videoAndReplayUploadsAvailable &&
-                                    (report.isLive ||
-                                        (report.videoUrl != null &&
-                                            report.videoUrl!.trim().isNotEmpty))) ||
+                            final hasVisual = (AppConfig.videoAndLiveBroadcastUiEnabled && report.isLive) ||
+                                (AppConfig.liveReplaySavingAndPlaybackEnabled &&
+                                    report.videoUrl != null &&
+                                    report.videoUrl!.trim().isNotEmpty) ||
                                 report.imageUrls.isNotEmpty ||
                                 (report.coverImage != null &&
                                     report.coverImage!.trim().isNotEmpty);

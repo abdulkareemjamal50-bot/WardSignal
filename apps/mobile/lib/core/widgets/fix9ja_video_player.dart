@@ -1096,6 +1096,9 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
           _streamReconnecting = false;
           _viewersCount = 0;
         });
+        if (!AppConfig.liveReplaySavingAndPlaybackEnabled) {
+          return;
+        }
         final savedUrl = state['report'] is Map
             ? state['report']['videoUrl']?.toString()
             : null;
@@ -1312,6 +1315,29 @@ class _FullscreenLiveVideoDialogState extends ConsumerState<_FullscreenLiveVideo
                       ),
                     ),
                 ],
+              )
+            else if (!_isLive && !AppConfig.liveReplaySavingAndPlaybackEnabled)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.sensors_off_rounded, color: Colors.white60, size: 42),
+                      SizedBox(height: 10),
+                      Text(
+                        'Live Broadcast Ended',
+                        style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'This live session has ended. Replay playback is not enabled in this version.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
               )
             else if (_replayLoadFailed)
               Center(

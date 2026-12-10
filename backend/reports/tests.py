@@ -1128,3 +1128,89 @@ class LiveBroadcastSystemTests(TestCase):
         self.assertEqual(live_rep.replay_status, "FAILED")
         self.assertFalse(live_rep.is_live)
 
+    def test_multipart_ordinary_video_upload_preserves_auth_fields_and_returns_clear_storage_error(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        client_a = self._client_for(self.resident_a)
+        mp4_bytes = (
+            b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+            b"\x00\x00\x00\x08moov\x00\x00\x01\x00mdat" + (b"\x21" * 2048)
+        )
+        sample_img = (
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
+        sample_audio = "data:audio/mp4;base64,AAAAIGZ0eXBNNEEg"
+
+        # 1. Multipart upload with JWT auth, JSON-encoded images, audioUrl, and string isLive='false'
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(
+                IS_PRODUCTION=False,
+                MEDIA_ROOT=tmp_media,
+                SUPABASE_URL="",
+                SUPABASE_SERVICE_ROLE_KEY="",
+            ):
+                res = client_a.post(
+                    "/api/reports/",
+                    {
+                        "title": "720p Road Crater Video Evidence",
+                        "description": "Compressed 720p multipart video evidence with photo and voice note.",
+                        "categoryId": str(self.category.id),
+                        "severity": "HIGH",
+                        "publicArea": "Ikeja, Lagos State",
+                        "latitude": "6.6018",
+                        "longitude": "3.3515",
+                        "isLive": "false",
+                        "durationSeconds": "42",
+                        "images": json.dumps([sample_img]),
+                        "audioUrl": sample_audio,
+                        "video": SimpleUploadedFile("evidence_720p.mp4", mp4_bytes, content_type="video/mp4"),
+                    },
+                    format="multipart",
+                )
+        self.assertEqual(res.status_code, 201, res.data)
+        created = res.data["report"]
+        self.assertEqual(created["isLive"], 0)
+        self.assertEqual(created["replayStatus"], "SAVED")
+        self.assertTrue(created["videoUrl"].endswith(f"/api/reports/{created['id']}/video/"))
+        self.assertTrue(bool(created.get("audioUrl")))
+        self.assertGreaterEqual(len(created.get("imageUrls") or []), 1)
+
+        # 2. When Supabase Storage rejects with HTTP 402, return clear 503 error and do NOT leave an orphaned report
+        before_count = Report.objects.count()
+
+        class _Quota402Resp:
+            status_code = 402
+            text = '{"message":"exceed_egress_quota"}'
+
+            def json(self):
+                return {"message": "exceed_egress_quota"}
+
+        with override_settings(
+            IS_PRODUCTION=True,
+            SUPABASE_URL="https://demo.supabase.co",
+            SUPABASE_SERVICE_ROLE_KEY="srv-secret",
+            SUPABASE_VIDEO_BUCKET="fix9ja-replays",
+            SUPABASE_STORAGE_PUBLIC=True,
+        ):
+            with patch("reports.video_storage.requests.post", return_value=_Quota402Resp()):
+                err_res = client_a.post(
+                    "/api/reports/",
+                    {
+                        "title": "Blocked Quota Video",
+                        "description": "Should fail cleanly with clear 503 error",
+                        "categoryId": str(self.category.id),
+                        "publicArea": "Lekki, Lagos State",
+                        "isLive": "false",
+                        "video": SimpleUploadedFile("blocked_720p.mp4", mp4_bytes, content_type="video/mp4"),
+                    },
+                    format="multipart",
+                )
+        self.assertEqual(err_res.status_code, 503, err_res.data)
+        self.assertEqual(err_res.data.get("code"), "VIDEO_STORAGE_UNAVAILABLE")
+        self.assertIn("temporarily unavailable", err_res.data.get("error", "").lower())
+        self.assertEqual(Report.objects.count(), before_count)
+

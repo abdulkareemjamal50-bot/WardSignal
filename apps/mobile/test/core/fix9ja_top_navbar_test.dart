@@ -165,6 +165,8 @@ class _StubReportsRepo implements IReportsRepository {
     double? longitude,
     List<String>? images,
     String? videoUrl,
+    String? videoFilePath,
+    int? videoDurationSeconds,
     String? audioUrl,
     bool isLive = false,
     String? reporterName,

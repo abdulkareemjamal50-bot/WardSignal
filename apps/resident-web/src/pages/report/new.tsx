@@ -4,7 +4,11 @@ import { useRouter } from 'next/router';
 import { Layout } from '../../components/Layout';
 import { Button, Card } from '@design-system/react';
 import { useAuth } from '../../context/AuthContext';
-import { api, LIVE_VIDEO_AND_REPLAY_ENABLED } from '../../api/client';
+import {
+  api,
+  LIVE_VIDEO_AND_REPLAY_ENABLED,
+  LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED,
+} from '../../api/client';
 import { Icon, IconName } from '../../components/Icon';
 
 const VISUAL_CATEGORIES: {
@@ -135,7 +139,7 @@ function createSafeMediaRecorder(stream: MediaStream, kind: 'video' | 'audio'): 
 
   const bitrateOpts: MediaRecorderOptions =
     kind === 'video'
-      ? { videoBitsPerSecond: 800000, audioBitsPerSecond: 64000 }
+      ? { videoBitsPerSecond: 1200000, audioBitsPerSecond: 64000 }
       : { audioBitsPerSecond: 64000 };
 
   for (const mime of candidates) {
@@ -181,9 +185,28 @@ export default function NewReportPage() {
   // Media State
   const [images, setImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState<string>('');
+  const [videoFile, setVideoFile] = useState<Blob | null>(null);
   const [videoDurationSec, setVideoDurationSec] = useState<number>(0);
   const [audioUrl, setAudioUrl] = useState<string>('');
   const [isLiveReport, setIsLiveReport] = useState<boolean>(false);
+  const videoObjectUrlRef = useRef<string | null>(null);
+
+  const setPreviewVideoBlob = useCallback((blob: Blob | null) => {
+    if (videoObjectUrlRef.current && typeof window !== 'undefined') {
+      try {
+        window.URL.revokeObjectURL(videoObjectUrlRef.current);
+      } catch {}
+      videoObjectUrlRef.current = null;
+    }
+    setVideoFile(blob);
+    if (blob && typeof window !== 'undefined') {
+      const objectUrl = window.URL.createObjectURL(blob);
+      videoObjectUrlRef.current = objectUrl;
+      setVideoUrl(objectUrl);
+    } else {
+      setVideoUrl('');
+    }
+  }, []);
 
   // Native Nigerian Voice Recording State
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
@@ -331,6 +354,12 @@ export default function NewReportPage() {
       if (liveTimerRef.current) clearInterval(liveTimerRef.current);
       if (liveSyncRef.current) clearInterval(liveSyncRef.current);
       if (voiceTimerRef.current) clearInterval(voiceTimerRef.current);
+      if (videoObjectUrlRef.current && typeof window !== 'undefined') {
+        try {
+          window.URL.revokeObjectURL(videoObjectUrlRef.current);
+        } catch {}
+        videoObjectUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -399,8 +428,18 @@ export default function NewReportPage() {
     // 1. Try specific selected camera device or preferred facing mode (VIDEO ONLY first so mic permission never blocks camera)
     try {
       const videoConstraints: MediaTrackConstraints = targetDevice
-        ? { deviceId: { exact: targetDevice }, width: { ideal: 1280 }, height: { ideal: 720 } }
-        : { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } };
+        ? {
+            deviceId: { exact: targetDevice },
+            width: { ideal: 1280, max: 1280 },
+            height: { ideal: 720, max: 720 },
+            frameRate: { ideal: 24, max: 30 },
+          }
+        : {
+            facingMode: { ideal: facing },
+            width: { ideal: 1280, max: 1280 },
+            height: { ideal: 720, max: 720 },
+            frameRate: { ideal: 24, max: 30 },
+          };
 
       videoStream = await navigator.mediaDevices.getUserMedia({
         video: videoConstraints,
@@ -594,7 +633,8 @@ export default function NewReportPage() {
       return;
     }
 
-    const recorder = createSafeMediaRecorder(stream, 'video');
+    const shouldRecordReplay = !liveMode || LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED;
+    const recorder = shouldRecordReplay ? createSafeMediaRecorder(stream, 'video') : null;
     videoChunksRef.current = [];
     if (recorder) {
       recorder.ondataavailable = (ev) => {
@@ -603,17 +643,17 @@ export default function NewReportPage() {
       recorder.onstop = () => {
         const mimeType = recorder.mimeType || 'video/mp4';
         const blob = new Blob(videoChunksRef.current, { type: mimeType });
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const dataUrl = ev.target?.result as string;
-          if (dataUrl) setVideoUrl(dataUrl);
-        };
-        reader.readAsDataURL(blob);
+        if (blob.size > 0) {
+          setPreviewVideoBlob(blob);
+          setVideoDurationSec((prev) => Math.max(prev, liveSeconds));
+        }
       };
       try {
         recorder.start(250);
         videoRecorderRef.current = recorder;
       } catch {}
+    } else {
+      videoRecorderRef.current = null;
     }
 
     setIsRecordingLiveVideo(true);
@@ -754,7 +794,9 @@ export default function NewReportPage() {
           liveVideoRef.current.muted = true;
           liveVideoRef.current.play().catch(() => {});
         }
-        const recorder = createSafeMediaRecorder(stream, 'video');
+        const recorder = LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+          ? createSafeMediaRecorder(stream, 'video')
+          : null;
         videoChunksRef.current = [];
         if (recorder) {
           recorder.ondataavailable = (ev) => {
@@ -763,15 +805,12 @@ export default function NewReportPage() {
           recorder.onstop = () => {
             const mimeType = recorder.mimeType || 'video/mp4';
             const blob = new Blob(videoChunksRef.current, { type: mimeType });
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-              const dataUrl = ev.target?.result as string;
-              if (dataUrl) setVideoUrl(dataUrl);
-            };
-            reader.readAsDataURL(blob);
+            if (blob.size > 0) setPreviewVideoBlob(blob);
           };
           recorder.start(250);
           videoRecorderRef.current = recorder;
+        } else {
+          videoRecorderRef.current = null;
         }
       } catch {}
     }
@@ -782,7 +821,11 @@ export default function NewReportPage() {
     }, 1000);
   };
 
-  const stopCameraStreamAsync = (): Promise<{ finalVideoUrl: string; posterFrame: string | null }> => {
+  const stopCameraStreamAsync = (): Promise<{
+    finalVideoUrl: string;
+    finalVideoBlob: Blob | null;
+    posterFrame: string | null;
+  }> => {
     return new Promise((resolve) => {
       const posterFrame = captureVideoPosterFrame() || lastRealCameraFrameRef.current;
       if (posterFrame) {
@@ -800,27 +843,32 @@ export default function NewReportPage() {
           cameraStreamRef.current.getTracks().forEach((t) => t.stop());
           cameraStreamRef.current = null;
         }
-        resolve({ finalVideoUrl: videoUrl, posterFrame });
+        resolve({ finalVideoUrl: videoUrl, finalVideoBlob: videoFile, posterFrame });
         return;
       }
 
       recorder.onstop = () => {
         const mimeType = recorder.mimeType || 'video/mp4';
         const blob = new Blob(videoChunksRef.current, { type: mimeType });
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const dataUrl = (ev.target?.result as string) || '';
-          if (dataUrl) setVideoUrl(dataUrl);
-          if (cameraStreamRef.current) {
-            cameraStreamRef.current.getTracks().forEach((t) => t.stop());
-            cameraStreamRef.current = null;
-          }
-          resolve({ finalVideoUrl: dataUrl || videoUrl, posterFrame: posterFrame || lastRealCameraFrameRef.current });
-        };
-        reader.onerror = () => {
-          resolve({ finalVideoUrl: videoUrl, posterFrame: posterFrame || lastRealCameraFrameRef.current });
-        };
-        reader.readAsDataURL(blob);
+        if (cameraStreamRef.current) {
+          cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+          cameraStreamRef.current = null;
+        }
+        if (blob.size > 0) {
+          setPreviewVideoBlob(blob);
+          setVideoDurationSec((prev) => Math.max(prev, liveSeconds));
+          resolve({
+            finalVideoUrl: videoObjectUrlRef.current || '',
+            finalVideoBlob: blob,
+            posterFrame: posterFrame || lastRealCameraFrameRef.current,
+          });
+        } else {
+          resolve({
+            finalVideoUrl: videoUrl,
+            finalVideoBlob: videoFile,
+            posterFrame: posterFrame || lastRealCameraFrameRef.current,
+          });
+        }
       };
 
       try {
@@ -829,7 +877,11 @@ export default function NewReportPage() {
         }
         recorder.stop();
       } catch {
-        resolve({ finalVideoUrl: videoUrl, posterFrame: posterFrame || lastRealCameraFrameRef.current });
+        resolve({
+          finalVideoUrl: videoUrl,
+          finalVideoBlob: videoFile,
+          posterFrame: posterFrame || lastRealCameraFrameRef.current,
+        });
       }
     });
   };
@@ -849,7 +901,12 @@ export default function NewReportPage() {
     try {
       const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
       const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
-      const repVideo = finalVideoUrl || videoUrl || '';
+      const repVideo = LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+        ? finalVideoUrl || videoUrl || ''
+        : '';
+      if (!LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED) {
+        setPreviewVideoBlob(null);
+      }
       const realSnapshot = posterFrame || lastRealCameraFrameRef.current;
       const repImages = realSnapshot ? [realSnapshot] : [];
       const finalTitle =
@@ -857,11 +914,13 @@ export default function NewReportPage() {
         `Live Camera Report: ${chosenCat.label} in ${publicArea || 'Community'}`;
       const finalDescription =
         description.trim() ||
-        `Recorded live incident video for ${chosenCat.label} in ${publicArea || 'our community'}. Real-time verified civic report saved to Community Feed.`;
+        (LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+          ? `Recorded live incident video for ${chosenCat.label} in ${publicArea || 'our community'}. Real-time verified civic report saved to Community Feed.`
+          : `Live incident broadcast for ${chosenCat.label} in ${publicArea || 'our community'} on Fix9ja.`);
 
       if (liveReportIdRef.current) {
         const res = await api.reports.updateLiveMedia(liveReportIdRef.current, {
-          videoUrl: repVideo || undefined,
+          ...(repVideo ? { videoUrl: repVideo } : {}),
           images: repImages,
           title: finalTitle,
           description: finalDescription,
@@ -988,6 +1047,8 @@ export default function NewReportPage() {
       const duration = Math.round(tempVideo.duration || 0);
       if (duration > 305) {
         window.URL.revokeObjectURL(tempUrl);
+        setPreviewVideoBlob(null);
+        setVideoDurationSec(0);
         setError(`Video must be 5 minutes (300 seconds) or less. Selected video is ${Math.round(duration / 60)} minutes.`);
         return;
       }
@@ -1010,13 +1071,12 @@ export default function NewReportPage() {
       } catch {}
       window.URL.revokeObjectURL(tempUrl);
     };
-
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
-      if (dataUrl) setVideoUrl(dataUrl);
+    tempVideo.onerror = () => {
+      window.URL.revokeObjectURL(tempUrl);
     };
-    reader.readAsDataURL(file);
+
+    // Keep raw File binary for multipart FormData upload (avoids +33% base64 bloat)
+    setPreviewVideoBlob(file);
     tempVideo.src = tempUrl;
     e.target.value = '';
   };
@@ -1289,6 +1349,7 @@ export default function NewReportPage() {
 
     try {
       let resolvedVideoUrl = videoUrl;
+      let resolvedVideoBlob: Blob | null = videoFile;
       let resolvedAudioUrl = audioUrl;
       let resolvedImages = [...images];
 
@@ -1298,8 +1359,9 @@ export default function NewReportPage() {
       }
 
       if (isStreamingCamera) {
-        const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
+        const { finalVideoUrl, finalVideoBlob, posterFrame } = await stopCameraStreamAsync();
         if (finalVideoUrl) resolvedVideoUrl = finalVideoUrl;
+        if (finalVideoBlob) resolvedVideoBlob = finalVideoBlob;
         if (posterFrame) {
           resolvedImages = [posterFrame, ...resolvedImages];
         }
@@ -1318,6 +1380,16 @@ export default function NewReportPage() {
           ? chosenCat.voiceTemplate || `Voice report submitted for ${chosenCat.label}.`
           : `Community report documented for ${chosenCat.label} in ${publicArea || 'our community'}.`);
 
+      const allowVideoPayload = !isLiveReport || LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED;
+      const effectiveVideoBlob = allowVideoPayload ? resolvedVideoBlob : null;
+      const effectiveExternalVideoUrl =
+        allowVideoPayload &&
+        !effectiveVideoBlob &&
+        resolvedVideoUrl &&
+        !resolvedVideoUrl.startsWith('blob:')
+          ? resolvedVideoUrl
+          : undefined;
+
       const res = await api.reports.create({
         title: finalTitle,
         description: finalDescription,
@@ -1327,7 +1399,9 @@ export default function NewReportPage() {
         latitude: latitude ? parseFloat(latitude) : 9.0765,
         longitude: longitude ? parseFloat(longitude) : 7.3986,
         images: resolvedImages,
-        videoUrl: resolvedVideoUrl || undefined,
+        videoUrl: effectiveExternalVideoUrl,
+        videoFile: effectiveVideoBlob,
+        durationSeconds: videoDurationSec > 0 ? videoDurationSec : undefined,
         audioUrl: resolvedAudioUrl || undefined,
         isLive: isLiveReport,
         reporterName: user?.name || undefined
@@ -1355,7 +1429,12 @@ export default function NewReportPage() {
   };
 
   if (createdReport) {
-    const isSavedLiveVideo = (isLiveReport || createdReport.videoUrl) && !createdReport.isLive;
+    const isEndedLiveNoReplay =
+      isLiveReport && !createdReport.isLive && !LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED;
+    const isSavedLiveVideo =
+      LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED &&
+      (isLiveReport || createdReport.videoUrl) &&
+      !createdReport.isLive;
     return (
       <Layout title="Post Published — Fix9ja Nigeria">
         <div className="py-12 px-4 max-w-xl mx-auto">
@@ -1364,14 +1443,18 @@ export default function NewReportPage() {
               <Icon name="checkCircle" className="w-8 h-8" strokeWidth={2.2} />
             </div>
             <h1 className="text-2xl font-bold text-slate-900">
-              {isSavedLiveVideo
+              {isEndedLiveNoReplay
+                ? 'Live Broadcast Ended'
+                : isSavedLiveVideo
                 ? 'Live Broadcast Ended & Saved to Community Feed'
                 : createdReport.isLive
                 ? 'Live Broadcast Broadcasting to Feed'
                 : 'Published to Community Feed'}
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              {isSavedLiveVideo
+              {isEndedLiveNoReplay
+                ? 'Your live broadcast has ended. Replay saving is currently disabled; your report details, comments, and community endorsements remain on the feed.'
+                : isSavedLiveVideo
                 ? 'Your recorded live incident video has been saved as a permanent post on the Community Feed. Neighbors, Field Officers, and LGA staff can now watch the full recording.'
                 : createdReport.isLive
                 ? 'Field Officers and Administrators have received an instant Live Broadcast notification on their devices.'
@@ -1784,7 +1867,8 @@ export default function NewReportPage() {
                     <Icon name="video" className="w-5 h-5" />
                   </div>
                   <div className="text-xs text-slate-700 font-medium">
-                    Record from your camera or upload a video up to <strong>5 Minutes (300 seconds)</strong>
+                    Record in compressed <strong>720p</strong> from your camera or upload a video up to{' '}
+                    <strong>5 Minutes (300 seconds)</strong>
                   </div>
                   <div className="flex flex-wrap justify-center gap-2.5">
                     <label className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-xs font-semibold cursor-pointer transition-colors">
@@ -1845,7 +1929,10 @@ export default function NewReportPage() {
                       />
                       <button
                         type="button"
-                        onClick={() => setVideoUrl('')}
+                        onClick={() => {
+                          setPreviewVideoBlob(null);
+                          setVideoDurationSec(0);
+                        }}
                         className="text-xs text-red-600 hover:underline font-medium"
                       >
                         Remove Video
@@ -2177,7 +2264,15 @@ export default function NewReportPage() {
                                 className="px-5 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg flex items-center space-x-2 ring-4 ring-red-500/30 disabled:opacity-50"
                               >
                                 <Icon name="stop" fill="currentColor" className="w-3.5 h-3.5" />
-                                <span>{submitting ? 'Saving Video Post...' : 'End Live & Save Post'}</span>
+                                <span>
+                                  {submitting
+                                    ? LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+                                      ? 'Saving Video Post...'
+                                      : 'Ending Live Broadcast...'
+                                    : LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+                                    ? 'End Live & Save Post'
+                                    : 'End Live Broadcast'}
+                                </span>
                               </button>
                             )}
                           </div>
@@ -2186,7 +2281,7 @@ export default function NewReportPage() {
                     )}
 
                     {/* Recorded / Selected Live Video Stream inside Instagram/Facebook Live Studio */}
-                    {!isStreamingCamera && videoUrl && (
+                    {LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED && !isStreamingCamera && videoUrl && (
                       <div className="relative w-full h-[420px] sm:h-[480px] bg-black flex items-center justify-center overflow-hidden">
                         <video
                           src={videoUrl}
@@ -2235,7 +2330,7 @@ export default function NewReportPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setVideoUrl('');
+                              setPreviewVideoBlob(null);
                               openRealCameraPreview();
                             }}
                             className="px-3.5 py-2 rounded-full bg-black/75 hover:bg-black text-white border border-white/20 text-xs font-semibold flex items-center space-x-1.5 shadow-md"
@@ -2352,13 +2447,22 @@ export default function NewReportPage() {
 
                           <label className="inline-flex items-center space-x-2 px-5 py-3 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer shadow-lg transition-colors">
                             <Icon name="video" className="w-4 h-4" />
-                            <span>Broadcast Video Clip Live</span>
+                            <span>
+                              {LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+                                ? 'Broadcast Video Clip Live'
+                                : 'Upload 5-Min Video Instead'}
+                            </span>
                             <input
                               type="file"
                               accept="video/*"
                               capture="environment"
                               onChange={(e) => {
-                                setIsLiveReport(true);
+                                if (LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED) {
+                                  setIsLiveReport(true);
+                                } else {
+                                  setIsLiveReport(false);
+                                  setMediaTab('video');
+                                }
                                 handleVideoFileUpload(e);
                               }}
                               className="hidden"
@@ -2413,9 +2517,13 @@ export default function NewReportPage() {
               }`}
             >
               {isRecordingLiveVideo
-                ? 'End Live & Save Post to Feed'
+                ? LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
+                  ? 'End Live & Save Post to Feed'
+                  : 'End Live Broadcast'
                 : isLiveReport
-                ? (videoUrl ? 'Save Live Video Post to Feed' : 'Go Live Now')
+                ? LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED && videoUrl
+                  ? 'Save Live Video Post to Feed'
+                  : 'Go Live Now'
                 : 'Publish Post to Community Feed'}
             </Button>
           </form>

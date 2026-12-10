@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:fix9ja/core/config/app_config.dart';
 import 'package:fix9ja/core/routing/app_router.dart';
 import 'package:fix9ja/core/services/audio_service.dart';
 import 'package:fix9ja/core/services/whatsapp_contact_service.dart';
@@ -32,6 +33,7 @@ class _StaticLiveBroadcastController extends LiveBroadcastController {
   Future<bool> finalizeAndSaveBroadcast({
     String? lastSegmentPath,
     bool discard = false,
+    bool saveReplay = AppConfig.liveReplaySavingAndPlaybackEnabled,
   }) async =>
       true;
 }
@@ -159,9 +161,14 @@ void main() {
         activeViewers: 148,
         reactionsCount: 924,
       ));
-      expect(find.text('END LIVE & SAVE REPLAY'), findsOneWidget);
+      expect(
+        find.text(AppConfig.liveReplaySavingAndPlaybackEnabled
+            ? 'END LIVE & SAVE REPLAY'
+            : 'END LIVE BROADCAST'),
+        findsOneWidget,
+      );
 
-      // 3. Post-live replay summary screen
+      // 3. Post-live summary screen
       await pumpStudio(const LiveBroadcastState(
         phase: LiveBroadcastPhase.saved,
         activeReportId: 'rep-live-1',
@@ -170,7 +177,12 @@ void main() {
         activeViewers: 148,
         reactionsCount: 924,
       ));
-      expect(find.text('Live Ended & Saved to Feed'), findsOneWidget);
+      expect(
+        find.text(AppConfig.liveReplaySavingAndPlaybackEnabled
+            ? 'Live Ended & Saved to Feed'
+            : 'Live Broadcast Ended'),
+        findsOneWidget,
+      );
     });
   });
 }

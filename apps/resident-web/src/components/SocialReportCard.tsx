@@ -2,7 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 // @ts-ignore
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { api, API_BASE_URL, LIVE_VIDEO_AND_REPLAY_ENABLED, saveUserReactionLocal, getSavedUserReactions, saveLocalCommentForReport } from '../api/client';
+import {
+  api,
+  API_BASE_URL,
+  LIVE_VIDEO_AND_REPLAY_ENABLED,
+  LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED,
+  saveUserReactionLocal,
+  getSavedUserReactions,
+  saveLocalCommentForReport,
+} from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Icon, IconName, ReactionBadge, normalizeReactionKind } from './Icon';
 import { InstagramLiveModal } from './InstagramLiveModal';
@@ -642,12 +650,34 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   }
 
   const replayStatus = String(report.replayStatus || '').toUpperCase();
-  const showLiveOrVideo = LIVE_VIDEO_AND_REPLAY_ENABLED;
-  const isActuallyLive = showLiveOrVideo && Boolean(report.isLive) && !report.videoUrl;
-  const isProcessingReplay = showLiveOrVideo && !isActuallyLive && replayStatus === 'PROCESSING';
-  const isFailedReplay = showLiveOrVideo && !isActuallyLive && replayStatus === 'FAILED';
+  const showActiveLive = LIVE_VIDEO_AND_REPLAY_ENABLED;
+  const isActuallyLive = showActiveLive && Boolean(report.isLive) && !report.videoUrl;
+  const isEndedLiveBroadcast =
+    !report.isLive &&
+    (Boolean(report.liveEndedAt) ||
+      replayStatus === 'PROCESSING' ||
+      replayStatus === 'FAILED' ||
+      /^\s*live\b/i.test(String(report.title || '')));
+  const isProcessingReplay =
+    LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED && !isActuallyLive && replayStatus === 'PROCESSING';
+  const isFailedReplay =
+    LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED && !isActuallyLive && replayStatus === 'FAILED';
   const isSavedReplay =
-    showLiveOrVideo && !isActuallyLive && !isProcessingReplay && !isFailedReplay && Boolean(report.videoUrl);
+    LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED &&
+    !isActuallyLive &&
+    !isProcessingReplay &&
+    !isFailedReplay &&
+    Boolean(report.videoUrl) &&
+    isEndedLiveBroadcast;
+  const showNonLiveVideo =
+    showActiveLive &&
+    !isActuallyLive &&
+    Boolean(report.videoUrl) &&
+    !isEndedLiveBroadcast &&
+    replayStatus !== 'PROCESSING' &&
+    replayStatus !== 'FAILED';
+  const showVideoPlayer =
+    (isSavedReplay || showNonLiveVideo) && !videoPlaybackError && !isFailedReplay;
   const profileHref = isMyPost ? '/profile' : `/report/${report.id}`;
 
   const renderAvatarContent = (sizeClass: string, bordered = false) =>
@@ -966,7 +996,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
       </header>
 
       {/* Instagram Live Alert & Join Banner (Only while live stream is active without saved replay yet) */}
-      {showLiveOrVideo && Boolean(report.isLive) && !report.videoUrl && (
+      {showActiveLive && Boolean(report.isLive) && !report.videoUrl && (
         <div className="bg-gradient-to-r from-red-600 via-rose-600 to-pink-600 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-white shadow-xs">
           <div className="flex items-center space-x-3 min-w-0">
             <span className="relative flex h-3.5 w-3.5 shrink-0">
@@ -994,7 +1024,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
         </div>
       )}
 
-      {/* 2. Media Showcase: Video Stream (Live / Saved Replay / Processing / Error) OR Photo Carousel */}
+      {/* 2. Media Showcase: Active Live Stream / Non-Live Video Report / (Flagged) Replay OR Photo Carousel */}
       {isProcessingReplay ? (
         <div className="relative bg-slate-950 w-full min-h-[220px] flex flex-col items-center justify-center p-6 text-center text-white">
           <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin mb-3" />
@@ -1003,7 +1033,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             Finalizing MP4 recording and saving to persistent cloud storage.
           </p>
         </div>
-      ) : showLiveOrVideo && report.videoUrl && !videoPlaybackError && !isFailedReplay ? (
+      ) : showVideoPlayer ? (
         <div className="relative bg-slate-950 w-full group">
           <video
             key={`${report.id}-vid-${videoRetryNonce}`}
@@ -1025,7 +1055,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               ) : (
                 <div className="px-3 py-1 rounded-full bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold flex items-center space-x-1.5">
                   <Icon name="video" className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Saved Replay</span>
+                  <span>{isSavedReplay ? 'Saved Replay' : 'Video Report'}</span>
                 </div>
               )}
               <div className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-xs text-white/95 text-[11px] font-semibold hidden sm:block">
@@ -1033,23 +1063,27 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowLiveRoom(true)}
-              className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-[11px] font-extrabold shadow-md flex items-center space-x-1.5 transition-transform hover:scale-105 cursor-pointer"
-              title="Open Fullscreen Live Theater"
-            >
-              <Icon name="video" className="w-3.5 h-3.5 text-white" />
-              <span>{Boolean(report.isLive) ? 'Watch Live Theater' : 'Fullscreen Replay'}</span>
-            </button>
+            {(Boolean(report.isLive) || isSavedReplay) && (
+              <button
+                type="button"
+                onClick={() => setShowLiveRoom(true)}
+                className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#008751] hover:bg-[#006B3F] text-white text-[11px] font-extrabold shadow-md flex items-center space-x-1.5 transition-transform hover:scale-105 cursor-pointer"
+                title="Open Fullscreen Live Theater"
+              >
+                <Icon name="video" className="w-3.5 h-3.5 text-white" />
+                <span>{Boolean(report.isLive) ? 'Watch Live Theater' : 'Fullscreen Replay'}</span>
+              </button>
+            )}
           </div>
         </div>
-      ) : showLiveOrVideo && (videoPlaybackError || (isFailedReplay && imageUrls.length === 0)) ? (
+      ) : ((isSavedReplay || showNonLiveVideo) && videoPlaybackError) || (isFailedReplay && imageUrls.length === 0) ? (
         <div className="relative bg-slate-950 w-full min-h-[200px] flex flex-col items-center justify-center p-6 text-center text-white">
           <Icon name="video" className="w-8 h-8 text-slate-400 mb-2" />
-          <p className="text-sm font-bold text-white">Replay Video Unavailable</p>
+          <p className="text-sm font-bold text-white">
+            {isSavedReplay || isFailedReplay ? 'Replay Video Unavailable' : 'Video Unavailable'}
+          </p>
           <p className="text-xs text-slate-400 mt-1 max-w-sm">
-            {report.replayError || 'Could not load this replay video. Please check your connection and try again.'}
+            {report.replayError || 'Could not load this video. Please check your connection and try again.'}
           </p>
           {report.videoUrl && (
             <button
@@ -1064,7 +1098,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             </button>
           )}
         </div>
-      ) : showLiveOrVideo && Boolean(report.isLive) ? (
+      ) : showActiveLive && Boolean(report.isLive) ? (
         <div
           onClick={() => setShowLiveRoom(true)}
           className="relative bg-slate-950 w-full min-h-[260px] flex flex-col items-center justify-center p-6 text-center text-white cursor-pointer group overflow-hidden"
@@ -1178,7 +1212,11 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
               ? `${API_BASE_URL}${report.audioUrl}`
               : report.audioUrl;
           const isStandaloneVoice =
-            (!showLiveOrVideo || (!report.videoUrl && !report.isLive)) && imageUrls.length === 0;
+            !isActuallyLive &&
+            !showVideoPlayer &&
+            !isProcessingReplay &&
+            !isFailedReplay &&
+            imageUrls.length === 0;
           const progressRatio =
             voiceDuration > 0 ? Math.min(1, Math.max(0, voiceCurrentTime / voiceDuration)) : 0;
           const standaloneBars = [36, 72, 52, 94, 60, 86, 44, 92, 68, 48, 82, 64, 96, 54, 76, 42, 84, 58, 70, 46, 78, 50, 88, 62];

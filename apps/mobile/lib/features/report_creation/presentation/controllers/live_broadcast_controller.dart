@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../reports/data/models/report_model.dart';
 import '../../../reports/domain/repositories/reports_repository.dart';
@@ -400,6 +401,7 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
   Future<bool> finalizeAndSaveBroadcast({
     String? lastSegmentPath,
     bool discard = false,
+    bool saveReplay = AppConfig.liveReplaySavingAndPlaybackEnabled,
   }) async {
     // Prevent repeated replay upload attempts after verified completion
     if (!discard &&
@@ -472,6 +474,48 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
       }
 
       final existingPaths = existingFiles.map((f) => f.path).toList();
+
+      if (!saveReplay) {
+        state = state.copyWith(
+          phase: LiveBroadcastPhase.ending,
+          activeViewers: 0,
+          durationStr: durationStr,
+          fileSizeStr: '0 MB',
+          uploadProgress: 0.0,
+          clearFinalVideoPath: true,
+          clearError: true,
+        );
+        await _clearPendingReplay();
+        ReportModel? endedReport;
+        if (activeId != null) {
+          try {
+            endedReport = await _repository.endLiveBroadcast(
+              activeId,
+              expectingReplay: false,
+              durationSeconds: durationSeconds,
+            );
+          } catch (_) {
+            try {
+              endedReport = await _repository.updateLiveMedia(activeId, isLive: false);
+            } catch (_) {}
+          }
+        }
+        for (final f in existingFiles) {
+          try {
+            f.deleteSync();
+          } catch (_) {}
+        }
+        state = state.copyWith(
+          phase: LiveBroadcastPhase.saved,
+          savedReport: endedReport,
+          recordedSegments: const [],
+          clearFinalVideoPath: true,
+          uploadProgress: 1.0,
+          clearError: true,
+        );
+        _refreshFeedsSafely();
+        return true;
+      }
 
       state = state.copyWith(
         phase: LiveBroadcastPhase.savingReplay,
@@ -672,8 +716,13 @@ class LiveBroadcastController extends StateNotifier<LiveBroadcastState> {
     }
   }
 
-  Future<bool> retryReplayUpload() async {
-    return finalizeAndSaveBroadcast(lastSegmentPath: state.finalVideoPath);
+  Future<bool> retryReplayUpload({
+    bool saveReplay = AppConfig.liveReplaySavingAndPlaybackEnabled,
+  }) async {
+    return finalizeAndSaveBroadcast(
+      lastSegmentPath: state.finalVideoPath,
+      saveReplay: saveReplay,
+    );
   }
 
   void _refreshFeedsSafely() {

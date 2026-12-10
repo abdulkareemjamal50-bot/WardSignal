@@ -19,8 +19,10 @@ export const API_BASE_URL =
     ? 'https://fix9ja-mobile.onrender.com'
     : 'http://localhost:8000');
 
-// Postponed until a later release; flip to true to restore resident Live Video & Replay UI.
-export const LIVE_VIDEO_AND_REPLAY_ENABLED = false;
+// Controls 5-minute video capture/upload UI and active Go Live streaming UI.
+export const LIVE_VIDEO_AND_REPLAY_ENABLED = true;
+// Replay saving and ended-broadcast replay playback remain disabled until restored later.
+export const LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED = false;
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -31,6 +33,14 @@ export const apiClient = axios.create({
 
 // Auto attach JWT token from localStorage if available in browser (avoid custom X-User-* headers so cross-origin CORS preflight never fails)
 apiClient.interceptors.request.use((config) => {
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
+    // Allow the browser to set multipart/form-data with its generated boundary
+    if (typeof (config.headers as any).delete === 'function') {
+      (config.headers as any).delete('Content-Type');
+    } else {
+      delete (config.headers as any)['Content-Type'];
+    }
+  }
   if (typeof window !== 'undefined') {
     const url = config.url || '';
     const isPublicAuth =
@@ -340,16 +350,62 @@ export const api = {
       publicArea?: string;
       images?: string[];
       videoUrl?: string;
+      videoFile?: Blob | File | null;
+      durationSeconds?: number;
       audioUrl?: string;
       isLive?: boolean;
       reporterName?: string;
     }) => {
       const storedUser = getCurrentStoredUser();
+      const effectiveReporterName = data.reporterName || storedUser?.name;
+
+      if (data.videoFile && typeof FormData !== 'undefined') {
+        const formData = new FormData();
+        if (data.id) formData.append('id', data.id);
+        formData.append('title', data.title);
+        formData.append('description', data.description);
+        formData.append('severity', data.severity);
+        formData.append('categoryId', data.categoryId);
+        if (data.publicArea) formData.append('publicArea', data.publicArea);
+        if (data.latitude !== undefined) formData.append('latitude', String(data.latitude));
+        if (data.longitude !== undefined) formData.append('longitude', String(data.longitude));
+        formData.append('images', JSON.stringify(data.images || []));
+        if (data.audioUrl) formData.append('audioUrl', data.audioUrl);
+        if (data.durationSeconds && data.durationSeconds > 0) {
+          formData.append('durationSeconds', String(Math.round(data.durationSeconds)));
+        }
+        formData.append('isLive', data.isLive ? 'true' : 'false');
+        if (effectiveReporterName) {
+          formData.append('reporterName', effectiveReporterName);
+          formData.append('userName', effectiveReporterName);
+        }
+        if (storedUser?.email) formData.append('userEmail', storedUser.email);
+        if (storedUser?.id) formData.append('userId', storedUser.id);
+
+        const mimeType = (data.videoFile.type || '').toLowerCase();
+        const ext = mimeType.includes('webm')
+          ? 'webm'
+          : mimeType.includes('quicktime')
+          ? 'mov'
+          : 'mp4';
+        const fileName =
+          data.videoFile instanceof File && data.videoFile.name
+            ? data.videoFile.name
+            : `evidence_720p.${ext}`;
+        formData.append('video', data.videoFile, fileName);
+
+        const res = await apiClient.post('/api/reports/', formData, {
+          timeout: 180000,
+        });
+        return res.data;
+      }
+
+      const { videoFile: _unusedVideoFile, ...jsonData } = data;
       const payload = {
-        ...data,
-        reporterName: data.reporterName || storedUser?.name,
+        ...jsonData,
+        reporterName: effectiveReporterName,
         userEmail: storedUser?.email,
-        userName: data.reporterName || storedUser?.name,
+        userName: effectiveReporterName,
         userId: storedUser?.id,
       };
       const res = await apiClient.post('/api/reports/', payload);

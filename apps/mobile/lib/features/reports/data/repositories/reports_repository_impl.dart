@@ -105,6 +105,8 @@ class ReportsRepositoryImpl implements IReportsRepository {
     double? longitude,
     List<String>? images,
     String? videoUrl,
+    String? videoFilePath,
+    int? videoDurationSeconds,
     String? audioUrl,
     bool isLive = false,
     String? reporterName,
@@ -122,6 +124,8 @@ class ReportsRepositoryImpl implements IReportsRepository {
         longitude: longitude,
         images: images,
         videoUrl: videoUrl,
+        videoFilePath: videoFilePath,
+        videoDurationSeconds: videoDurationSeconds,
         audioUrl: audioUrl,
         isLive: isLive,
         reporterName: reporterName,
@@ -142,6 +146,8 @@ class ReportsRepositoryImpl implements IReportsRepository {
         'longitude': longitude,
         'images': images,
         'videoUrl': videoUrl,
+        'videoFilePath': videoFilePath,
+        'videoDurationSeconds': videoDurationSeconds,
         'audioUrl': audioUrl,
         'isLive': isLive,
         'reporterName': reporterName,
@@ -348,6 +354,12 @@ class ReportsRepositoryImpl implements IReportsRepository {
           final payload = item.payload;
           final rawLat = payload['latitude'];
           final rawLng = payload['longitude'];
+          final queuedVideoPath = payload['videoFilePath']?.toString();
+          final validQueuedVideoPath =
+              (queuedVideoPath != null && queuedVideoPath.isNotEmpty && File(queuedVideoPath).existsSync())
+                  ? queuedVideoPath
+                  : null;
+          final rawDur = payload['videoDurationSeconds'];
           await _remoteDataSource.createReport(
             title: (payload['title'] ?? 'Civic Report').toString(),
             description: (payload['description'] ?? '').toString(),
@@ -358,6 +370,8 @@ class ReportsRepositoryImpl implements IReportsRepository {
             longitude: rawLng is num ? rawLng.toDouble() : double.tryParse(rawLng?.toString() ?? ''),
             images: (payload['images'] as List?)?.map((e) => e.toString()).toList(),
             videoUrl: payload['videoUrl']?.toString(),
+            videoFilePath: validQueuedVideoPath,
+            videoDurationSeconds: rawDur is num ? rawDur.toInt() : int.tryParse(rawDur?.toString() ?? ''),
             audioUrl: payload['audioUrl']?.toString(),
             isLive: payload['isLive'] == true,
             reporterName: payload['reporterName']?.toString(),
