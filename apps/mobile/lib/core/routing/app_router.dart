@@ -6,6 +6,7 @@ import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/screens/onboarding_screen.dart';
 import '../../features/auth/presentation/screens/sign_in_screen.dart';
 import '../../features/auth/presentation/screens/sign_up_screen.dart';
+import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/feed/presentation/screens/feed_screen.dart';
 import '../../features/explore/presentation/screens/explore_screen.dart';
 import '../../features/report_creation/presentation/screens/create_report_screen.dart';
@@ -68,6 +69,12 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: RoutePaths.signUp,
       builder: (context, state) => const SignUpScreen(),
+    ),
+    GoRoute(
+      path: RoutePaths.forgotPassword,
+      builder: (context, state) => ForgotPasswordScreen(
+        initialEmail: state.uri.queryParameters['email'],
+      ),
     ),
 
     // Sub-screens with root navigator (covers full screen)

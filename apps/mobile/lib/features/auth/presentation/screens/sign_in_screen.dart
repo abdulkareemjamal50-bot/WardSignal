@@ -187,7 +187,33 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 isPassword: true,
                 prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {
+                    final email = _emailController.text.trim();
+                    final target = email.isNotEmpty
+                        ? '${RoutePaths.forgotPassword}?email=${Uri.encodeQueryComponent(email)}'
+                        : RoutePaths.forgotPassword;
+                    context.push(target);
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Forgot password?',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
               Fix9jaButton(
                 label: 'Sign In',
                 isLoading: authState.isLoading,

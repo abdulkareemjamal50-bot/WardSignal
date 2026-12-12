@@ -19,5 +19,11 @@ abstract class IAuthRepository {
     String? avatar,
     String? community,
   });
+  Future<String> requestPasswordReset(String email);
+  Future<String> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  });
   Future<String?> getSavedToken();
 }

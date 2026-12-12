@@ -21,6 +21,12 @@ abstract class IAuthRemoteDataSource {
     String? avatar,
     String? community,
   });
+  Future<String> requestPasswordReset(String email);
+  Future<String> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  });
 }
 
 class AuthRemoteDataSource implements IAuthRemoteDataSource {
@@ -181,6 +187,48 @@ class AuthRemoteDataSource implements IAuthRemoteDataSource {
       );
 
       return _parseUserResponse(response.data);
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<String> requestPasswordReset(String email) async {
+    try {
+      final response = await _dioClient.dio.post(
+        '/api/auth/forgot-password/',
+        data: {'email': email.trim()},
+        options: _freshAuthRequestOptions(),
+      );
+      if (response.data is Map && (response.data as Map)['message'] != null) {
+        return (response.data as Map)['message'].toString();
+      }
+      return 'If an account exists for that email address, a 6-digit verification code has been sent.';
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<String> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        '/api/auth/reset-password/',
+        data: {
+          'email': email.trim(),
+          'code': code.trim(),
+          'newPassword': newPassword,
+        },
+        options: _freshAuthRequestOptions(),
+      );
+      if (response.data is Map && (response.data as Map)['message'] != null) {
+        return (response.data as Map)['message'].toString();
+      }
+      return 'Your password has been reset successfully. You can now sign in with your new password.';
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }

@@ -294,11 +294,15 @@ export const api = {
       return res.data;
     },
     forgotPassword: async (email: string) => {
-      const res = await apiClient.post('/api/auth/forgot-password/', { email });
+      const res = await apiClient.post('/api/auth/forgot-password/', { email: email.trim() });
       return res.data;
     },
-    resetPassword: async (data: { email: string; newPassword: string }) => {
-      const res = await apiClient.post('/api/auth/reset-password/', data);
+    resetPassword: async (data: { email: string; code: string; newPassword: string }) => {
+      const res = await apiClient.post('/api/auth/reset-password/', {
+        email: data.email.trim(),
+        code: data.code.trim(),
+        newPassword: data.newPassword,
+      });
       return res.data;
     }
   },

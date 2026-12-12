@@ -49,6 +49,18 @@ class _StubAuthRepo implements IAuthRepository {
       _user!;
 
   @override
+  Future<String> requestPasswordReset(String email) async =>
+      'If an account exists for that email address, a 6-digit verification code has been sent.';
+
+  @override
+  Future<String> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async =>
+      'Password reset successful.';
+
+  @override
   Future<UserModel> updateProfile({
     String? name,
     String? phone,

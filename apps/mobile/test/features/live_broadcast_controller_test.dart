@@ -38,6 +38,18 @@ class _FakeAuthRepository implements IAuthRepository {
   Future<void> logout() async {}
 
   @override
+  Future<String> requestPasswordReset(String email) async =>
+      'If an account exists for that email address, a 6-digit verification code has been sent.';
+
+  @override
+  Future<String> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async =>
+      'Password reset successful.';
+
+  @override
   Future<UserModel> register({
     required String email,
     required String password,

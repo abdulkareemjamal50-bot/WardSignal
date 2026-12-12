@@ -424,32 +424,213 @@ class LaunchSecurityHardeningTests(TestCase):
         )
         self.assertEqual(login_res.status_code, 403)
 
-    def test_unverified_password_reset_is_safely_disabled(self):
-        # Neither endpoint should enumerate accounts or overwrite any password
-        forgot_existing = self.client.post(
-            "/api/auth/forgot-password/",
-            {"email": self.admin.email},
-            format="json",
-        )
-        forgot_missing = self.client.post(
-            "/api/auth/forgot-password/",
-            {"email": "nonexistent@example.com"},
-            format="json",
-        )
-        self.assertEqual(forgot_existing.status_code, 503)
-        self.assertEqual(forgot_missing.status_code, 503)
-        self.assertEqual(forgot_existing.data.get("code"), "PASSWORD_RESET_DISABLED")
-        self.assertEqual(forgot_existing.data, forgot_missing.data)
+    def test_password_reset_fails_closed_when_production_smtp_is_missing(self):
+        with override_settings(
+            IS_PRODUCTION=True,
+            EMAIL_HOST_USER="",
+            EMAIL_HOST_PASSWORD="",
+            EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+        ):
+            forgot_existing = self.client.post(
+                "/api/auth/forgot-password/",
+                {"email": self.admin.email},
+                format="json",
+            )
+            forgot_missing = self.client.post(
+                "/api/auth/forgot-password/",
+                {"email": "nonexistent@example.com"},
+                format="json",
+            )
+            self.assertEqual(forgot_existing.status_code, 503)
+            self.assertEqual(forgot_missing.status_code, 503)
+            self.assertEqual(forgot_existing.data.get("code"), "PASSWORD_RESET_EMAIL_UNAVAILABLE")
+            self.assertEqual(forgot_existing.data, forgot_missing.data)
 
-        reset_res = self.client.post(
-            "/api/auth/reset-password/",
-            {"email": self.admin.email, "newPassword": "HackedPassword123!"},
-            format="json",
-        )
-        self.assertEqual(reset_res.status_code, 503)
-        self.assertEqual(reset_res.data.get("code"), "PASSWORD_RESET_DISABLED")
+            reset_res = self.client.post(
+                "/api/auth/reset-password/",
+                {"email": self.admin.email, "code": "123456", "newPassword": "HackedPassword123!"},
+                format="json",
+            )
+            self.assertEqual(reset_res.status_code, 503)
+            self.assertEqual(reset_res.data.get("code"), "PASSWORD_RESET_EMAIL_UNAVAILABLE")
 
         # Original admin password MUST remain completely untouched
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.check_password("AdminStrongPassword123!"))
         self.assertFalse(self.admin.check_password("HackedPassword123!"))
+
+    def test_verified_six_digit_password_reset_flow_and_security_controls(self):
+        import re
+        from datetime import timedelta
+        from django.core import mail
+        from django.utils import timezone
+        from core.models import AuditLog, PasswordResetChallenge
+
+        mail.outbox.clear()
+
+        # 1. Email-only reset (without 6-digit verification code) is strictly rejected
+        no_code_res = self.client.post(
+            "/api/auth/reset-password/",
+            {"email": self.resident.email, "newPassword": "NewStrongPassword99!"},
+            format="json",
+        )
+        self.assertEqual(no_code_res.status_code, 400)
+        self.resident.refresh_from_db()
+        self.assertTrue(self.resident.check_password("InitialPassword123!"))
+
+        # 2. Non-enumeration: existing and non-existent emails return identical 200 payloads
+        req_existing = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": self.resident.email},
+            format="json",
+        )
+        req_unknown = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": "nobody-here@example.com"},
+            format="json",
+        )
+        self.assertEqual(req_existing.status_code, 200, req_existing.data)
+        self.assertEqual(req_unknown.status_code, 200, req_unknown.data)
+        self.assertEqual(req_existing.data, req_unknown.data)
+
+        # Only the real user received an email
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.resident.email])
+        match = re.search(r"\b(\d{6})\b", mail.outbox[0].body)
+        self.assertIsNotNone(match, "Expected 6-digit verification code in email body")
+        issued_code = match.group(1)
+
+        # Stored challenge MUST hold only a salted hash — never the plaintext code
+        challenge = PasswordResetChallenge.objects.filter(user=self.resident).first()
+        self.assertIsNotNone(challenge)
+        self.assertNotEqual(challenge.code_hash, issued_code)
+        self.assertNotIn(issued_code, challenge.code_hash)
+        self.assertTrue(len(challenge.code_salt) >= 16)
+        self.assertEqual(len(challenge.code_hash), 64)
+
+        # Audit logs MUST NOT contain the reset code or hash
+        for entry in AuditLog.objects.all():
+            payload_str = entry.payload or ""
+            self.assertNotIn(issued_code, payload_str)
+            self.assertNotIn(challenge.code_hash, payload_str)
+
+        # 3. Wrong code rejected; valid code succeeds once and updates password
+        wrong_code = "000000" if issued_code != "000000" else "999999"
+        bad_res = self.client.post(
+            "/api/auth/reset-password/",
+            {"email": self.resident.email, "code": wrong_code, "newPassword": "NewStrongPassword99!"},
+            format="json",
+        )
+        self.assertEqual(bad_res.status_code, 400)
+        self.assertEqual(bad_res.data.get("code"), "INVALID_OR_EXPIRED_CODE")
+
+        ok_res = self.client.post(
+            "/api/auth/reset-password/",
+            {"email": self.resident.email, "code": issued_code, "newPassword": "NewStrongPassword99!"},
+            format="json",
+        )
+        self.assertEqual(ok_res.status_code, 200, ok_res.data)
+        self.resident.refresh_from_db()
+        self.assertTrue(self.resident.check_password("NewStrongPassword99!"))
+        self.assertFalse(self.resident.check_password("InitialPassword123!"))
+
+        # Audit logs MUST NOT contain the new password
+        for entry in AuditLog.objects.all():
+            self.assertNotIn("NewStrongPassword99!", entry.payload or "")
+
+        # 4. Single-use enforcement: reusing the same code MUST fail
+        reuse_res = self.client.post(
+            "/api/auth/reset-password/",
+            {"email": self.resident.email, "code": issued_code, "newPassword": "AnotherPassword99!"},
+            format="json",
+        )
+        self.assertEqual(reuse_res.status_code, 400)
+        self.assertEqual(reuse_res.data.get("code"), "INVALID_OR_EXPIRED_CODE")
+
+        # 5. Login with the newly reset password works cleanly
+        login_res = self.client.post(
+            "/api/auth/login/",
+            {"email": self.resident.email, "password": "NewStrongPassword99!"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertIn("token", login_res.data)
+
+        # 6. Five incorrect attempts immediately invalidate a code (even if correct code submitted on attempt 6)
+        mail.outbox.clear()
+        req2 = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": self.admin.email},
+            format="json",
+        )
+        self.assertEqual(req2.status_code, 200)
+        code2 = re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)
+        bad2 = "111111" if code2 != "111111" else "222222"
+        for _ in range(5):
+            r = self.client.post(
+                "/api/auth/reset-password/",
+                {"email": self.admin.email, "code": bad2, "newPassword": "LockedOutPassword123!"},
+                format="json",
+            )
+            self.assertEqual(r.status_code, 400)
+
+        after_lock = self.client.post(
+            "/api/auth/reset-password/",
+            {"email": self.admin.email, "code": code2, "newPassword": "LockedOutPassword123!"},
+            format="json",
+        )
+        self.assertEqual(after_lock.status_code, 400)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password("AdminStrongPassword123!"))
+
+        # 7. Expired code (older than 15 minutes) MUST be rejected
+        mail.outbox.clear()
+        req3 = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": self.admin.email},
+            format="json",
+        )
+        self.assertEqual(req3.status_code, 200)
+        code3 = re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)
+        ch3 = PasswordResetChallenge.objects.filter(user=self.admin, used_at__isnull=True, invalidated_at__isnull=True).first()
+        ch3.expires_at = timezone.now() - timedelta(minutes=1)
+        ch3.save(update_fields=["expires_at"])
+        exp_res = self.client.post(
+            "/api/auth/reset-password/",
+            {"email": self.admin.email, "code": code3, "newPassword": "ExpiredPassword123!"},
+            format="json",
+        )
+        self.assertEqual(exp_res.status_code, 400)
+
+        # 8. Rate limit: max 3 requests per email per 15 minutes (4th returns 429)
+        req4 = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": self.admin.email},
+            format="json",
+        )
+        self.assertEqual(req4.status_code, 200)
+        req5_blocked = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": self.admin.email},
+            format="json",
+        )
+        self.assertEqual(req5_blocked.status_code, 429)
+        self.assertEqual(req5_blocked.data.get("code"), "RATE_LIMITED")
+
+        # 9. Rate limit: max 10 requests per IP per hour
+        for idx in range(10):
+            ip_res = self.client.post(
+                "/api/auth/forgot-password/",
+                {"email": f"ip-limit-{idx}@example.com"},
+                format="json",
+                REMOTE_ADDR="198.51.100.42",
+            )
+            self.assertEqual(ip_res.status_code, 200)
+        ip_blocked = self.client.post(
+            "/api/auth/forgot-password/",
+            {"email": "ip-limit-overflow@example.com"},
+            format="json",
+            REMOTE_ADDR="198.51.100.42",
+        )
+        self.assertEqual(ip_blocked.status_code, 429)
+        self.assertEqual(ip_blocked.data.get("code"), "RATE_LIMITED")

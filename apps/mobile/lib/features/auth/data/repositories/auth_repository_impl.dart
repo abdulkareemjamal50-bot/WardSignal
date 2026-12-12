@@ -200,6 +200,24 @@ class AuthRepositoryImpl implements IAuthRepository {
   }
 
   @override
+  Future<String> requestPasswordReset(String email) async {
+    return await _remoteDataSource.requestPasswordReset(email);
+  }
+
+  @override
+  Future<String> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    return await _remoteDataSource.confirmPasswordReset(
+      email: email,
+      code: code,
+      newPassword: newPassword,
+    );
+  }
+
+  @override
   Future<String?> getSavedToken() async {
     return await _secureStorage.getAuthToken();
   }

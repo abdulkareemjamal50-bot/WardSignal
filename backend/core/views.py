@@ -1,13 +1,18 @@
 import json
 import hashlib
+import hmac
 import logging
 import os
+import secrets
 import uuid
 import base64
 import io
+from datetime import timedelta
 from PIL import Image
 from django.conf import settings
+from django.db import transaction
 from django.http import HttpResponse
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 from rest_framework.views import APIView
@@ -17,7 +22,8 @@ from rest_framework.permissions import AllowAny
 from django.db.models import Case, Count, F, Q, TextField, Value, When
 from django.db.models.functions import Concat, Substr
 from django.contrib.auth import authenticate
-from .models import User, StaffProfile, AuditLog, Notification, DeviceToken
+from .models import User, StaffProfile, AuditLog, Notification, DeviceToken, PasswordResetChallenge
+from .email_service import is_password_reset_email_ready, send_password_reset_code_email
 from .media_cache import AVATAR_MEDIA_CACHE, etag_matches
 from reports.models import Report, Department, ReportComment, ReportReaction
 from .serializers import UserSerializer, AuditLogSerializer
@@ -303,36 +309,289 @@ class ProfileView(APIView):
 
     patch = put
 
+PASSWORD_RESET_CODE_TTL_MINUTES = 15
+PASSWORD_RESET_MAX_ATTEMPTS = 5
+PASSWORD_RESET_EMAIL_LIMIT = 3
+PASSWORD_RESET_EMAIL_WINDOW_MINUTES = 15
+PASSWORD_RESET_IP_LIMIT = 10
+PASSWORD_RESET_IP_WINDOW_MINUTES = 60
+
+_GENERIC_RESET_REQUEST_RESPONSE = {
+    'message': (
+        'If an account exists for that email address, a 6-digit verification code has been sent. '
+        'The code expires in 15 minutes.'
+    ),
+    'expiresInMinutes': PASSWORD_RESET_CODE_TTL_MINUTES,
+}
+
+_GENERIC_INVALID_CODE_RESPONSE = {
+    'error': 'Invalid or expired verification code. Please request a new code and try again.',
+    'code': 'INVALID_OR_EXPIRED_CODE',
+}
+
+
+def _hmac_sha256_hex(purpose: str, value: str) -> str:
+    key = (settings.SECRET_KEY or 'fix9ja-fallback-key').encode('utf-8')
+    msg = f'fix9ja:{purpose}:{value}'.encode('utf-8')
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def _hash_reset_code(salt: str, code: str) -> str:
+    return _hmac_sha256_hex('password_reset_code', f'{salt}:{code}')
+
+
+def _get_client_ip(request) -> str:
+    forwarded_for = (request.META.get('HTTP_X_FORWARDED_FOR') or '').strip()
+    if forwarded_for:
+        first_hop = forwarded_for.split(',')[0].strip()
+        if first_hop:
+            return first_hop
+    return (request.META.get('REMOTE_ADDR') or 'unknown').strip() or 'unknown'
+
+
+def _find_active_user_by_email(normalized_email: str):
+    user = User.objects.filter(email=normalized_email, is_active=True).first()
+    if user:
+        return user
+    if '@wardsignal.org' in normalized_email:
+        return User.objects.filter(
+            email=normalized_email.replace('@wardsignal.org', '@fix9ja.org'),
+            is_active=True,
+        ).first()
+    if '@fix9ja.org' in normalized_email:
+        return User.objects.filter(
+            email=normalized_email.replace('@fix9ja.org', '@wardsignal.org'),
+            is_active=True,
+        ).first()
+    return None
+
+
 class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request):
-        return Response(
-            {
-                'error': (
-                    'Self-service password reset is temporarily disabled while verified email '
-                    'recovery is being enabled. Please sign in with Google or contact Fix9ja Support.'
-                ),
-                'code': 'PASSWORD_RESET_DISABLED',
-            },
-            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        if not is_password_reset_email_ready():
+            return Response(
+                {
+                    'error': (
+                        'Verified email password recovery is currently unavailable while email delivery '
+                        'is being configured. Please sign in with Google or contact Fix9ja Support.'
+                    ),
+                    'code': 'PASSWORD_RESET_EMAIL_UNAVAILABLE',
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        raw_email = request.data.get('email')
+        if not raw_email or not isinstance(raw_email, str) or '@' not in raw_email.strip():
+            return Response(
+                {'error': 'Please enter a valid email address.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        normalized_email = raw_email.strip().lower()
+        email_hash = _hmac_sha256_hex('password_reset_email', normalized_email)
+        client_ip = _get_client_ip(request)
+        ip_hash = _hmac_sha256_hex('password_reset_ip', client_ip)
+        now = timezone.now()
+
+        # Rate limit: max 3 requests per email per 15 minutes
+        email_window_start = now - timedelta(minutes=PASSWORD_RESET_EMAIL_WINDOW_MINUTES)
+        if (
+            PasswordResetChallenge.objects.filter(
+                email_hash=email_hash,
+                created_at__gte=email_window_start,
+            ).count()
+            >= PASSWORD_RESET_EMAIL_LIMIT
+        ):
+            return Response(
+                {
+                    'error': 'Too many password reset requests. Please wait 15 minutes before trying again.',
+                    'code': 'RATE_LIMITED',
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        # Rate limit: max 10 requests per IP per hour
+        ip_window_start = now - timedelta(minutes=PASSWORD_RESET_IP_WINDOW_MINUTES)
+        if (
+            PasswordResetChallenge.objects.filter(
+                request_ip_hash=ip_hash,
+                created_at__gte=ip_window_start,
+            ).count()
+            >= PASSWORD_RESET_IP_LIMIT
+        ):
+            return Response(
+                {
+                    'error': 'Too many password reset requests from this network. Please try again later.',
+                    'code': 'RATE_LIMITED',
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        user = _find_active_user_by_email(normalized_email)
+        if user is None:
+            # Record an invalidated rate-limit row so unknown emails cannot bypass limits or reveal existence
+            PasswordResetChallenge.objects.create(
+                user=None,
+                email_hash=email_hash,
+                request_ip_hash=ip_hash,
+                code_salt='',
+                code_hash='',
+                expires_at=now,
+                invalidated_at=now,
+            )
+            return Response(dict(_GENERIC_RESET_REQUEST_RESPONSE), status=status.HTTP_200_OK)
+
+        code = f'{secrets.randbelow(1_000_000):06d}'
+        code_salt = secrets.token_hex(16)
+        code_hash = _hash_reset_code(code_salt, code)
+        expires_at = now + timedelta(minutes=PASSWORD_RESET_CODE_TTL_MINUTES)
+
+        with transaction.atomic():
+            PasswordResetChallenge.objects.filter(
+                Q(user=user) | Q(email_hash=email_hash),
+                used_at__isnull=True,
+                invalidated_at__isnull=True,
+            ).update(invalidated_at=now)
+            challenge = PasswordResetChallenge.objects.create(
+                user=user,
+                email_hash=email_hash,
+                request_ip_hash=ip_hash,
+                code_salt=code_salt,
+                code_hash=code_hash,
+                expires_at=expires_at,
+            )
+
+        delivered = send_password_reset_code_email(
+            to_email=user.email,
+            recipient_name=user.name or user.email.split('@')[0],
+            code=code,
+            expires_minutes=PASSWORD_RESET_CODE_TTL_MINUTES,
         )
+        if not delivered:
+            challenge.invalidated_at = timezone.now()
+            challenge.save(update_fields=['invalidated_at'])
+            return Response(
+                {
+                    'error': (
+                        'Unable to deliver the verification email right now. Please try again shortly '
+                        'or sign in with Google.'
+                    ),
+                    'code': 'PASSWORD_RESET_EMAIL_UNAVAILABLE',
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        # Safe audit event: NEVER log reset codes, hashes, or passwords
+        log_audit_event(user.id, 'PASSWORD_RESET_REQUESTED', str(user.id))
+        return Response(dict(_GENERIC_RESET_REQUEST_RESPONSE), status=status.HTTP_200_OK)
+
 
 class ResetPasswordView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request):
+        if not is_password_reset_email_ready():
+            return Response(
+                {
+                    'error': (
+                        'Verified email password recovery is currently unavailable while email delivery '
+                        'is being configured. Please sign in with Google or contact Fix9ja Support.'
+                    ),
+                    'code': 'PASSWORD_RESET_EMAIL_UNAVAILABLE',
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        raw_email = request.data.get('email')
+        raw_code = request.data.get('code')
+        if raw_code is None:
+            raw_code = request.data.get('verificationCode')
+        new_password = request.data.get('newPassword')
+        if new_password is None:
+            new_password = request.data.get('password')
+
+        if not raw_email or not isinstance(raw_email, str) or '@' not in raw_email.strip():
+            return Response(
+                {'error': 'Please enter a valid email address.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not new_password or not isinstance(new_password, str) or len(new_password) < 6:
+            return Response(
+                {'error': 'New password must be at least 6 characters long.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        code_str = str(raw_code).strip() if raw_code is not None else ''
+        if len(code_str) != 6 or not code_str.isascii() or not code_str.isdigit():
+            return Response(
+                {'error': 'Please enter the 6-digit verification code sent to your email.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        normalized_email = raw_email.strip().lower()
+        email_hash = _hmac_sha256_hex('password_reset_email', normalized_email)
+        now = timezone.now()
+
+        with transaction.atomic():
+            challenge = (
+                PasswordResetChallenge.objects.select_for_update()
+                .select_related('user')
+                .filter(
+                    email_hash=email_hash,
+                    user__isnull=False,
+                    used_at__isnull=True,
+                    invalidated_at__isnull=True,
+                )
+                .order_by('-created_at')
+                .first()
+            )
+            if challenge is None or not challenge.user or not challenge.user.is_active:
+                return Response(dict(_GENERIC_INVALID_CODE_RESPONSE), status=status.HTTP_400_BAD_REQUEST)
+
+            if (
+                challenge.expires_at <= now
+                or challenge.attempts >= PASSWORD_RESET_MAX_ATTEMPTS
+                or not challenge.code_salt
+                or not challenge.code_hash
+            ):
+                challenge.invalidated_at = now
+                challenge.save(update_fields=['invalidated_at'])
+                return Response(dict(_GENERIC_INVALID_CODE_RESPONSE), status=status.HTTP_400_BAD_REQUEST)
+
+            expected_hash = _hash_reset_code(challenge.code_salt, code_str)
+            if not hmac.compare_digest(expected_hash, challenge.code_hash):
+                challenge.attempts += 1
+                update_fields = ['attempts']
+                if challenge.attempts >= PASSWORD_RESET_MAX_ATTEMPTS:
+                    challenge.invalidated_at = now
+                    update_fields.append('invalidated_at')
+                challenge.save(update_fields=update_fields)
+                return Response(dict(_GENERIC_INVALID_CODE_RESPONSE), status=status.HTTP_400_BAD_REQUEST)
+
+            # Atomically consume single-use challenge and invalidate any others for this user
+            challenge.used_at = now
+            challenge.save(update_fields=['used_at'])
+            PasswordResetChallenge.objects.filter(
+                user=challenge.user,
+                used_at__isnull=True,
+                invalidated_at__isnull=True,
+            ).exclude(id=challenge.id).update(invalidated_at=now)
+
+            user = challenge.user
+            user.set_password(new_password)
+            user.save(update_fields=['password', 'updated_at'])
+
+        # Safe audit event: NEVER log passwords, codes, or reset hashes
+        log_audit_event(user.id, 'PASSWORD_RESET_COMPLETED', str(user.id))
         return Response(
             {
-                'error': (
-                    'Self-service password reset is temporarily disabled while verified email '
-                    'recovery is being enabled. Please sign in with Google or contact Fix9ja Support.'
-                ),
-                'code': 'PASSWORD_RESET_DISABLED',
+                'message': 'Your password has been reset successfully. You can now sign in with your new password.',
             },
-            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            status=status.HTTP_200_OK,
         )
 
 class UserListAllView(APIView):

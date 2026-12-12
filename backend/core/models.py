@@ -132,3 +132,35 @@ class DeviceToken(models.Model):
 
     def __str__(self):
         return f"{self.user.email} - {self.platform} ({self.token[:12]}...)"
+
+
+class PasswordResetChallenge(models.Model):
+    """
+    Stores hashed, single-use, time-limited 6-digit password-reset verification
+    challenges and cross-worker rate-limiting records (PostgreSQL-backed; no Redis).
+    Plaintext reset codes are NEVER persisted.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='password_reset_challenges',
+    )
+    email_hash = models.CharField(max_length=64, db_index=True)
+    request_ip_hash = models.CharField(max_length=64, db_index=True, blank=True, default='')
+    code_salt = models.CharField(max_length=32, blank=True, default='')
+    code_hash = models.CharField(max_length=64, blank=True, default='')
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    invalidated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = 'core_passwordresetchallenge'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"PasswordResetChallenge({self.id})"
