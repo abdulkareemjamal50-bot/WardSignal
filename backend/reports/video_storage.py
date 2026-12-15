@@ -75,20 +75,23 @@ def _get_cloudinary_config() -> tuple[str, str, str, str]:
     return cloud_name, api_key, api_secret, folder
 
 
+
 def get_active_storage_provider() -> str | None:
-    """Returns 'supabase', 'cloudinary', 'local_dev' (non-prod only), or None."""
-    sb_url, sb_key, _, _ = _get_supabase_config()
-    if sb_url and sb_key:
-        return 'supabase'
+    """Returns 'cloudinary', 'supabase', 'local_dev', or None."""
 
     cn, ck, cs, _ = _get_cloudinary_config()
     if cn and ck and cs:
         return 'cloudinary'
 
+    sb_url, sb_key, _, _ = _get_supabase_config()
+    if sb_url and sb_key:
+        return 'supabase'
+
     if not getattr(settings, 'IS_PRODUCTION', False):
         return 'local_dev'
 
     return None
+
 
 
 def validate_video_bytes(video_bytes: bytes, content_type: str = 'video/mp4') -> str:

@@ -181,7 +181,8 @@ class Fix9jaNavigationDrawer extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           'Invite neighbors to report & track civic fixes',
-                          style: TextStyle(fontSize: 12.5, color: textSecondary),
+                          style:
+                              TextStyle(fontSize: 12.5, color: textSecondary),
                         ),
                       ],
                     ),
@@ -220,7 +221,8 @@ class Fix9jaNavigationDrawer extends ConsumerWidget {
                     Navigator.of(ctx).pop();
                     ScaffoldMessenger.of(rootCtx).showSnackBar(
                       const SnackBar(
-                        content: Text('Fix9ja invite link copied to clipboard!'),
+                        content:
+                            Text('Fix9ja invite link copied to clipboard!'),
                         backgroundColor: AppColors.primary,
                       ),
                     );
@@ -343,7 +345,8 @@ class Fix9jaNavigationDrawer extends ConsumerWidget {
     final textMuted =
         isDark ? AppColors.textMutedDark : AppColors.textMutedLight;
     final brandTitleColor = isDark ? Colors.white : const Color(0xFF064E3B);
-    final taglineColor = isDark ? const Color(0xFFA7F3D0) : const Color(0xFF3F6254);
+    final taglineColor =
+        isDark ? const Color(0xFFA7F3D0) : const Color(0xFF3F6254);
 
     final drawerBody = Drawer(
       width: drawerWidth,
@@ -388,7 +391,9 @@ class Fix9jaNavigationDrawer extends ConsumerWidget {
                             ),
                           ),
                           child: Image.asset(
-                            'assets/images/fix9ja_icon.png',
+                            isDark
+                                ? 'assets/images/fix9ja_dark_icon.png'
+                                : 'assets/images/fix9ja_icon.png',
                             fit: BoxFit.contain,
                             semanticLabel: 'Fix9ja Logo',
                             errorBuilder: (_, __, ___) => const Icon(
@@ -487,11 +492,13 @@ class Fix9jaNavigationDrawer extends ConsumerWidget {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          (user.name != null && user.name!.trim().isNotEmpty)
+                                          (user.name != null &&
+                                                  user.name!.trim().isNotEmpty)
                                               ? user.name!.trim()
                                               : user.email.split('@').first,
                                           maxLines: 1,
@@ -912,7 +919,8 @@ class Fix9jaNavigationDrawer extends ConsumerWidget {
                         labelColor: AppColors.accentRed,
                         label: 'Sign Out',
                         showChevron: false,
-                        backgroundColor: AppColors.accentRed.withValues(alpha: 0.08),
+                        backgroundColor:
+                            AppColors.accentRed.withValues(alpha: 0.08),
                         onTap: () => _confirmLogout(context, ref),
                       )
                     else
@@ -1066,7 +1074,8 @@ class _DrawerNavItem extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 44),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 child: Row(
                   children: [
                     // Fixed-width leading slot ensures perfect vertical icon alignment

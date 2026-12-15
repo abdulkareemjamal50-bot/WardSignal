@@ -1,7 +1,7 @@
 name: fix9ja
 description: "Fix9ja - Nigerian Community Infrastructure Reporting & Civic Action Mobile Application."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+3
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

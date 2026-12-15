@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "810544538190-8hte28btgo70piedh9knk3a7s07s5ich.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "org.fix9ja.fix9ja",
+            "certificate_hash": "e7702a44b7da07db49a18c0b19c3af292d075681"
+          }
+        },
+        {
           "client_id": "810544538190-atlrcnbsacdoteo5e0udh9eh7i3umser.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

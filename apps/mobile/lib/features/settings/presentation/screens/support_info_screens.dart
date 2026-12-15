@@ -16,7 +16,8 @@ class HelpCenterScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
+    final bgColor =
+        isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
     final cardColor = isDark ? AppColors.surfaceDark : Colors.white;
     final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
     final textPrimary =
@@ -216,7 +217,8 @@ class FaqScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
+    final bgColor =
+        isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
     final cardColor = isDark ? AppColors.surfaceDark : Colors.white;
     final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
     final textPrimary =
@@ -255,8 +257,7 @@ class FaqScreen extends StatelessWidget {
                 collapsedShape: const Border(),
                 tilePadding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                childrenPadding:
-                    const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 iconColor: AppColors.primary,
                 collapsedIconColor: textSecondary,
                 title: Text(
@@ -293,7 +294,8 @@ class ContactSupportScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
+    final bgColor =
+        isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
     final cardColor = isDark ? AppColors.surfaceDark : Colors.white;
     final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
     final textPrimary =
@@ -471,7 +473,8 @@ class AboutFix9jaScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
+    final bgColor =
+        isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
     final cardColor = isDark ? AppColors.surfaceDark : Colors.white;
     final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
     final textPrimary =
@@ -505,9 +508,13 @@ class AboutFix9jaScreen extends ConsumerWidget {
               child: Column(
                 children: [
                   Image.asset(
-                    'assets/images/fix9ja_icon.png',
+                    Theme.of(context).brightness == Brightness.dark
+                        ? 'assets/images/fix9ja_dark_icon.png'
+                        : 'assets/images/fix9ja_icon.png',
                     width: 60,
                     height: 60,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Fix9ja',
                     errorBuilder: (_, __, ___) => const Icon(
                       Icons.campaign_rounded,
                       size: 52,
@@ -622,7 +629,8 @@ class LegalDocumentScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
+    final bgColor =
+        isDark ? AppColors.backgroundDark : AppColors.backgroundLight;
     final cardColor = isDark ? AppColors.surfaceDark : Colors.white;
     final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
     final textPrimary =

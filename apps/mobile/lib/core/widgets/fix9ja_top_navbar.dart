@@ -49,8 +49,7 @@ class Fix9jaTopNavbar extends ConsumerWidget implements PreferredSizeWidget {
     final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
     final iconColor =
         isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
-    final brandTextColor =
-        isDark ? const Color(0xFF34D399) : AppColors.primary;
+    final brandTextColor = isDark ? const Color(0xFF34D399) : AppColors.primary;
 
     return AppBar(
       automaticallyImplyLeading: false,
@@ -62,7 +61,8 @@ class Fix9jaTopNavbar extends ConsumerWidget implements PreferredSizeWidget {
       titleSpacing: 16,
       bottom: bottom != null
           ? PreferredSize(
-              preferredSize: Size.fromHeight(bottom!.preferredSize.height + 1.0),
+              preferredSize:
+                  Size.fromHeight(bottom!.preferredSize.height + 1.0),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -79,7 +79,9 @@ class Fix9jaTopNavbar extends ConsumerWidget implements PreferredSizeWidget {
         children: [
           // Compact Fix9ja logo mark (never oversized)
           Image.asset(
-            'assets/images/fix9ja_icon.png',
+            isDark
+                ? 'assets/images/fix9ja_dark_icon.png'
+                : 'assets/images/fix9ja_icon.png',
             width: 28,
             height: 28,
             fit: BoxFit.contain,
