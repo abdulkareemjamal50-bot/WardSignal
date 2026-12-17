@@ -265,6 +265,13 @@ def _upload_to_cloudinary(
     public_id = f'live_{report_id}_{ts}'
     ext = 'webm' if content_type == 'video/webm' else 'mp4'
 
+    # Incoming Cloudinary transformation caps resolution at 720p and applies eco
+    # compression so stored videos use minimal Cloudinary storage & bandwidth.
+    incoming_transformation = os.environ.get(
+        'CLOUDINARY_VIDEO_TRANSFORMATION',
+        'c_limit,w_1280,h_720,q_auto:eco,vc_auto',
+    ).strip()
+
     sign_params: dict[str, str] = {
         'overwrite': 'true',
         'public_id': public_id,
@@ -272,6 +279,8 @@ def _upload_to_cloudinary(
     }
     if folder:
         sign_params['folder'] = folder
+    if incoming_transformation:
+        sign_params['transformation'] = incoming_transformation
 
     # Signed Cloudinary video upload (SHA-1 signature over sorted params + api_secret)
     sign_str = '&'.join(f'{k}={v}' for k, v in sorted(sign_params.items())) + api_secret

@@ -1,7 +1,7 @@
 class AppConfig {
   static const String appName = 'Fix9ja';
   static const String appVersion = '2.4.0';
-  static const String webAppUrl = 'https://fix9ja-web.onrender.com';
+  static const String webAppUrl = 'https://fiks9ja.netlify.app';
 
   /// Populate once Fix9ja has a verified public Play Store / App Store listing URL.
   /// When empty, "Rate the App" is intentionally hidden from the navigation drawer.
@@ -10,9 +10,8 @@ class AppConfig {
   /// Enables 5-minute video capture/upload UI, Go Live studio, and active live viewing.
   static const bool videoAndLiveBroadcastUiEnabled = true;
 
-  /// Postponed until a later release: when false, ending a live broadcast does NOT
-  /// save or upload a replay video, and ended broadcasts do not offer replay playback.
-  static const bool liveReplaySavingAndPlaybackEnabled = false;
+  /// Enables saving live broadcast replays to Cloudinary and playing them back.
+  static const bool liveReplaySavingAndPlaybackEnabled = true;
 
   /// Backward-compatible alias for UI surfaces gated on video/live capture.
   static const bool videoAndReplayUploadsAvailable = videoAndLiveBroadcastUiEnabled;
