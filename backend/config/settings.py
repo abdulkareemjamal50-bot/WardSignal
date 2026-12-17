@@ -164,6 +164,7 @@ _default_cors = [
     'https://fix9ja-web.onrender.com',
     'https://fix9ja.onrender.com',
     'https://fix9ja-mobile.onrender.com',
+    'https://fiks9ja.netlify.app',
 ]
 _env_cors = [
     o.strip().rstrip('/')
@@ -183,6 +184,7 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r'^http://localhost:\d+$',
     r'^http://127\.0\.0\.1:\d+$',
     r'^https://[a-zA-Z0-9-]+\.onrender\.com$',
+    r'^https://[a-zA-Z0-9-]+(?:--[a-zA-Z0-9-]+)?\.netlify\.app$',
 ]
 CORS_ALLOW_METHODS = [
     'DELETE',
@@ -212,6 +214,7 @@ CSRF_TRUSTED_ORIGINS = [
     'https://fix9ja-mobile.onrender.com',
     'https://fix9ja-web.onrender.com',
     'https://fix9ja.onrender.com',
+    'https://fiks9ja.netlify.app',
 ]
 
 # HTTPS / Proxy security headers in production
