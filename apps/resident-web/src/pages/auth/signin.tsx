@@ -18,11 +18,15 @@ export default function SignInPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   const handleRoleBasedRedirect = (loggedInUser: any) => {
-    const redirectParam = router.query.redirect as string;
+    const redirectParam = typeof router.query.redirect === 'string' ? router.query.redirect : '';
+    const isSafeInternal = redirectParam.startsWith('/') && !redirectParam.startsWith('//');
     if (['ADMIN', 'SUPERADMIN'].includes(loggedInUser.role)) {
       setRoleDetectedMsg('Welcome back! Opening Admin Dashboard...');
       const adminRedirect =
-        redirectParam && (redirectParam.startsWith('/admin') || redirectParam.startsWith('/agency/admin'))
+        isSafeInternal &&
+        (redirectParam.startsWith('/admin') ||
+          redirectParam.startsWith('/agency') ||
+          redirectParam.startsWith('/staff'))
           ? redirectParam
           : '/agency/admin';
       router.replace(adminRedirect);
@@ -30,22 +34,35 @@ export default function SignInPage() {
     }
     if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(loggedInUser.role)) {
       setRoleDetectedMsg('Welcome back! Opening Staff Dashboard...');
+      const isAdminOnlyTarget =
+        redirectParam.startsWith('/admin') ||
+        redirectParam.startsWith('/agency/admin') ||
+        redirectParam.startsWith('/staff/admin');
       const staffRedirect =
-        redirectParam && redirectParam.startsWith('/staff/')
+        isSafeInternal &&
+        !isAdminOnlyTarget &&
+        (redirectParam.startsWith('/staff') || redirectParam.startsWith('/agency'))
           ? redirectParam
           : '/staff/dashboard';
       router.replace(staffRedirect);
       return;
     }
     setRoleDetectedMsg('Welcome back! Opening Community Dashboard...');
-    router.replace(redirectParam && !redirectParam.startsWith('/staff') && !redirectParam.startsWith('/admin') && !redirectParam.startsWith('/agency') ? redirectParam : '/resident/dashboard');
+    router.replace(
+      isSafeInternal &&
+        !redirectParam.startsWith('/staff') &&
+        !redirectParam.startsWith('/admin') &&
+        !redirectParam.startsWith('/agency')
+        ? redirectParam
+        : '/resident/dashboard'
+    );
   };
 
   useEffect(() => {
-    if (!isLoading && user && !loading && !error) {
+    if (router.isReady && !isLoading && user && !loading && !error) {
       handleRoleBasedRedirect(user);
     }
-  }, [isLoading, user]);
+  }, [router.isReady, isLoading, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

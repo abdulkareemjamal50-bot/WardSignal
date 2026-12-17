@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build --workspace=@design-system/react && npm run build --workspace=resident-web"
+  publish = "apps/resident-web/.next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NEXT_PUBLIC_API_URL = "https://fix9ja-mobile.onrender.com"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

@@ -7,9 +7,9 @@ const isLocalhost =
     window.location.hostname === '127.0.0.1' ||
     window.location.hostname === '0.0.0.0');
 
-const rawEnvApiUrl = (process.env.NEXT_PUBLIC_API_URL || '').trim();
+const rawEnvApiUrl = (process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
 const resolvedEnvApiUrl =
-  rawEnvApiUrl === 'https://fix9ja.onrender.com' || rawEnvApiUrl === 'https://fix9ja.onrender.com/'
+  rawEnvApiUrl === 'https://fix9ja.onrender.com'
     ? 'https://fix9ja-mobile.onrender.com'
     : rawEnvApiUrl;
 
@@ -637,7 +637,7 @@ export const api = {
       return res.data;
     },
     getAuditLogs: async (params?: { limit?: number; offset?: number }) => {
-      const res = await apiClient.get('/meta/audit-logs', { params });
+      const res = await apiClient.get('/api/meta/audit-logs/', { params });
       return res.data;
     }
   }

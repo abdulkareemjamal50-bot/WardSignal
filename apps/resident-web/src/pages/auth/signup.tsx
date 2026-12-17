@@ -78,7 +78,13 @@ export default function SignUpPage() {
         setGoogleLoading(false);
         return;
       }
-      router.replace('/');
+      if (['ADMIN', 'SUPERADMIN'].includes(res.user.role)) {
+        router.replace('/agency/admin');
+      } else if (['STAFF', 'SUPERVISOR', 'MODERATOR'].includes(res.user.role)) {
+        router.replace('/staff/dashboard');
+      } else {
+        router.replace('/resident/dashboard');
+      }
     } catch (err: any) {
       const msg =
         err?.response?.data?.error ||

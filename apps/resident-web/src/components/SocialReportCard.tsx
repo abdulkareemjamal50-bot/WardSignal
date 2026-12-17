@@ -539,7 +539,7 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const shareUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/report/${report.id}`
-      : `http://localhost:3000/report/${report.id}`;
+      : `/report/${report.id}`;
 
   const shareText = `Community Report in ${areaName}: "${report.title}" (${statusInfo.text}) — View on Fix9ja:`;
 

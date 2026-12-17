@@ -96,24 +96,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    // Strip any legacy SSO query parameters from the URL without trusting or storing them
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const ssoToken = params.get('sso_token');
-      const ssoUser = params.get('sso_user');
-      if (ssoToken && ssoUser) {
-        try {
-          const parsedUser = JSON.parse(ssoUser);
-          const restoredAvatar = getPersistentAvatar(parsedUser);
-          if (restoredAvatar) parsedUser.avatar = restoredAvatar;
-          savePersistentAvatar(parsedUser);
-          safeSetItem('wardsignal_token', ssoToken);
-          safeSaveUser('wardsignal_user', parsedUser);
-          setToken(ssoToken);
-          setUser(parsedUser);
-          window.history.replaceState({}, '', window.location.pathname);
-          setIsLoading(false);
-          return;
-        } catch {}
+      if (params.has('sso_token') || params.has('sso_user')) {
+        params.delete('sso_token');
+        params.delete('sso_user');
+        const nextQuery = params.toString();
+        const cleanUrl = nextQuery
+          ? `${window.location.pathname}?${nextQuery}`
+          : window.location.pathname;
+        window.history.replaceState({}, '', cleanUrl);
       }
     }
 
@@ -127,10 +120,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (savedToken && savedUser) {
       try {
         setToken(savedToken);
+        safeSetItem('wardsignal_token', savedToken);
         const parsed: User = JSON.parse(savedUser);
         const cachedAvatar = getPersistentAvatar(parsed);
         if (cachedAvatar) parsed.avatar = cachedAvatar;
         setUser(parsed);
+        safeSaveUser('wardsignal_user', parsed);
 
         api.auth
           .getMe()
@@ -166,6 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           })
           .finally(() => setIsLoading(false));
       } catch {
+        logout();
         setIsLoading(false);
       }
     } else {
@@ -179,8 +175,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             savePersistentAvatar(incomingUser);
             safeSetItem('wardsignal_token', data.token);
             safeSaveUser('wardsignal_user', incomingUser);
-            safeSetItem('wardsignal_staff_token', data.token);
-            safeSaveUser('wardsignal_staff_user', incomingUser);
             setToken(data.token);
             setUser(incomingUser);
           }
@@ -199,8 +193,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     safeSetItem('wardsignal_token', data.token);
     safeSaveUser('wardsignal_user', incomingUser);
-    safeSetItem('wardsignal_staff_token', data.token);
-    safeSaveUser('wardsignal_staff_user', incomingUser);
     setToken(data.token);
     setUser(incomingUser);
 
@@ -221,8 +213,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     safeSetItem('wardsignal_token', data.token);
     safeSaveUser('wardsignal_user', incomingUser);
-    safeSetItem('wardsignal_staff_token', data.token);
-    safeSaveUser('wardsignal_staff_user', incomingUser);
     setToken(data.token);
     setUser(incomingUser);
 
