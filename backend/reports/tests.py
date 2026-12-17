@@ -1214,3 +1214,122 @@ class LiveBroadcastSystemTests(TestCase):
         self.assertIn("temporarily unavailable", err_res.data.get("error", "").lower())
         self.assertEqual(Report.objects.count(), before_count)
 
+    def test_cloudinary_live_replay_upload_retry_metadata_and_playback(self):
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        client_a = self._client_for(self.resident_a)
+        mp4_bytes = (
+            b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+            b"\x00\x00\x00\x08moov\x00\x00\x01\x00mdat" + (b"\x55" * 1024)
+        )
+
+        # 1. Start a live broadcast
+        start_res = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Live Flooding on Third Mainland",
+                "description": "Streaming live drainage overflow.",
+                "categoryId": str(self.category.id),
+                "severity": "CRITICAL",
+                "publicArea": "Yaba, Lagos State",
+                "isLive": True,
+            },
+            format="json",
+        )
+        self.assertEqual(start_res.status_code, 201, start_res.data)
+        report_id = start_res.data["report"]["id"]
+
+        # 2. Failed Cloudinary upload must mark replayStatus=FAILED and NOT store a fake URL
+        class _FailCloudinaryResp:
+            status_code = 500
+            text = '{"error":{"message":"Cloudinary temporary failure"}}'
+
+            def json(self):
+                return {"error": {"message": "Cloudinary temporary failure"}}
+
+        with override_settings(
+            IS_PRODUCTION=True,
+            CLOUDINARY_CLOUD_NAME="demo-cloud",
+            CLOUDINARY_API_KEY="demo-key",
+            CLOUDINARY_API_SECRET="demo-secret",
+            CLOUDINARY_VIDEO_FOLDER="fix9ja/replays",
+            SUPABASE_URL="https://full-bucket.supabase.co",
+            SUPABASE_SERVICE_ROLE_KEY="srv-secret",
+        ):
+            with patch("reports.video_storage.requests.post", return_value=_FailCloudinaryResp()):
+                fail_res = client_a.post(
+                    f"/api/reports/{report_id}/replay-upload/",
+                    {
+                        "video": SimpleUploadedFile("live_replay.mp4", mp4_bytes, content_type="video/mp4"),
+                    },
+                    format="multipart",
+                )
+        self.assertEqual(fail_res.status_code, 400, fail_res.data)
+        self.assertEqual(fail_res.data.get("replayStatus"), "FAILED")
+        rep_after_fail = Report.objects.get(id=report_id)
+        self.assertIsNone(rep_after_fail.video_url)
+
+        # 3. Retry upload succeeds via Cloudinary, stores metadata, and playback redirects cleanly
+        expected_url = f"https://res.cloudinary.com/demo-cloud/video/upload/v1700000000/fix9ja/replays/live_{report_id}.mp4"
+
+        class _OkCloudinaryResp:
+            status_code = 200
+            text = "{}"
+
+            def json(self):
+                return {
+                    "public_id": f"fix9ja/replays/live_{report_id}",
+                    "secure_url": expected_url,
+                    "resource_type": "video",
+                    "format": "mp4",
+                    "bytes": len(mp4_bytes),
+                    "duration": 14.6,
+                }
+
+        class _OkHeadResp:
+            status_code = 200
+            headers = {"Content-Length": str(len(mp4_bytes))}
+
+        with override_settings(
+            IS_PRODUCTION=True,
+            CLOUDINARY_CLOUD_NAME="demo-cloud",
+            CLOUDINARY_API_KEY="demo-key",
+            CLOUDINARY_API_SECRET="demo-secret",
+            CLOUDINARY_VIDEO_FOLDER="fix9ja/replays",
+            SUPABASE_URL="https://full-bucket.supabase.co",
+            SUPABASE_SERVICE_ROLE_KEY="srv-secret",
+        ):
+            with patch("reports.video_storage.requests.post", return_value=_OkCloudinaryResp()) as mock_post, patch(
+                "reports.video_storage.requests.head", return_value=_OkHeadResp()
+            ):
+                ok_res = client_a.post(
+                    f"/api/reports/{report_id}/replay-upload/",
+                    {
+                        "video": SimpleUploadedFile("live_replay.mp4", mp4_bytes, content_type="video/mp4"),
+                    },
+                    format="multipart",
+                )
+
+        self.assertEqual(ok_res.status_code, 200, ok_res.data)
+        self.assertIn("api.cloudinary.com/v1_1/demo-cloud/video/upload", mock_post.call_args.args[0])
+        self.assertEqual(ok_res.data.get("replayStatus"), "SAVED")
+        saved_rep = ok_res.data["report"]
+        self.assertEqual(saved_rep["videoUrl"], expected_url)
+        self.assertEqual(saved_rep["videoStorageProvider"], "cloudinary")
+        self.assertEqual(saved_rep["videoStorageKey"], f"fix9ja/replays/live_{report_id}")
+        self.assertEqual(saved_rep["videoSizeBytes"], len(mp4_bytes))
+        self.assertEqual(saved_rep["videoDurationSeconds"], 15)
+        self.assertTrue(saved_rep["hasReplay"])
+
+        # 4. Retrieve saved report & stream endpoint
+        detail_res = client_a.get(f"/api/reports/{report_id}/")
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertEqual(detail_res.data["report"]["videoUrl"], expected_url)
+
+        stream_res = self.client.get(f"/api/reports/{report_id}/video/")
+        self.assertEqual(stream_res.status_code, 302)
+        self.assertEqual(stream_res["Location"], expected_url)
+
+

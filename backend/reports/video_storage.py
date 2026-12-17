@@ -35,6 +35,9 @@ class StoredVideoResult:
     size_bytes: int
     content_type: str
     verified: bool
+    duration_seconds: int | None = None
+    video_format: str | None = None
+    resource_type: str | None = None
 
 
 def _get_supabase_config() -> tuple[str, str, str, bool]:
@@ -67,11 +70,21 @@ def _get_cloudinary_config() -> tuple[str, str, str, str]:
         getattr(settings, 'CLOUDINARY_API_SECRET', '')
         or os.environ.get('CLOUDINARY_API_SECRET', '')
     ).strip()
+    if not (cloud_name and api_key and api_secret):
+        cloudinary_url = os.environ.get('CLOUDINARY_URL', '').strip()
+        if cloudinary_url.startswith('cloudinary://'):
+            try:
+                parsed = urllib.parse.urlparse(cloudinary_url)
+                cloud_name = cloud_name or (parsed.hostname or '').strip()
+                api_key = api_key or urllib.parse.unquote(parsed.username or '').strip()
+                api_secret = api_secret or urllib.parse.unquote(parsed.password or '').strip()
+            except Exception:
+                pass
     folder = (
         getattr(settings, 'CLOUDINARY_VIDEO_FOLDER', '')
         or os.environ.get('CLOUDINARY_VIDEO_FOLDER', '')
         or 'fix9ja/replays'
-    ).strip()
+    ).strip().strip('/')
     return cloud_name, api_key, api_secret, folder
 
 
@@ -252,45 +265,91 @@ def _upload_to_cloudinary(
     public_id = f'live_{report_id}_{ts}'
     ext = 'webm' if content_type == 'video/webm' else 'mp4'
 
+    sign_params: dict[str, str] = {
+        'overwrite': 'true',
+        'public_id': public_id,
+        'timestamp': str(ts),
+    }
+    if folder:
+        sign_params['folder'] = folder
+
     # Signed Cloudinary video upload (SHA-1 signature over sorted params + api_secret)
-    sign_str = f'folder={folder}&overwrite=true&public_id={public_id}&timestamp={ts}{api_secret}'
+    sign_str = '&'.join(f'{k}={v}' for k, v in sorted(sign_params.items())) + api_secret
     signature = hashlib.sha1(sign_str.encode('utf-8')).hexdigest()
 
     upload_url = f'https://api.cloudinary.com/v1_1/{cloud_name}/video/upload'
-    try:
-        resp = requests.post(
-            upload_url,
-            data={
-                'api_key': api_key,
-                'timestamp': str(ts),
-                'folder': folder,
-                'public_id': public_id,
-                'overwrite': 'true',
-                'signature': signature,
-            },
-            files={'file': (f'{public_id}.{ext}', video_bytes, content_type)},
-            timeout=120,
-        )
-    except requests.RequestException as exc:
-        raise VideoStorageError(f'Failed to upload replay to Cloudinary: {exc}') from exc
+    form_data = {
+        **sign_params,
+        'api_key': api_key,
+        'signature': signature,
+    }
+
+    resp = None
+    last_exc = None
+    for attempt in range(2):
+        try:
+            resp = requests.post(
+                upload_url,
+                data=form_data,
+                files={'file': (f'{public_id}.{ext}', video_bytes, content_type)},
+                timeout=120,
+            )
+            if resp.status_code in (200, 201) or resp.status_code < 500:
+                break
+        except requests.RequestException as exc:
+            last_exc = exc
+        if attempt == 0:
+            time.sleep(1.0)
+
+    if resp is None:
+        raise VideoStorageError(f'Failed to upload replay to Cloudinary: {last_exc}') from last_exc
 
     if resp.status_code not in (200, 201):
-        raise VideoStorageError(f'Cloudinary rejected replay upload (HTTP {resp.status_code}).')
+        detail = ''
+        try:
+            err_payload = resp.json()
+            err_obj = err_payload.get('error')
+            if isinstance(err_obj, dict):
+                detail = err_obj.get('message') or ''
+            elif isinstance(err_obj, str):
+                detail = err_obj
+        except Exception:
+            detail = (resp.text or '')[:180]
+        raise VideoStorageError(
+            f'Cloudinary rejected replay upload (HTTP {resp.status_code}): {detail}'.strip()
+        )
 
     payload = resp.json()
     secure_url = (payload.get('secure_url') or '').strip()
-    storage_key = (payload.get('public_id') or f'{folder}/{public_id}').strip()
+    storage_key = (payload.get('public_id') or (f'{folder}/{public_id}' if folder else public_id)).strip()
+    fmt = (payload.get('format') or ext).strip().lower()
+    resource_type = (payload.get('resource_type') or 'video').strip().lower()
+    try:
+        reported_bytes = int(payload.get('bytes') or len(video_bytes))
+    except (TypeError, ValueError):
+        reported_bytes = len(video_bytes)
+    duration_val = payload.get('duration')
+    parsed_duration: int | None = None
+    if duration_val is not None:
+        try:
+            parsed_duration = max(0, int(round(float(duration_val))))
+        except (TypeError, ValueError):
+            parsed_duration = None
 
-    if not secure_url or not verify_remote_video_url(secure_url):
+    if not secure_url or not verify_remote_video_url(secure_url, expected_min_bytes=min(len(video_bytes), 32)):
         raise VideoStorageError('Cloudinary upload could not be verified.')
 
+    resolved_mime = f'video/{fmt}' if fmt in ('mp4', 'webm') else content_type
     return StoredVideoResult(
         provider='cloudinary',
         storage_key=storage_key,
         public_url=secure_url,
-        size_bytes=len(video_bytes),
-        content_type=content_type,
+        size_bytes=reported_bytes,
+        content_type=resolved_mime,
         verified=True,
+        duration_seconds=parsed_duration,
+        video_format=fmt,
+        resource_type=resource_type,
     )
 
 
@@ -376,6 +435,23 @@ def delete_stored_replay(provider: str | None, storage_key: str | None) -> None:
                 requests.delete(
                     f'{sb_url}/storage/v1/object/{urllib.parse.quote(bucket, safe="")}/{encoded_key}',
                     headers={'Authorization': f'Bearer {sb_key}', 'apikey': sb_key},
+                    timeout=15,
+                )
+        elif provider == 'cloudinary':
+            cn, ck, cs, _ = _get_cloudinary_config()
+            if cn and ck and cs:
+                ts = int(time.time())
+                sign_str = f'invalidate=true&public_id={storage_key}&timestamp={ts}{cs}'
+                signature = hashlib.sha1(sign_str.encode('utf-8')).hexdigest()
+                requests.post(
+                    f'https://api.cloudinary.com/v1_1/{cn}/video/destroy',
+                    data={
+                        'public_id': storage_key,
+                        'invalidate': 'true',
+                        'timestamp': str(ts),
+                        'api_key': ck,
+                        'signature': signature,
+                    },
                     timeout=15,
                 )
         elif provider == 'local_dev':

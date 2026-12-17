@@ -223,6 +223,15 @@ export default function NewReportPage() {
   const [isStreamingCamera, setIsStreamingCamera] = useState<boolean>(false);
   const [isRecordingLiveVideo, setIsRecordingLiveVideo] = useState<boolean>(false);
   const [liveSeconds, setLiveSeconds] = useState<number>(0);
+  const liveSecondsRef = useRef<number>(0);
+  const [pendingReplayRetry, setPendingReplayRetry] = useState<{
+    reportId: string | null;
+    videoBlob: Blob;
+    poster: string | null;
+    title: string;
+    description: string;
+    durationSeconds: number;
+  } | null>(null);
   const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
@@ -645,7 +654,7 @@ export default function NewReportPage() {
         const blob = new Blob(videoChunksRef.current, { type: mimeType });
         if (blob.size > 0) {
           setPreviewVideoBlob(blob);
-          setVideoDurationSec((prev) => Math.max(prev, liveSeconds));
+          setVideoDurationSec((prev) => Math.max(prev, liveSecondsRef.current));
         }
       };
       try {
@@ -657,6 +666,7 @@ export default function NewReportPage() {
     }
 
     setIsRecordingLiveVideo(true);
+    liveSecondsRef.current = 0;
     setLiveSeconds(0);
     setLiveViewerCount(0);
 
@@ -679,8 +689,10 @@ export default function NewReportPage() {
         }
         if (sec >= 300) {
           stopCameraStreamAsync();
+          liveSecondsRef.current = 300;
           return 300;
         }
+        liveSecondsRef.current = sec + 1;
         return sec + 1;
       });
     }, 1000);
@@ -886,92 +898,166 @@ export default function NewReportPage() {
     });
   };
 
+  const uploadFinalizedLiveReplay = async (params: {
+    reportId: string | null;
+    videoBlob: Blob;
+    poster: string | null;
+    title: string;
+    description: string;
+    durationSeconds: number;
+  }) => {
+    const cacheSavedReport = (saved: any) => {
+      if (saved && typeof window !== 'undefined') {
+        try {
+          const raw = localStorage.getItem('fix9ja_feed_cache_v1');
+          const prev = raw ? JSON.parse(raw) : [];
+          const list = Array.isArray(prev) ? prev.filter((r: any) => r?.id !== saved.id) : [];
+          localStorage.setItem('fix9ja_feed_cache_v1', JSON.stringify([saved, ...list].slice(0, 30)));
+        } catch {}
+      }
+    };
+
+    if (params.reportId) {
+      const res = await api.reports.uploadReplay(params.reportId, {
+        videoFile: params.videoBlob,
+        poster: params.poster,
+        title: params.title,
+        description: params.description,
+        durationSeconds: params.durationSeconds,
+      });
+      const savedReport = res?.report;
+      const savedStatus = String(res?.replayStatus || savedReport?.replayStatus || '').toUpperCase();
+      if (!savedReport?.videoUrl || savedStatus !== 'SAVED') {
+        throw new Error(
+          res?.error ||
+            savedReport?.replayError ||
+            'Video upload completed without a verified cloud URL. Please retry.'
+        );
+      }
+      liveReportIdRef.current = null;
+      setPendingReplayRetry(null);
+      setCreatedReport(savedReport);
+      cacheSavedReport(savedReport);
+      return;
+    }
+
+    const res = await api.reports.create({
+      title: params.title,
+      description: params.description,
+      severity: severity || 'CRITICAL',
+      categoryId: resolveBackendCategoryId(),
+      publicArea: publicArea.trim() || user?.community || 'Nigeria Community',
+      latitude: latitude ? parseFloat(latitude) : 9.0765,
+      longitude: longitude ? parseFloat(longitude) : 7.3986,
+      images: params.poster ? [params.poster] : [],
+      videoFile: params.videoBlob,
+      durationSeconds: params.durationSeconds > 0 ? params.durationSeconds : undefined,
+      isLive: false,
+      reporterName: user?.name || undefined,
+    });
+    const savedReport = res?.report;
+    if (!savedReport?.videoUrl) {
+      throw new Error(
+        res?.error || 'Video upload could not be verified in cloud storage. Please retry.'
+      );
+    }
+    if (savedReport?.id && liveComments.length > 0) {
+      for (const lc of liveComments) {
+        try {
+          await api.reports.addComment(savedReport.id, {
+            content: lc.text,
+            userName: lc.author,
+          });
+        } catch {}
+      }
+    }
+    setPendingReplayRetry(null);
+    setCreatedReport(savedReport);
+    cacheSavedReport(savedReport);
+  };
+
   /**
-   * Finalizes the live video recording and immediately saves it as a permanent
-   * video post to the Community Feed (like Instagram Live / Facebook Live post saving).
-   * Does NOT require any photo attachments from the user.
+   * Finalizes the live video recording, uploads the binary video to Cloudinary via
+   * the backend, and ONLY shows success once the cloud URL is verified and saved.
    */
   const handleEndLiveAndPublishPost = async () => {
     setError('');
+    setPendingReplayRetry(null);
     setSubmitting(true);
     if (liveSyncRef.current) {
       clearInterval(liveSyncRef.current);
       liveSyncRef.current = null;
     }
     try {
-      const { finalVideoUrl, posterFrame } = await stopCameraStreamAsync();
+      const recordedDuration = Math.max(liveSecondsRef.current, videoDurationSec);
+      const { finalVideoBlob, posterFrame } = await stopCameraStreamAsync();
+      const effectiveBlob = finalVideoBlob || videoFile;
       const chosenCat = VISUAL_CATEGORIES.find((c) => c.id === categoryId) || VISUAL_CATEGORIES[0];
-      const repVideo = LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
-        ? finalVideoUrl || videoUrl || ''
-        : '';
-      if (!LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED) {
-        setPreviewVideoBlob(null);
-      }
-      const realSnapshot = posterFrame || lastRealCameraFrameRef.current;
-      const repImages = realSnapshot ? [realSnapshot] : [];
+      const realSnapshot = posterFrame || lastRealCameraFrameRef.current || null;
       const finalTitle =
         title.trim() ||
         `Live Camera Report: ${chosenCat.label} in ${publicArea || 'Community'}`;
       const finalDescription =
         description.trim() ||
-        (LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED
-          ? `Recorded live incident video for ${chosenCat.label} in ${publicArea || 'our community'}. Real-time verified civic report saved to Community Feed.`
-          : `Live incident broadcast for ${chosenCat.label} in ${publicArea || 'our community'} on Fix9ja.`);
+        `Recorded live incident video for ${chosenCat.label} in ${publicArea || 'our community'}. Real-time verified civic report saved to Community Feed.`;
 
-      if (liveReportIdRef.current) {
-        const res = await api.reports.updateLiveMedia(liveReportIdRef.current, {
-          ...(repVideo ? { videoUrl: repVideo } : {}),
-          images: repImages,
-          title: finalTitle,
-          description: finalDescription,
-          isLive: false
-        });
-        liveReportIdRef.current = null;
-        setCreatedReport(res.report);
-      if (res?.report && typeof window !== 'undefined') {
-        try {
-          const raw = localStorage.getItem('fix9ja_feed_cache_v1');
-          const prev = raw ? JSON.parse(raw) : [];
-          const list = Array.isArray(prev) ? prev.filter((r: any) => r?.id !== res.report.id) : [];
-          localStorage.setItem('fix9ja_feed_cache_v1', JSON.stringify([res.report, ...list].slice(0, 30)));
-        } catch {}
-      }
-      } else {
-        const res = await api.reports.create({
-          title: finalTitle,
-          description: finalDescription,
-          severity: severity || 'CRITICAL',
-          categoryId: resolveBackendCategoryId(),
-          publicArea: publicArea.trim() || user?.community || 'Nigeria Community',
-          latitude: latitude ? parseFloat(latitude) : 9.0765,
-          longitude: longitude ? parseFloat(longitude) : 7.3986,
-          images: repImages,
-          videoUrl: repVideo || undefined,
-          isLive: false,
-          reporterName: user?.name || undefined
-        });
-        if (res.report?.id && liveComments.length > 0) {
-          for (const lc of liveComments) {
-            try {
-              await api.reports.addComment(res.report.id, {
-                content: lc.text,
-                userName: lc.author
-              });
-            } catch {}
-          }
+      if (!effectiveBlob || effectiveBlob.size === 0) {
+        if (liveReportIdRef.current) {
+          await api.reports
+            .endLive(liveReportIdRef.current, {
+              expectingReplay: false,
+              durationSeconds: recordedDuration,
+            })
+            .catch(() => {});
+          liveReportIdRef.current = null;
         }
-        setCreatedReport(res.report);
-      if (res?.report && typeof window !== 'undefined') {
-        try {
-          const raw = localStorage.getItem('fix9ja_feed_cache_v1');
-          const prev = raw ? JSON.parse(raw) : [];
-          const list = Array.isArray(prev) ? prev.filter((r: any) => r?.id !== res.report.id) : [];
-          localStorage.setItem('fix9ja_feed_cache_v1', JSON.stringify([res.report, ...list].slice(0, 30)));
-        } catch {}
+        setError(
+          'No recorded video data was captured from the camera. Please record a live video or attach a video file before publishing.'
+        );
+        return;
       }
+
+      const payload = {
+        reportId: liveReportIdRef.current,
+        videoBlob: effectiveBlob,
+        poster: realSnapshot,
+        title: finalTitle,
+        description: finalDescription,
+        durationSeconds: recordedDuration,
+      };
+      try {
+        await uploadFinalizedLiveReplay(payload);
+      } catch (uploadErr: any) {
+        setPendingReplayRetry(payload);
+        setError(
+          uploadErr?.response?.data?.error ||
+            uploadErr?.message ||
+            'Failed to upload live video to cloud storage. Your recording is preserved — click Retry Video Upload.'
+        );
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Could not save live video post. Please try again.');
+      setError(
+        err?.response?.data?.error ||
+          err?.message ||
+          'Could not finalize live video post. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRetryReplayUpload = async () => {
+    if (!pendingReplayRetry || submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      await uploadFinalizedLiveReplay(pendingReplayRetry);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.error ||
+          err?.message ||
+          'Retry upload failed. Please check your connection and try again.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -1500,9 +1586,21 @@ export default function NewReportPage() {
           </div>
 
           {error && (
-            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-center space-x-2">
-              <Icon name="alert" className="w-4 h-4 text-red-600 shrink-0" />
-              <span>{error}</span>
+            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center space-x-2 min-w-0">
+                <Icon name="alert" className="w-4 h-4 text-red-600 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {pendingReplayRetry && (
+                <button
+                  type="button"
+                  onClick={handleRetryReplayUpload}
+                  disabled={submitting}
+                  className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  {submitting ? 'Retrying Upload...' : 'Retry Video Upload'}
+                </button>
+              )}
             </div>
           )}
 

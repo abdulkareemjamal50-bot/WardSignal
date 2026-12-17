@@ -374,6 +374,8 @@ def _store_verified_replay_on_report(
                 report.video_duration_seconds = max(0, int(duration_seconds))
             except (TypeError, ValueError):
                 pass
+        elif getattr(stored, 'duration_seconds', None) is not None:
+            report.video_duration_seconds = stored.duration_seconds
         return images_out
 
     # External already-hosted HTTPS replay URL (never accept unverified /media/videos/ paths in production)
@@ -389,6 +391,8 @@ def _store_verified_replay_on_report(
                 report.video_duration_seconds = max(0, int(duration_seconds))
             except (TypeError, ValueError):
                 pass
+        elif getattr(stored, 'duration_seconds', None) is not None:
+            report.video_duration_seconds = stored.duration_seconds
         return images_out
 
     return images_out

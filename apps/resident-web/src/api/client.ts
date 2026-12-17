@@ -21,8 +21,8 @@ export const API_BASE_URL =
 
 // Controls 5-minute video capture/upload UI and active Go Live streaming UI.
 export const LIVE_VIDEO_AND_REPLAY_ENABLED = true;
-// Replay saving and ended-broadcast replay playback remain disabled until restored later.
-export const LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED = false;
+// Enable persistent Cloudinary live replay saving and ended-broadcast replay playback.
+export const LIVE_REPLAY_SAVING_AND_PLAYBACK_ENABLED = true;
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -494,6 +494,48 @@ export const api = {
       data: { videoUrl?: string; images?: string[]; title?: string; description?: string; isLive?: boolean }
     ) => {
       const res = await apiClient.patch(`/api/reports/${id}/live-media/`, data);
+      return res.data;
+    },
+    endLive: async (id: string, data?: { expectingReplay?: boolean; durationSeconds?: number }) => {
+      const res = await apiClient.post(`/api/reports/${id}/end-live/`, data || {});
+      return res.data;
+    },
+    uploadReplay: async (
+      id: string,
+      data: {
+        videoFile: Blob | File;
+        poster?: string | null;
+        title?: string;
+        description?: string;
+        durationSeconds?: number;
+      }
+    ) => {
+      const formData = new FormData();
+      const mimeType = (data.videoFile.type || '').toLowerCase();
+      const ext = mimeType.includes('webm')
+        ? 'webm'
+        : mimeType.includes('quicktime')
+        ? 'mov'
+        : 'mp4';
+      const fileName =
+        data.videoFile instanceof File && data.videoFile.name
+          ? data.videoFile.name
+          : `live_replay.${ext}`;
+      formData.append('video', data.videoFile, fileName);
+      if (data.title) formData.append('title', data.title);
+      if (data.description) formData.append('description', data.description);
+      if (data.durationSeconds && data.durationSeconds > 0) {
+        formData.append('durationSeconds', String(Math.round(data.durationSeconds)));
+      }
+      if (data.poster && data.poster.startsWith('data:image/')) {
+        try {
+          const posterBlob = await fetch(data.poster).then((r) => r.blob());
+          formData.append('poster', posterBlob, 'poster.jpg');
+        } catch {}
+      }
+      const res = await apiClient.post(`/api/reports/${id}/replay-upload/`, formData, {
+        timeout: 180000,
+      });
       return res.data;
     },
     updateStatus: async (id: string, data: { status?: string; severity?: string; note?: string }) => {
