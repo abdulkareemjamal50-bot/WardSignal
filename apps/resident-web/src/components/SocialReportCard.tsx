@@ -358,14 +358,14 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [videoRetryNonce, setVideoRetryNonce] = useState<number>(0);
 
   useEffect(() => {
-    if (showShareMenu) {
+    if (showShareMenu || flagModalTarget) {
       const prev = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = prev;
       };
     }
-  }, [showShareMenu]);
+  }, [showShareMenu, flagModalTarget]);
 
   useEffect(() => {
     setReactionsCount(report.reactionsCount ?? 0);
@@ -1037,24 +1037,24 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             </div>
           </div>
 
-          {/* Admin Warn + Authorized Delete Controls — Far Right */}
-          {(canDelete || (isAdmin && !isMyPost && report.reporterId)) && (
+          {/* Report + Admin Warn + Authorized Delete Controls — Far Right */}
+          {(canDelete || (user && !isMyPost)) && (
             <div className="flex items-center gap-1.5 shrink-0">
               {user && !isMyPost && (
-            <button
-              type="button"
-              onClick={() => {
-                setFlagCategory('HATE_SPEECH');
-                setFlagReason('');
-                setFlagModalTarget({ type: 'post', label: report.title || 'this post' });
-              }}
-              aria-label="Report post for hate speech, fraud, or abuse"
-              title="Report post (Hate speech, fraud, or abuse)"
-              className="p-1.5 rounded-full text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
-            >
-              <Icon name="alert" className="w-4 h-4" />
-            </button>
-          )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlagCategory('HATE_SPEECH');
+                    setFlagReason('');
+                    setFlagModalTarget({ type: 'post', label: report.title || 'this post' });
+                  }}
+                  aria-label="Report post for hate speech, fraud, or abuse"
+                  title="Report post (Hate speech, fraud, or abuse)"
+                  className="w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 text-slate-500 bg-slate-100/80 border border-slate-200/80 hover:text-amber-600 hover:border-amber-300 transition-colors cursor-pointer"
+                >
+                  <Icon name="alert" className="w-4 h-4" />
+                </button>
+              )}
 
           {isAdmin && !isMyPost && report.reporterId && (
                 <button
@@ -2148,75 +2148,78 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
         </form>
       </div>
 
-      {/* Report / Flag Content Modal (Hate Speech, Fraud, Abuse) */}
-      {flagModalTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
-          onClick={() => setFlagModalTarget(null)}
-        >
-          <form
-            onSubmit={handleSubmitFlag}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4"
+      {/* Report / Flag Content Modal (Hate Speech, Fraud, Abuse) — Portaled to body so it always centers in viewport */}
+      {flagModalTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto"
+            onClick={() => setFlagModalTarget(null)}
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">
-                Report {flagModalTarget.type === 'comment' ? 'Comment' : 'Post'} to Admin
-              </h3>
-              <button
-                type="button"
-                onClick={() => setFlagModalTarget(null)}
-                className="text-slate-400 hover:text-slate-700 text-xs font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <p className="text-xs text-slate-500">
-              Flagging <strong className="text-slate-700">{flagModalTarget.label}</strong> for Administrator review.
-            </p>
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-slate-700">Reason Category</label>
-              <select
-                value={flagCategory}
-                onChange={(e) => setFlagCategory(e.target.value as any)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white"
-              >
-                <option value="HATE_SPEECH">Hate Speech / Abusive Language</option>
-                <option value="FRAUD">Fraud / Scam / Impersonation</option>
-                <option value="HARASSMENT">Harassment / Threats</option>
-                <option value="SPAM">Spam / Misleading Content</option>
-                <option value="OTHER">Other Bad Act / Policy Violation</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-slate-700">Details (Optional)</label>
-              <textarea
-                rows={3}
-                value={flagReason}
-                onChange={(e) => setFlagReason(e.target.value)}
-                placeholder="Describe what happened so an Administrator can take action..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#147A52]"
-              />
-            </div>
-            <div className="flex justify-end space-x-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setFlagModalTarget(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submittingFlag}
-                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
-              >
-                {submittingFlag ? 'Submitting...' : 'Submit Report'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+            <form
+              onSubmit={handleSubmitFlag}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-sm sm:max-w-md w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-5 shadow-2xl border border-slate-200 space-y-4 my-auto"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Report {flagModalTarget.type === 'comment' ? 'Comment' : 'Post'} to Admin
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setFlagModalTarget(null)}
+                  className="w-7 h-7 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-xs font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="text-xs text-slate-500 leading-relaxed break-words">
+                Flagging <strong className="text-slate-700">{flagModalTarget.label}</strong> for Administrator review.
+              </p>
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-slate-700">Reason Category</label>
+                <select
+                  value={flagCategory}
+                  onChange={(e) => setFlagCategory(e.target.value as any)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#147A52]"
+                >
+                  <option value="HATE_SPEECH">Hate Speech / Abusive Language</option>
+                  <option value="FRAUD">Fraud / Scam / Impersonation</option>
+                  <option value="HARASSMENT">Harassment / Threats</option>
+                  <option value="SPAM">Spam / Misleading Content</option>
+                  <option value="OTHER">Other Bad Act / Policy Violation</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-slate-700">Details (Optional)</label>
+                <textarea
+                  rows={3}
+                  value={flagReason}
+                  onChange={(e) => setFlagReason(e.target.value)}
+                  placeholder="Describe what happened so an Administrator can take action..."
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#147A52]"
+                />
+              </div>
+              <div className="flex justify-end space-x-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setFlagModalTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingFlag}
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingFlag ? 'Submitting...' : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
 
       {/* Instagram Live Modal Overlay */}
       {showLiveRoom && (
