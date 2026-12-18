@@ -27,7 +27,8 @@ from django.db.models.functions import Substr
 from django.conf import settings
 from .models import (
     Department, Category, Report, GeoLocation, ReportImage,
-    ReportStatusHistory, InternalNote, PublicResponse, ReportComment, ReportReaction
+    ReportStatusHistory, InternalNote, PublicResponse, ReportComment, ReportReaction,
+    ModerationFlag,
 )
 from .video_storage import (
     VideoStorageError,
@@ -2947,6 +2948,52 @@ class ReportCommentsView(APIView):
 class ReportCommentDeleteView(APIView):
     permission_classes = [IsAuthenticatedCustom]
 
+    def _serialized_comments(self, report_id, request, user):
+        is_staff_viewer = _is_staff_or_admin_user(user)
+        all_comments = _lightweight_comments_queryset().filter(report_id=report_id).order_by('created_at')
+        return [
+            serialize_comment_obj(
+                c,
+                report_id,
+                request=request,
+                auth_user=user,
+                is_staff_viewer=is_staff_viewer,
+            )
+            for c in all_comments
+        ]
+
+    def patch(self, request, id, comment_id):
+        comment = ReportComment.objects.filter(id=comment_id, report_id=id).first()
+        if not comment:
+            return Response({'error': 'Comment not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        user = request.user
+        is_comment_owner = bool(comment.user_id and str(comment.user_id) == str(user.id))
+        if not is_comment_owner:
+            return Response(
+                {'error': 'Only the comment author can edit this comment.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        content = (request.data.get('content') or '').strip()
+        if not content:
+            return Response({'error': 'Comment content is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        comment.content = content
+        comment.save(update_fields=['content'])
+
+        comments_list = self._serialized_comments(id, request, user)
+        updated_comment = next((c for c in comments_list if c['id'] == str(comment.id)), None)
+        return Response({
+            'message': 'Comment updated successfully',
+            'comment': updated_comment,
+            'comments': comments_list,
+            'commentsCount': len(comments_list),
+        })
+
+    def put(self, request, id, comment_id):
+        return self.patch(request, id, comment_id)
+
     def delete(self, request, id, comment_id):
         comment = ReportComment.objects.filter(id=comment_id, report_id=id).first()
         if not comment:
@@ -2960,19 +3007,7 @@ class ReportCommentDeleteView(APIView):
 
         comment.delete()
 
-        is_staff_viewer = _is_staff_or_admin_user(user)
-        all_comments = _lightweight_comments_queryset().filter(report_id=id).order_by('created_at')
-        comments_list = [
-            serialize_comment_obj(
-                c,
-                id,
-                request=request,
-                auth_user=user,
-                is_staff_viewer=is_staff_viewer,
-            )
-            for c in all_comments
-        ]
-
+        comments_list = self._serialized_comments(id, request, user)
         return Response({
             'message': 'Comment deleted successfully',
             'comments': comments_list,
@@ -3433,10 +3468,124 @@ class ReportFlagView(APIView):
     permission_classes = [IsAuthenticatedCustom]
 
     def post(self, request, id):
-        reason = request.data.get('reason', 'Inappropriate content or spam')
-        report = Report.objects.filter(id=id).first()
+        report = safe_get_by_uuid(Report, id)
         if not report:
             return Response({'error': 'Report not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        log_audit_event(request.user.id, 'REPORT_FLAGGED', str(id), {'reason': reason})
-        return Response({'message': 'Report flagged for moderation review', 'reportId': str(id)})
+        raw_cat = str(request.data.get('category') or 'OTHER').strip().upper()
+        valid_categories = {'HATE_SPEECH', 'FRAUD', 'HARASSMENT', 'SPAM', 'OTHER'}
+        category = raw_cat if raw_cat in valid_categories else 'OTHER'
+        reason = str(request.data.get('reason') or '').strip() or f'Reported for {category.replace("_", " ").title()}'
+        comment_id = request.data.get('commentId')
+
+        comment_obj = None
+        if comment_id:
+            comment_obj = ReportComment.objects.filter(id=comment_id, report=report).first()
+            if not comment_obj:
+                return Response({'error': 'Comment not found on this report'}, status=status.HTTP_404_NOT_FOUND)
+
+        target_user = comment_obj.user if comment_obj else report.reporter
+        flag = ModerationFlag.objects.create(
+            report=report,
+            comment=comment_obj,
+            reported_by=request.user,
+            target_user=target_user,
+            category=category,
+            reason=reason,
+            status='OPEN',
+        )
+
+        # Notify Administrators ONLY (never Staff/Agency) about moderation flags
+        admin_recipients = User.objects.filter(role__in=['ADMIN', 'SUPERADMIN']).exclude(id=request.user.id)
+        if admin_recipients.exists():
+            item_label = 'comment' if comment_obj else 'post'
+            notify_users(
+                admin_recipients,
+                'MODERATION_FLAG',
+                f"Moderation Alert: {category.replace('_', ' ').title()} Reported",
+                f"{_resolve_real_user_name(request.user)} reported a {item_label} on '{report.title}' ({category}): {reason[:160]}",
+                report=report,
+                actor=request.user,
+            )
+
+        log_audit_event(
+            request.user.id,
+            'REPORT_FLAGGED',
+            str(report.id),
+            {
+                'flagId': str(flag.id),
+                'category': category,
+                'reason': reason,
+                'commentId': str(comment_obj.id) if comment_obj else None,
+            },
+        )
+        return Response(
+            {
+                'message': 'Submitted to Admin moderation queue for review',
+                'reportId': str(report.id),
+                'flagId': str(flag.id),
+                'category': category,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ModerationFlagsAdminView(APIView):
+    """Admin-only moderation queue for reviewing user-reported hate speech, fraud, and abuse."""
+    permission_classes = [IsAdminUserRole]
+
+    def get(self, request):
+        status_filter = str(request.query_params.get('status') or '').strip().upper()
+        qs = ModerationFlag.objects.select_related(
+            'report', 'comment', 'reported_by', 'target_user', 'reviewed_by'
+        ).order_by('-created_at')
+        if status_filter in ('OPEN', 'RESOLVED', 'DISMISSED'):
+            qs = qs.filter(status=status_filter)
+
+        items = []
+        for f in qs[:100]:
+            items.append({
+                'id': str(f.id),
+                'reportId': str(f.report_id),
+                'reportTitle': f.report.title if f.report else '',
+                'commentId': str(f.comment_id) if f.comment_id else None,
+                'commentContent': f.comment.content if f.comment else None,
+                'category': f.category,
+                'reason': f.reason,
+                'status': f.status,
+                'reportedById': str(f.reported_by_id),
+                'reportedByName': _resolve_real_user_name(f.reported_by) if f.reported_by else 'Resident',
+                'reportedByEmail': f.reported_by.email if f.reported_by else None,
+                'targetUserId': str(f.target_user_id) if f.target_user_id else None,
+                'targetUserName': _resolve_real_user_name(f.target_user) if f.target_user else None,
+                'targetUserEmail': f.target_user.email if f.target_user else None,
+                'reviewNote': f.review_note,
+                'reviewedByName': _resolve_real_user_name(f.reviewed_by) if f.reviewed_by else None,
+                'createdAt': f.created_at.isoformat() if f.created_at else None,
+                'reviewedAt': f.reviewed_at.isoformat() if f.reviewed_at else None,
+            })
+
+        return Response({'flags': items, 'total': len(items)})
+
+    def patch(self, request, flag_id):
+        flag = ModerationFlag.objects.filter(id=flag_id).first()
+        if not flag:
+            return Response({'error': 'Moderation flag not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        next_status = str(request.data.get('status') or 'RESOLVED').strip().upper()
+        if next_status not in ('OPEN', 'RESOLVED', 'DISMISSED'):
+            return Response({'error': 'Invalid status'}, status=status.HTTP_400_BAD_REQUEST)
+
+        flag.status = next_status
+        flag.reviewed_by = request.user
+        flag.review_note = str(request.data.get('reviewNote') or '').strip() or flag.review_note
+        flag.reviewed_at = timezone.now()
+        flag.save(update_fields=['status', 'reviewed_by', 'review_note', 'reviewed_at'])
+
+        log_audit_event(
+            request.user.id,
+            'MODERATION_FLAG_UPDATED',
+            str(flag.id),
+            {'status': next_status, 'reportId': str(flag.report_id)},
+        )
+        return Response({'message': f'Moderation flag marked as {next_status}', 'status': flag.status})

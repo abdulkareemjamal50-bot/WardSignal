@@ -12,6 +12,20 @@ export default function StaffModerationPage() {
   const [sameAreaReports, setSameAreaReports] = useState<any[]>([]);
   const [actionSuccess, setActionSuccess] = useState('');
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [flags, setFlags] = useState<any[]>([]);
+  const [loadingFlags, setLoadingFlags] = useState(true);
+
+  const loadFlags = async () => {
+    try {
+      setLoadingFlags(true);
+      const data = await api.reports.getModerationFlags('OPEN');
+      setFlags(data.flags || []);
+    } catch {
+      setFlags([]);
+    } finally {
+      setLoadingFlags(false);
+    }
+  };
 
   const loadReports = async () => {
     try {
@@ -34,7 +48,69 @@ export default function StaffModerationPage() {
 
   useEffect(() => {
     loadReports();
+    loadFlags();
   }, []);
+
+  const handleWarnFlaggedUser = async (flag: any) => {
+    if (!flag.targetUserId) {
+      alert('No registered user account is linked to this item.');
+      return;
+    }
+    const reason = window.prompt(
+      `Send an official warning & email to ${flag.targetUserName || flag.targetUserEmail || 'this user'}:`,
+      `Official Moderation Caution (${flag.category.replace('_', ' ')}): ${flag.reason}`
+    );
+    if (reason === null) return;
+    try {
+      const res = await api.users.warnUser(flag.targetUserId, {
+        category: flag.category,
+        reason: reason.trim() || undefined,
+        reportId: flag.reportId,
+        commentId: flag.commentId || undefined,
+      });
+      await api.reports.resolveModerationFlag(flag.id, {
+        status: 'RESOLVED',
+        reviewNote: 'Admin sent official warning & email',
+      });
+      setActionSuccess(res?.message || 'Official warning sent to user (in-app & email).');
+      await loadFlags();
+      setTimeout(() => setActionSuccess(''), 5000);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to send warning');
+    }
+  };
+
+  const handleDeleteFlaggedContent = async (flag: any) => {
+    const label = flag.commentId ? 'comment' : 'post';
+    if (!window.confirm(`Permanently delete this flagged ${label}?`)) return;
+    try {
+      if (flag.commentId) {
+        await api.reports.deleteComment(flag.reportId, flag.commentId);
+      } else {
+        await api.reports.delete(flag.reportId);
+      }
+      await api.reports.resolveModerationFlag(flag.id, {
+        status: 'RESOLVED',
+        reviewNote: `Admin deleted flagged ${label}`,
+      });
+      setActionSuccess(`Flagged ${label} deleted and case resolved.`);
+      await Promise.all([loadFlags(), loadReports()]);
+      setTimeout(() => setActionSuccess(''), 5000);
+    } catch (err: any) {
+      alert(err.response?.data?.error || `Failed to delete ${label}`);
+    }
+  };
+
+  const handleDismissFlag = async (flagId: string) => {
+    try {
+      await api.reports.resolveModerationFlag(flagId, { status: 'DISMISSED' });
+      setActionSuccess('Moderation flag dismissed.');
+      await loadFlags();
+      setTimeout(() => setActionSuccess(''), 4000);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to dismiss flag');
+    }
+  };
 
   useEffect(() => {
     if (!selectedReport) {
@@ -104,6 +180,99 @@ export default function StaffModerationPage() {
             </div>
           )}
         </div>
+
+        {/* Admin-Only Reported Hate Speech, Fraud & Abuse Queue */}
+        <Card className="p-5 bg-white border border-amber-200/80 shadow-sm rounded-2xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-black text-slate-900">
+                Reported Hate Speech, Fraud &amp; Abuse ({flags.length} Open)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Admin-only moderation queue for user-flagged posts and comments. Warnings send both an in-app notification and an email to the user&apos;s registered address.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadFlags}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Refresh Queue
+            </button>
+          </div>
+
+          {loadingFlags ? (
+            <div className="py-6 text-center text-xs text-slate-400">Loading flagged content...</div>
+          ) : flags.length === 0 ? (
+            <div className="py-6 text-center text-xs text-slate-500">
+              No open moderation flags right now.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {flags.map((f) => (
+                <div
+                  key={f.id}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
+                        {String(f.category || 'OTHER').replace('_', ' ')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px]">
+                        {f.commentId ? 'COMMENT' : 'POST'}
+                      </span>
+                      <span className="font-bold text-slate-900 truncate">
+                        {f.reportTitle || `Report #${String(f.reportId).slice(0, 8)}`}
+                      </span>
+                    </div>
+                    {f.commentContent && (
+                      <p className="text-slate-800 bg-white p-2 rounded-lg border border-slate-200 italic">
+                        &ldquo;{f.commentContent}&rdquo;
+                      </p>
+                    )}
+                    <p className="text-slate-600">
+                      <strong>Reason:</strong> {f.reason}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Reported by <strong>{f.reportedByName}</strong>
+                      {f.targetUserName ? (
+                        <>
+                          {' '}• Target user: <strong>{f.targetUserName}</strong> ({f.targetUserEmail || 'no email'})
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {f.targetUserId && (
+                      <button
+                        type="button"
+                        onClick={() => handleWarnFlaggedUser(f)}
+                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
+                      >
+                        Warn &amp; Email User
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFlaggedContent(f)}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] cursor-pointer"
+                    >
+                      Delete {f.commentId ? 'Comment' : 'Post'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDismissFlag(f.id)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-[11px] cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
 
         {/* 2-Column Console */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

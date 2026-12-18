@@ -1358,6 +1358,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   _openShareSheet(context, report);
                 },
               ),
+              if (curUser != null && curUser.id != report.reporterId)
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined, color: Color(0xFFD97706)),
+                  title: const Text(
+                    'Report Post (Hate Speech / Fraud / Abuse)',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openReportContentDialog(
+                      context,
+                      report.id,
+                      label: report.title,
+                    );
+                  },
+                ),
               if (canWarnAuthor)
                 ListTile(
                   leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706)),
@@ -1409,6 +1425,154 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _openEditCommentDialog(
+    BuildContext context,
+    String reportId,
+    String commentId,
+    String currentContent,
+  ) {
+    final controller = TextEditingController(text: currentContent);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Comment', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: TextField(
+          controller: controller,
+          maxLines: 4,
+          minLines: 2,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Update your comment...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final nextText = controller.text.trim();
+              if (nextText.isEmpty) return;
+              Navigator.pop(ctx);
+              final ok = await ref
+                  .read(feedReportsProvider.notifier)
+                  .editCommentInline(reportId, commentId, nextText);
+              if (!context.mounted) return;
+              showPhoneTopNotificationBanner(
+                context,
+                title: ok ? 'Comment Updated' : 'Update Failed',
+                message: ok
+                    ? 'Your comment has been updated.'
+                    : 'Could not update comment. Please try again.',
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openReportContentDialog(
+    BuildContext context,
+    String reportId, {
+    String? commentId,
+    required String label,
+  }) {
+    String selectedCategory = 'HATE_SPEECH';
+    final reasonController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            commentId != null ? 'Report Comment to Admin' : 'Report Post to Admin',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Flagging "$label" for Administrator review.',
+                  style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedCategory,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason Category',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'HATE_SPEECH', child: Text('Hate Speech / Abuse')),
+                    DropdownMenuItem(value: 'FRAUD', child: Text('Fraud / Scam / Impersonation')),
+                    DropdownMenuItem(value: 'HARASSMENT', child: Text('Harassment / Threats')),
+                    DropdownMenuItem(value: 'SPAM', child: Text('Spam / Misleading')),
+                    DropdownMenuItem(value: 'OTHER', child: Text('Other Bad Act')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedCategory = val);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Details (Optional)',
+                    hintText: 'Describe what happened...',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final ok = await ref.read(feedReportsProvider.notifier).flagContent(
+                      reportId,
+                      category: selectedCategory,
+                      reason: reasonController.text.trim(),
+                      commentId: commentId,
+                    );
+                if (!context.mounted) return;
+                showPhoneTopNotificationBanner(
+                  context,
+                  title: ok ? 'Report Submitted' : 'Submission Failed',
+                  message: ok
+                      ? 'Submitted to Fix9ja Administrators for moderation review.'
+                      : 'Could not submit report. Please sign in and try again.',
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFD97706),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Submit'),
+            ),
+          ],
         ),
       ),
     );
@@ -2446,6 +2610,46 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                                 ),
                                               ),
                                             ),
+                                            if (curUser != null && curUser.id == c.userId)
+                                              InkWell(
+                                                onTap: () {
+                                                  ref.read(audioServiceProvider).playClickSound();
+                                                  _openEditCommentDialog(
+                                                    context,
+                                                    report.id,
+                                                    c.id,
+                                                    c.content,
+                                                  );
+                                                },
+                                                child: Text(
+                                                  'Edit',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0284C7),
+                                                  ),
+                                                ),
+                                              ),
+                                            if (curUser != null && curUser.id != c.userId)
+                                              InkWell(
+                                                onTap: () {
+                                                  ref.read(audioServiceProvider).playClickSound();
+                                                  _openReportContentDialog(
+                                                    context,
+                                                    report.id,
+                                                    commentId: c.id,
+                                                    label: 'comment by ${c.userName ?? 'Resident'}',
+                                                  );
+                                                },
+                                                child: const Text(
+                                                  'Report',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFFD97706),
+                                                  ),
+                                                ),
+                                              ),
                                             if (canDeleteComment)
                                               InkWell(
                                                 onTap: () async {

@@ -81,6 +81,146 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     }
   }
 
+  void _editComment(String commentId, String currentContent) {
+    final controller = TextEditingController(text: currentContent);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Comment', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: TextField(
+          controller: controller,
+          maxLines: 4,
+          minLines: 2,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Update your comment...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final nextText = controller.text.trim();
+              if (nextText.isEmpty) return;
+              Navigator.pop(ctx);
+              final ok = await ref
+                  .read(reportDetailProvider(widget.reportId).notifier)
+                  .editComment(commentId, nextText);
+              ref.read(audioServiceProvider).playClickSound();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(ok
+                      ? 'Comment updated.'
+                      : 'Could not update comment. Please try again.'),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openReportContentDialog({String? commentId, required String label}) {
+    String selectedCategory = 'HATE_SPEECH';
+    final reasonController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            commentId != null ? 'Report Comment to Admin' : 'Report Post to Admin',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Flagging "$label" for Administrator review.',
+                  style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedCategory,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason Category',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'HATE_SPEECH', child: Text('Hate Speech / Abuse')),
+                    DropdownMenuItem(value: 'FRAUD', child: Text('Fraud / Scam / Impersonation')),
+                    DropdownMenuItem(value: 'HARASSMENT', child: Text('Harassment / Threats')),
+                    DropdownMenuItem(value: 'SPAM', child: Text('Spam / Misleading')),
+                    DropdownMenuItem(value: 'OTHER', child: Text('Other Bad Act')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedCategory = val);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Details (Optional)',
+                    hintText: 'Describe what happened...',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final ok = await ref
+                    .read(reportDetailProvider(widget.reportId).notifier)
+                    .flagContent(
+                      category: selectedCategory,
+                      reason: reasonController.text.trim(),
+                      commentId: commentId,
+                    );
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(ok
+                        ? 'Submitted to Fix9ja Administrators for review.'
+                        : 'Could not submit report. Please sign in and try again.'),
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFD97706),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _deleteComment(String commentId) {
     showDialog(
       context: context,
@@ -468,6 +608,14 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
             IconButton(
               icon: const Icon(Icons.share_outlined),
               onPressed: () => _openShareSheet(context, report),
+            ),
+          if (report != null &&
+              currentUser != null &&
+              currentUser.id != report.reporterId)
+            IconButton(
+              icon: const Icon(Icons.flag_outlined, color: Color(0xFFD97706)),
+              tooltip: 'Report Post',
+              onPressed: () => _openReportContentDialog(label: report.title),
             ),
           if (report != null &&
               currentUser != null &&
@@ -1481,6 +1629,83 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                                   ),
                                                 ),
                                                 if (isMyComment)
+                                                  InkWell(
+                                                    onTap: () => _editComment(
+                                                        c.id, c.content),
+                                                    child: const Padding(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                              vertical: 2,
+                                                              horizontal: 4),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                              Icons
+                                                                  .edit_outlined,
+                                                              size: 14,
+                                                              color: Color(
+                                                                  0xFF0284C7)),
+                                                          SizedBox(width: 4),
+                                                          Text(
+                                                            'Edit',
+                                                            style: TextStyle(
+                                                              fontSize: 11.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: Color(
+                                                                  0xFF0284C7),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                if (currentUser != null &&
+                                                    !isMyComment)
+                                                  InkWell(
+                                                    onTap: () =>
+                                                        _openReportContentDialog(
+                                                      commentId: c.id,
+                                                      label:
+                                                          'comment by ${c.userName ?? 'Resident'}',
+                                                    ),
+                                                    child: const Padding(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                              vertical: 2,
+                                                              horizontal: 4),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                              Icons
+                                                                  .flag_outlined,
+                                                              size: 14,
+                                                              color: Color(
+                                                                  0xFFD97706)),
+                                                          SizedBox(width: 4),
+                                                          Text(
+                                                            'Report',
+                                                            style: TextStyle(
+                                                              fontSize: 11.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: Color(
+                                                                  0xFFD97706),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                if (isMyComment ||
+                                                    (currentUser?.isAdminRole ??
+                                                        false))
                                                   InkWell(
                                                     onTap: () =>
                                                         _deleteComment(c.id),

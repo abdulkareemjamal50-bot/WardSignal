@@ -43,7 +43,15 @@ abstract class IReportsRemoteDataSource {
     String? userEmail,
     String? userId,
   });
+  Future<List<ReportCommentModel>> editComment(
+      String reportId, String commentId, String content);
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId);
+  Future<void> flagContent(
+    String reportId, {
+    required String category,
+    String? reason,
+    String? commentId,
+  });
   Future<void> deleteReport(String reportId);
   Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType);
   Future<int> supportReport(String reportId);
@@ -291,6 +299,22 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
   }
 
   @override
+  Future<List<ReportCommentModel>> editComment(
+      String reportId, String commentId, String content) async {
+    try {
+      final response = await _dioClient.dio.patch(
+        '/api/reports/$reportId/comments/$commentId/',
+        data: {'content': content.trim()},
+      );
+      final data = response.data as Map<String, dynamic>;
+      final list = (data['comments'] ?? []) as List;
+      return list.map((c) => ReportCommentModel.fromJson(c as Map<String, dynamic>)).toList();
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId) async {
     try {
       final response = await _dioClient.dio.delete(
@@ -299,6 +323,32 @@ class ReportsRemoteDataSource implements IReportsRemoteDataSource {
       final data = response.data as Map<String, dynamic>;
       final list = (data['comments'] ?? []) as List;
       return list.map((c) => ReportCommentModel.fromJson(c as Map<String, dynamic>)).toList();
+    } catch (e) {
+      throw _dioClient.handleDioError(e);
+    }
+  }
+
+  @override
+  Future<void> flagContent(
+    String reportId, {
+    required String category,
+    String? reason,
+    String? commentId,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        'category': category,
+      };
+      if (reason != null && reason.trim().isNotEmpty) {
+        payload['reason'] = reason.trim();
+      }
+      if (commentId != null && commentId.trim().isNotEmpty) {
+        payload['commentId'] = commentId.trim();
+      }
+      await _dioClient.dio.post(
+        '/api/reports/$reportId/flag/',
+        data: payload,
+      );
     } catch (e) {
       throw _dioClient.handleDioError(e);
     }

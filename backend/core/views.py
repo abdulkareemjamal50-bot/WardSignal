@@ -837,6 +837,18 @@ class AdminWarnUserView(APIView):
                 'associated with your Fix9ja account. Please keep community discussions respectful. '
                 'Repeated violations may lead to permanent account removal.'
             )
+        elif category == 'FRAUD':
+            title = 'Official Caution: Fraud or Deceptive Activity'
+            default_msg = (
+                'An Administrator has issued an official caution regarding suspected fraud, scam, or deceptive '
+                'activity associated with your Fix9ja account. Continued violations may lead to permanent account removal.'
+            )
+        elif category == 'HARASSMENT':
+            title = 'Official Caution: Harassment or Abusive Conduct'
+            default_msg = (
+                'An Administrator has issued an official caution regarding harassment or threatening behavior '
+                'associated with your Fix9ja account. Continued violations may lead to permanent account removal.'
+            )
         else:
             title = 'Official Community Guidelines Warning'
             default_msg = (
@@ -859,6 +871,19 @@ class AdminWarnUserView(APIView):
             message,
             report=linked_report,
             actor=request.user,
+            send_email=False,
+        )
+
+        from .email_service import send_admin_warning_email
+        web_base = getattr(settings, 'FRONTEND_WEB_URL', 'https://fix9ja-web.onrender.com').rstrip('/')
+        report_url = f"{web_base}/report/{linked_report.id}" if linked_report else f"{web_base}/notifications"
+        email_sent = send_admin_warning_email(
+            to_email=target.email,
+            recipient_name=target.name or (target.email.split('@')[0] if target.email else 'Resident'),
+            title=title,
+            message=message,
+            category=category,
+            report_url=report_url,
         )
 
         log_audit_event(
@@ -869,6 +894,7 @@ class AdminWarnUserView(APIView):
                 'targetEmail': target.email,
                 'category': category,
                 'reason': message,
+                'emailSent': email_sent,
                 'reportId': str(report_id) if report_id else None,
                 'commentId': str(comment_id) if comment_id else None,
                 'warnedBy': str(request.user.id),
@@ -876,12 +902,17 @@ class AdminWarnUserView(APIView):
         )
 
         return Response({
-            'message': f"Moderation warning sent to {target.name or target.email}.",
+            'message': (
+                f"Moderation warning sent to {target.name or target.email} (in-app notification & email)."
+                if email_sent
+                else f"Moderation warning sent to {target.name or target.email} (in-app notification)."
+            ),
             'userId': str(target.id),
             'category': category,
+            'emailSent': email_sent,
         })
 
-def notify_users(recipients, notification_type, title, message, report=None, actor=None):
+def notify_users(recipients, notification_type, title, message, report=None, actor=None, send_email=True):
     try:
         notifs = []
         upper_title = (title or '').upper()
@@ -926,11 +957,12 @@ def notify_users(recipients, notification_type, title, message, report=None, act
             )
         if notifs:
             Notification.objects.bulk_create(notifs)
-            try:
-                from .email_service import send_notification_emails_async
-                send_notification_emails_async(notifs)
-            except Exception as email_err:
-                logger.warning("Email notification dispatch warning: %s", email_err)
+            if send_email:
+                try:
+                    from .email_service import send_notification_emails_async
+                    send_notification_emails_async(notifs)
+                except Exception as email_err:
+                    logger.warning("Email notification dispatch warning: %s", email_err)
             try:
                 from .fcm_service import send_fcm_notifications_async
                 send_fcm_notifications_async(notifs)

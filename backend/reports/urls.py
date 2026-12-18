@@ -25,6 +25,7 @@ from .views import (
     ReportSupportView,
     ReportMergeView,
     ReportFlagView,
+    ModerationFlagsAdminView,
     ReportVerifyFixView,
     ReverseGeocodeView
 )
@@ -33,6 +34,8 @@ urlpatterns = [
     re_path(r'^reverse-geocode/?$', ReverseGeocodeView.as_view(), name='report-reverse-geocode'),
     re_path(r'^check-area/?$', CheckAreaReportsView.as_view(), name='report-check-area'),
     re_path(r'^live-alerts/?$', LiveAlertsView.as_view(), name='report-live-alerts'),
+    re_path(r'^moderation-flags/(?P<flag_id>[^/]+)/?$', ModerationFlagsAdminView.as_view(), name='report-moderation-flag-detail'),
+    re_path(r'^moderation-flags/?$', ModerationFlagsAdminView.as_view(), name='report-moderation-flags'),
     re_path(r'^(?P<id>[^/]+)/live-join/?$', LiveJoinView.as_view(), name='report-live-join'),
     re_path(r'^(?P<id>[^/]+)/live-leave/?$', LiveLeaveView.as_view(), name='report-live-leave'),
     re_path(r'^(?P<id>[^/]+)/live-state/?$', LiveStateView.as_view(), name='report-live-state'),

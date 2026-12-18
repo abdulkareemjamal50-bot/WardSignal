@@ -75,6 +75,8 @@ def _badge_for_type(notification_type: str, title: str) -> str:
         'REACTION': 'COMMUNITY ENDORSEMENT',
         'REPORT_REOPENED': 'REPORT REOPENED',
         'NEW_REPORT': 'NEW CIVIC REPORT',
+        'MODERATION_WARNING': 'OFFICIAL ADMIN WARNING & CAUTION',
+        'MODERATION_FLAG': 'ADMIN MODERATION ALERT',
     }
     return mapping.get(notification_type, 'FIX9JA CIVIC ALERT')
 
@@ -295,4 +297,62 @@ def send_password_reset_code_email(
     except Exception as exc:
         # Log only the exception type so SMTP/email payloads or codes can never appear in logs
         logger.warning("Fix9ja password reset email delivery failed (%s).", exc.__class__.__name__)
+        return False
+
+
+def send_admin_warning_email(
+    *,
+    to_email: str,
+    recipient_name: str,
+    title: str,
+    message: str,
+    category: str = 'OTHER',
+    report_url: str | None = None,
+) -> bool:
+    """
+    Sends an official Administrator warning/caution directly to the user's
+    registered email address (in addition to in-app/mobile push notifications).
+    """
+    if not is_password_reset_email_ready():
+        return False
+
+    clean_email = (to_email or '').strip()
+    if not clean_email or '@' not in clean_email:
+        return False
+
+    web_base = getattr(settings, 'FRONTEND_WEB_URL', 'https://fix9ja-web.onrender.com').rstrip('/')
+    target_url = report_url or f'{web_base}/notifications'
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '') or getattr(settings, 'EMAIL_HOST_USER', '')
+
+    subject = f'[Fix9ja Official Caution] {title[:120]}'
+    text_body = (
+        f"Hello {recipient_name or 'Resident'},\n\n"
+        f"{title}\n"
+        f"Category: {category.replace('_', ' ').title()}\n\n"
+        f"{message}\n\n"
+        f"View details in Fix9ja: {target_url}\n\n"
+        "— Fix9ja Administration"
+    )
+    html_body = _build_email_html(
+        title=title,
+        message=message,
+        recipient_name=recipient_name or 'Resident',
+        report_url=target_url,
+        badge_label='OFFICIAL ADMIN WARNING & CAUTION',
+    )
+
+    try:
+        connection = get_connection(fail_silently=False)
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=from_email,
+            to=[clean_email],
+            connection=connection,
+        )
+        msg.attach_alternative(html_body, 'text/html')
+        sent_count = msg.send(fail_silently=False)
+        return bool(sent_count and sent_count > 0)
+    except Exception as exc:
+        logger.warning("Fix9ja admin warning email delivery failed (%s).", exc.__class__.__name__)
         return False

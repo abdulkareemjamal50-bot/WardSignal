@@ -239,10 +239,76 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showEmojiKeyboard, setShowEmojiKeyboard] = useState<boolean>(false);
   const [emojiCategory, setEmojiCategory] = useState<'trending' | 'civic' | 'expressions'>('trending');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentText, setEditingCommentText] = useState<string>('');
+  const [savingCommentEdit, setSavingCommentEdit] = useState<boolean>(false);
+  const [flagModalTarget, setFlagModalTarget] = useState<{
+    type: 'post' | 'comment';
+    commentId?: string;
+    label: string;
+  } | null>(null);
+  const [flagCategory, setFlagCategory] = useState<'HATE_SPEECH' | 'FRAUD' | 'HARASSMENT' | 'SPAM' | 'OTHER'>('HATE_SPEECH');
+  const [flagReason, setFlagReason] = useState<string>('');
+  const [submittingFlag, setSubmittingFlag] = useState<boolean>(false);
+  const [flagFeedback, setFlagFeedback] = useState<string | null>(null);
 
   const handleInsertEmoji = (emoji: string) => {
     setCommentText((prev) => prev + emoji);
     commentInputRef.current?.focus();
+  };
+
+  const handleStartEditComment = (comment: any) => {
+    setEditingCommentId(comment.id);
+    setEditingCommentText(comment.content || '');
+  };
+
+  const handleCancelEditComment = () => {
+    setEditingCommentId(null);
+    setEditingCommentText('');
+  };
+
+  const handleSaveEditComment = async (commentId: string) => {
+    const trimmed = editingCommentText.trim();
+    if (!trimmed || savingCommentEdit) return;
+    setSavingCommentEdit(true);
+    try {
+      const res = await api.reports.editComment(report.id, commentId, trimmed);
+      if (Array.isArray(res?.comments)) {
+        setComments(res.comments);
+        setCommentsCount(res.commentsCount ?? res.comments.length);
+      } else {
+        setComments((prev) =>
+          prev.map((item) => (item.id === commentId ? { ...item, content: trimmed } : item))
+        );
+      }
+      setEditingCommentId(null);
+      setEditingCommentText('');
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Could not update comment. Please try again.');
+    } finally {
+      setSavingCommentEdit(false);
+    }
+  };
+
+  const handleSubmitFlag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!flagModalTarget || submittingFlag) return;
+    setSubmittingFlag(true);
+    try {
+      await api.reports.flag(report.id, {
+        category: flagCategory,
+        reason: flagReason.trim() || undefined,
+        commentId: flagModalTarget.commentId,
+      });
+      setFlagModalTarget(null);
+      setFlagReason('');
+      setFlagFeedback('Submitted to Admin moderation team for review.');
+      setTimeout(() => setFlagFeedback(null), 5000);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Could not submit report. Please sign in and try again.');
+    } finally {
+      setSubmittingFlag(false);
+    }
   };
 
   const handleDeleteComment = async (commentId: string) => {
@@ -800,6 +866,22 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
             <span>{statusInfo.text}</span>
           </span>
 
+          {user && !isMyPost && (
+            <button
+              type="button"
+              onClick={() => {
+                setFlagCategory('HATE_SPEECH');
+                setFlagReason('');
+                setFlagModalTarget({ type: 'post', label: report.title || 'this post' });
+              }}
+              aria-label="Report post for hate speech, fraud, or abuse"
+              title="Report post (Hate speech, fraud, or abuse)"
+              className="p-1.5 rounded-full text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
+            >
+              <Icon name="alert" className="w-4 h-4" />
+            </button>
+          )}
+
           {isAdmin && !isMyPost && report.reporterId && (
             <button
               type="button"
@@ -829,11 +911,24 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
 
       {warningSentTo && (
         <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-2">
-          <span>Official hate-speech moderation warning sent to {warningSentTo}.</span>
+          <span>Official moderation warning sent to {warningSentTo} (in-app &amp; email).</span>
           <button
             type="button"
             onClick={() => setWarningSentTo(null)}
             className="text-amber-600 hover:text-amber-900 cursor-pointer"
+          >
+            <Icon name="x" className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {flagFeedback && (
+        <div className="px-4 py-2 bg-emerald-50 border-b border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{flagFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setFlagFeedback(null)}
+            className="text-emerald-600 hover:text-emerald-900 cursor-pointer"
           >
             <Icon name="x" className="w-3.5 h-3.5" />
           </button>
@@ -945,7 +1040,23 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
           {/* Admin Warn + Authorized Delete Controls — Far Right */}
           {(canDelete || (isAdmin && !isMyPost && report.reporterId)) && (
             <div className="flex items-center gap-1.5 shrink-0">
-              {isAdmin && !isMyPost && report.reporterId && (
+              {user && !isMyPost && (
+            <button
+              type="button"
+              onClick={() => {
+                setFlagCategory('HATE_SPEECH');
+                setFlagReason('');
+                setFlagModalTarget({ type: 'post', label: report.title || 'this post' });
+              }}
+              aria-label="Report post for hate speech, fraud, or abuse"
+              title="Report post (Hate speech, fraud, or abuse)"
+              className="p-1.5 rounded-full text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
+            >
+              <Icon name="alert" className="w-4 h-4" />
+            </button>
+          )}
+
+          {isAdmin && !isMyPost && report.reporterId && (
                 <button
                   type="button"
                   onClick={() => handleWarnUserForHateSpeech(report.reporterId, reporterName)}
@@ -1728,13 +1839,41 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                         <span className="text-xs font-bold text-slate-900">{cName}</span>
                         <Icon name="checkCircle" className="w-3 h-3 text-[#008751]" />
                       </div>
-                      <p className="text-xs text-slate-700 leading-relaxed break-words mt-0.5">
-                        {c.content}
-                      </p>
+                      {editingCommentId === c.id ? (
+                        <div className="mt-1.5 space-y-1.5">
+                          <input
+                            type="text"
+                            value={editingCommentText}
+                            onChange={(e) => setEditingCommentText(e.target.value)}
+                            className="w-full min-w-[200px] px-2.5 py-1.5 text-xs text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#147A52]"
+                          />
+                          <div className="flex items-center space-x-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditComment(c.id)}
+                              disabled={savingCommentEdit || !editingCommentText.trim()}
+                              className="px-2.5 py-1 rounded-md bg-[#008751] text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                            >
+                              {savingCommentEdit ? 'Saving...' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEditComment}
+                              className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-700 leading-relaxed break-words mt-0.5">
+                          {c.content}
+                        </p>
+                      )}
                     </div>
 
-                    {/* Instagram Comment Micro-Actions: Like, Reply, and Delete */}
-                    <div className="flex items-center space-x-3.5 mt-1 pl-2 text-[11px] font-semibold text-slate-400">
+                    {/* Instagram Comment Micro-Actions: Like, Reply, Edit, Report, and Delete */}
+                    <div className="flex items-center flex-wrap gap-x-3.5 gap-y-1 mt-1 pl-2 text-[11px] font-semibold text-slate-400">
                       <span>{formatTimeAgo(c.createdAt)}</span>
                       <button
                         type="button"
@@ -1757,6 +1896,36 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
                       >
                         Reply
                       </button>
+                      {/* Edit comment: Comment author ONLY */}
+                      {Boolean(user && c.userId && user.id === c.userId && editingCommentId !== c.id) && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditComment(c)}
+                          className="text-emerald-700 hover:text-emerald-800 cursor-pointer transition-colors"
+                          title="Edit your comment"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {/* Report comment for hate speech / fraud / bad act */}
+                      {Boolean(user && (!c.userId || user.id !== c.userId)) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFlagCategory('HATE_SPEECH');
+                            setFlagReason('');
+                            setFlagModalTarget({
+                              type: 'comment',
+                              commentId: c.id,
+                              label: `comment by ${cName}`,
+                            });
+                          }}
+                          className="text-slate-500 hover:text-amber-600 cursor-pointer transition-colors"
+                          title="Report comment for hate speech, fraud, or abuse"
+                        >
+                          Report
+                        </button>
+                      )}
                       {/* Delete comment: Comment author OR Admin ONLY (not Staff/Moderator) */}
                       {Boolean(user && (isAdmin || (c.userId && user.id === c.userId))) && (
                         <button
@@ -1978,6 +2147,76 @@ export const SocialReportCard: React.FC<SocialReportCardProps> = ({
           )}
         </form>
       </div>
+
+      {/* Report / Flag Content Modal (Hate Speech, Fraud, Abuse) */}
+      {flagModalTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          onClick={() => setFlagModalTarget(null)}
+        >
+          <form
+            onSubmit={handleSubmitFlag}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Report {flagModalTarget.type === 'comment' ? 'Comment' : 'Post'} to Admin
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFlagModalTarget(null)}
+                className="text-slate-400 hover:text-slate-700 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Flagging <strong className="text-slate-700">{flagModalTarget.label}</strong> for Administrator review.
+            </p>
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-700">Reason Category</label>
+              <select
+                value={flagCategory}
+                onChange={(e) => setFlagCategory(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white"
+              >
+                <option value="HATE_SPEECH">Hate Speech / Abusive Language</option>
+                <option value="FRAUD">Fraud / Scam / Impersonation</option>
+                <option value="HARASSMENT">Harassment / Threats</option>
+                <option value="SPAM">Spam / Misleading Content</option>
+                <option value="OTHER">Other Bad Act / Policy Violation</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-700">Details (Optional)</label>
+              <textarea
+                rows={3}
+                value={flagReason}
+                onChange={(e) => setFlagReason(e.target.value)}
+                placeholder="Describe what happened so an Administrator can take action..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#147A52]"
+              />
+            </div>
+            <div className="flex justify-end space-x-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setFlagModalTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingFlag}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {submittingFlag ? 'Submitting...' : 'Submit Report'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Instagram Live Modal Overlay */}
       {showLiveRoom && (

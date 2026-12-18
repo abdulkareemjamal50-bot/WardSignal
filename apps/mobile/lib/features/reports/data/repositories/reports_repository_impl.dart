@@ -182,8 +182,29 @@ class ReportsRepositoryImpl implements IReportsRepository {
   }
 
   @override
+  Future<List<ReportCommentModel>> editComment(
+      String reportId, String commentId, String content) async {
+    return await _remoteDataSource.editComment(reportId, commentId, content);
+  }
+
+  @override
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId) async {
     return await _remoteDataSource.deleteComment(reportId, commentId);
+  }
+
+  @override
+  Future<void> flagContent(
+    String reportId, {
+    required String category,
+    String? reason,
+    String? commentId,
+  }) async {
+    await _remoteDataSource.flagContent(
+      reportId,
+      category: category,
+      reason: reason,
+      commentId: commentId,
+    );
   }
 
   @override

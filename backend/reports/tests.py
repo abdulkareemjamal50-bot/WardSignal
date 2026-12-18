@@ -1332,4 +1332,135 @@ class LiveBroadcastSystemTests(TestCase):
         self.assertEqual(stream_res.status_code, 302)
         self.assertEqual(stream_res["Location"], expected_url)
 
+    def test_editable_comments_user_flagging_admin_only_moderation_and_warning_email(self):
+        from django.core import mail
+        from django.test import override_settings
+        from core.models import Notification
+
+        staff_only_user = User.objects.create_user(
+            email="field_staff@fix9ja.test",
+            password="Password123!",
+            name="Field Staff",
+            role="STAFF",
+        )
+        client_a = self._client_for(self.resident_a)
+        client_b = self._client_for(self.resident_b)
+        staff_client = self._client_for(staff_only_user)
+        admin_client = self._client_for(self.staff_admin)
+
+        # 1. Create a report and post a comment as resident_a
+        rep_res = client_a.post(
+            "/api/reports/",
+            {
+                "title": "Blocked Culvert on Allen Avenue",
+                "description": "Needs urgent clearing before rain.",
+                "categoryId": str(self.category.id),
+                "severity": "HIGH",
+                "publicArea": "Ikeja, Lagos State",
+            },
+            format="json",
+        )
+        self.assertEqual(rep_res.status_code, 201)
+        report_id = rep_res.data["report"]["id"]
+
+        cmt_res = client_a.post(
+            f"/api/reports/{report_id}/comments/",
+            {"content": "Initial comment text"},
+            format="json",
+        )
+        self.assertEqual(cmt_res.status_code, 201)
+        comment_id = cmt_res.data["comment"]["id"]
+
+        # 2. Only the comment author can edit their comment
+        bad_edit = client_b.patch(
+            f"/api/reports/{report_id}/comments/{comment_id}/",
+            {"content": "Hijacked text"},
+            format="json",
+        )
+        self.assertEqual(bad_edit.status_code, 403)
+
+        good_edit = client_a.patch(
+            f"/api/reports/{report_id}/comments/{comment_id}/",
+            {"content": "Updated comment text"},
+            format="json",
+        )
+        self.assertEqual(good_edit.status_code, 200, good_edit.data)
+        self.assertEqual(good_edit.data["comment"]["content"], "Updated comment text")
+
+        # 3. Resident B reports the comment for HATE_SPEECH / FRAUD
+        flag_res = client_b.post(
+            f"/api/reports/{report_id}/flag/",
+            {
+                "category": "FRAUD",
+                "reason": "Impersonating an agency official",
+                "commentId": comment_id,
+            },
+            format="json",
+        )
+        self.assertEqual(flag_res.status_code, 201, flag_res.data)
+        flag_id = flag_res.data["flagId"]
+
+        # 4. Staff CANNOT access moderation queue, warn users, or delete other users' comments
+        self.assertEqual(staff_client.get("/api/reports/moderation-flags/").status_code, 403)
+        self.assertEqual(
+            staff_client.patch(
+                f"/api/reports/moderation-flags/{flag_id}/",
+                {"status": "DISMISSED"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            staff_client.post(
+                f"/api/users/{self.resident_a.id}/warn/",
+                {"category": "FRAUD", "reason": "Unauthorized staff warn"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            staff_client.delete(f"/api/reports/{report_id}/comments/{comment_id}/").status_code,
+            403,
+        )
+
+        # 5. Admin CAN view moderation queue, warn user (in-app + email), and resolve flag
+        flags_res = admin_client.get("/api/reports/moderation-flags/?status=OPEN")
+        self.assertEqual(flags_res.status_code, 200)
+        self.assertTrue(any(f["id"] == flag_id and f["category"] == "FRAUD" for f in flags_res.data["flags"]))
+
+        mail.outbox.clear()
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            EMAIL_HOST_USER="alerts@fix9ja.org",
+            EMAIL_HOST_PASSWORD="app-password",
+            IS_PRODUCTION=False,
+        ):
+            warn_res = admin_client.post(
+                f"/api/users/{self.resident_a.id}/warn/",
+                {
+                    "category": "FRAUD",
+                    "reason": "Please do not impersonate officials.",
+                    "reportId": report_id,
+                    "commentId": comment_id,
+                },
+                format="json",
+            )
+        self.assertEqual(warn_res.status_code, 200, warn_res.data)
+        self.assertTrue(warn_res.data.get("emailSent"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.resident_a.email])
+        self.assertIn("Official Caution", mail.outbox[0].subject)
+        self.assertTrue(
+            Notification.objects.filter(recipient=self.resident_a, type="MODERATION_WARNING").exists()
+        )
+
+        resolve_res = admin_client.patch(
+            f"/api/reports/moderation-flags/{flag_id}/",
+            {"status": "RESOLVED", "reviewNote": "Warned user"},
+            format="json",
+        )
+        self.assertEqual(resolve_res.status_code, 200)
+        self.assertEqual(resolve_res.data["status"], "RESOLVED")
+
+
 

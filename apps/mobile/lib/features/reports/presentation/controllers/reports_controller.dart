@@ -378,6 +378,27 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
     }
   }
 
+  Future<bool> editCommentInline(
+      String reportId, String commentId, String content) async {
+    try {
+      final updatedComments =
+          await _repository.editComment(reportId, commentId, content);
+      final updated = state.reports.map((r) {
+        if (r.id == reportId) {
+          return r.copyWith(
+            comments: updatedComments,
+            commentsCount: updatedComments.length,
+          );
+        }
+        return r;
+      }).toList();
+      state = state.copyWith(reports: updated);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> deleteCommentInline(String reportId, String commentId) async {
     try {
       final updatedComments = await _repository.deleteComment(reportId, commentId);
@@ -391,6 +412,25 @@ class FeedReportsNotifier extends StateNotifier<FeedReportsState> {
         return r;
       }).toList();
       state = state.copyWith(reports: updated);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> flagContent(
+    String reportId, {
+    required String category,
+    String? reason,
+    String? commentId,
+  }) async {
+    try {
+      await _repository.flagContent(
+        reportId,
+        category: category,
+        reason: reason,
+        commentId: commentId,
+      );
       return true;
     } catch (_) {
       return false;

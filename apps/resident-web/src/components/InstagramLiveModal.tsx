@@ -283,10 +283,10 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
   const lastSeenAgo = formatAgo(report.updatedAt || report.createdAt);
   const canDeleteLive = Boolean(
     user &&
-      (isMyPost || ['STAFF', 'SUPERVISOR', 'MODERATOR', 'ADMIN', 'SUPERADMIN'].includes(user.role))
+      (isMyPost || ['ADMIN', 'SUPERADMIN'].includes(user.role))
   );
   const canModerateComments = Boolean(
-    user && ['ADMIN', 'SUPERADMIN', 'MODERATOR'].includes(user.role)
+    user && ['ADMIN', 'SUPERADMIN'].includes(user.role)
   );
 
   const handleDeleteLiveComment = async (commentId: string) => {
@@ -707,7 +707,7 @@ export const InstagramLiveModal: React.FC<InstagramLiveModalProps> = ({ report, 
                         <span className="font-extrabold text-emerald-300">{cName}</span>
                         <div className="flex items-center space-x-2">
                           <span className="text-[10px] text-slate-400">{formatAgo(c.createdAt)}</span>
-                          {canModerateComments && c.id && (
+                          {(canModerateComments || (user && c.userId && user.id === c.userId)) && c.id && (
                             <button
                               type="button"
                               onClick={() => handleDeleteLiveComment(c.id)}

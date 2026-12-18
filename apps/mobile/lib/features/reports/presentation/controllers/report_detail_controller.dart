@@ -97,6 +97,31 @@ class ReportDetailNotifier extends StateNotifier<ReportDetailState> {
     }
   }
 
+  Future<bool> editComment(String commentId, String content) async {
+    final current = state.report;
+    if (current == null) return false;
+
+    state = state.copyWith(isSubmittingAction: true, clearError: true);
+    try {
+      final comments =
+          await _repository.editComment(current.id, commentId, content);
+      state = state.copyWith(
+        isSubmittingAction: false,
+        report: current.copyWith(
+          comments: comments,
+          commentsCount: comments.length,
+        ),
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSubmittingAction: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return false;
+    }
+  }
+
   Future<bool> deleteComment(String commentId) async {
     final current = state.report;
     if (current == null) return false;
@@ -111,6 +136,33 @@ class ReportDetailNotifier extends StateNotifier<ReportDetailState> {
           commentsCount: comments.length,
         ),
       );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSubmittingAction: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> flagContent({
+    required String category,
+    String? reason,
+    String? commentId,
+  }) async {
+    final current = state.report;
+    if (current == null) return false;
+
+    state = state.copyWith(isSubmittingAction: true, clearError: true);
+    try {
+      await _repository.flagContent(
+        current.id,
+        category: category,
+        reason: reason,
+        commentId: commentId,
+      );
+      state = state.copyWith(isSubmittingAction: false);
       return true;
     } catch (e) {
       state = state.copyWith(

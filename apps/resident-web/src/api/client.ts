@@ -433,6 +433,10 @@ export const api = {
       const res = await apiClient.post(`/api/reports/${id}/comments/`, payload);
       return res.data;
     },
+    editComment: async (reportId: string, commentId: string, content: string) => {
+      const res = await apiClient.patch(`/api/reports/${reportId}/comments/${commentId}/`, { content });
+      return res.data;
+    },
     deleteComment: async (reportId: string, commentId: string) => {
       removeLocalCommentForReport(reportId, commentId);
       const res = await apiClient.delete(`/api/reports/${reportId}/comments/${commentId}/`);
@@ -453,8 +457,25 @@ export const api = {
       const res = await apiClient.post(`/api/reports/${id}/support/`);
       return res.data;
     },
-    flag: async (id: string, reason?: string) => {
-      const res = await apiClient.post(`/api/reports/${id}/flag/`, { reason });
+    flag: async (
+      id: string,
+      data?: string | { category?: string; reason?: string; commentId?: string }
+    ) => {
+      const payload = typeof data === 'string' ? { reason: data } : data || {};
+      const res = await apiClient.post(`/api/reports/${id}/flag/`, payload);
+      return res.data;
+    },
+    getModerationFlags: async (status?: string) => {
+      const res = await apiClient.get('/api/reports/moderation-flags/', {
+        params: status ? { status } : undefined,
+      });
+      return res.data;
+    },
+    resolveModerationFlag: async (
+      flagId: string,
+      data: { status: 'RESOLVED' | 'DISMISSED' | 'OPEN'; reviewNote?: string }
+    ) => {
+      const res = await apiClient.patch(`/api/reports/moderation-flags/${flagId}/`, data);
       return res.data;
     },
     getLiveAlerts: async () => {

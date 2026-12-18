@@ -41,7 +41,15 @@ abstract class IReportsRepository {
     String? userEmail,
     String? userId,
   });
+  Future<List<ReportCommentModel>> editComment(
+      String reportId, String commentId, String content);
   Future<List<ReportCommentModel>> deleteComment(String reportId, String commentId);
+  Future<void> flagContent(
+    String reportId, {
+    required String category,
+    String? reason,
+    String? commentId,
+  });
   Future<void> deleteReport(String reportId);
   Future<Map<String, dynamic>> reactToReport(String reportId, String reactionType);
   Future<int> supportReport(String reportId);

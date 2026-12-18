@@ -171,3 +171,35 @@ class ReportReaction(models.Model):
     class Meta:
         db_table = 'reports_reportreaction'
         unique_together = ('report', 'user', 'reaction_type')
+
+
+class ModerationFlag(models.Model):
+    CATEGORY_CHOICES = (
+        ('HATE_SPEECH', 'Hate Speech'),
+        ('FRAUD', 'Fraud / Scam'),
+        ('HARASSMENT', 'Harassment / Abuse'),
+        ('SPAM', 'Spam / Misleading'),
+        ('OTHER', 'Other Policy Violation'),
+    )
+    STATUS_CHOICES = (
+        ('OPEN', 'Open'),
+        ('RESOLVED', 'Resolved'),
+        ('DISMISSED', 'Dismissed'),
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    report = models.ForeignKey(Report, on_delete=models.CASCADE, related_name='moderation_flags')
+    comment = models.ForeignKey(ReportComment, null=True, blank=True, on_delete=models.CASCADE, related_name='moderation_flags')
+    reported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='submitted_flags')
+    target_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='received_flags')
+    category = models.CharField(max_length=32, choices=CATEGORY_CHOICES, default='OTHER')
+    reason = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default='OPEN', db_index=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='reviewed_flags')
+    review_note = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'reports_moderationflag'
+        ordering = ['-created_at']
