@@ -4,7 +4,7 @@
 
 [build.environment]
   NODE_VERSION = "20"
-  NEXT_PUBLIC_API_URL = "https://fix9ja-mobile.onrender.com"
+  NEXT_PUBLIC_API_URL = "https://api.fix9ja.com.ng"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
